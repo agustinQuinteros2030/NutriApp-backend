@@ -653,7 +653,14 @@ namespace NutriApi.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PacienteId");
+                    b.HasIndex("PacienteId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Dietas_UnaActivaPorPaciente")
+                        .HasFilter("\"Estado\" = 2");
+
+                    b.HasIndex("PacienteId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Dietas_Paciente_Version");
 
                     b.ToTable("Dietas");
                 });

@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using NutriApp.Enums;
 using NutriApp.Models.Alimentos;
 using NutriApp.Models.Catalogo;
 using NutriApp.Models.Competencias;
@@ -468,7 +469,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
     private static void ConfigurarDietas(ModelBuilder modelBuilder)
     {
-        // Paciente 1 ---- N Dietas
+        // PACIENTE - DIETAS
 
         modelBuilder
             .Entity<Dieta>()
@@ -477,7 +478,24 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .HasForeignKey(d => d.PacienteId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Dieta 1 ---- N Comidas
+        // ÍNDICES DE INTEGRIDAD
+
+        // Impide versiones duplicadas de un mismo paciente.
+        modelBuilder
+            .Entity<Dieta>()
+            .HasIndex(d => new { d.PacienteId, d.Version })
+            .IsUnique()
+            .HasDatabaseName("UX_Dietas_Paciente_Version");
+
+        // Permite solamente una dieta activa por paciente.
+        modelBuilder
+            .Entity<Dieta>()
+            .HasIndex(d => d.PacienteId)
+            .IsUnique()
+            .HasDatabaseName("UX_Dietas_UnaActivaPorPaciente")
+            .HasFilter($"\"Estado\" = {(int)EstadoDieta.Activa}");
+
+        // DIETA - COMIDAS
 
         modelBuilder
             .Entity<Comida>()
@@ -486,7 +504,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .HasForeignKey(c => c.DietaId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Comida 1 ---- N Secciones
+        // COMIDA - SECCIONES
 
         modelBuilder
             .Entity<SeccionComida>()
@@ -495,7 +513,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .HasForeignKey(s => s.ComidaId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Seccion 1 ---- N Opciones
+        // SECCIÓN - OPCIONES
 
         modelBuilder
             .Entity<OpcionSeccionComida>()
@@ -504,7 +522,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .HasForeignKey(o => o.SeccionComidaId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Opcion 1 ---- N Items
+        // OPCIÓN - ÍTEMS
 
         modelBuilder
             .Entity<ItemOpcionComida>()
@@ -513,7 +531,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .HasForeignKey(i => i.OpcionSeccionComidaId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Alimento 1 ---- N Items
+        // ALIMENTO - ÍTEMS
 
         modelBuilder
             .Entity<ItemOpcionComida>()
@@ -522,7 +540,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .HasForeignKey(i => i.AlimentoId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Item 1 ---- N Alternativas
+        // ÍTEM - ALTERNATIVAS
 
         modelBuilder
             .Entity<AlternativaItemComida>()
@@ -531,7 +549,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .HasForeignKey(a => a.ItemOpcionComidaId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Alimento 1 ---- N Alternativas
+        // ALIMENTO - ALTERNATIVAS
 
         modelBuilder
             .Entity<AlternativaItemComida>()
@@ -540,6 +558,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .HasForeignKey(a => a.AlimentoId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // GRUPO DE EQUIVALENCIA - ALTERNATIVAS
+
         modelBuilder
             .Entity<AlternativaItemComida>()
             .HasOne(a => a.GrupoEquivalencia)
@@ -547,15 +567,14 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .HasForeignKey(a => a.GrupoEquivalenciaId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // No podemos agregar dos veces la misma alternativa
-        // al mismo item.
+        // Evita alternativas repetidas para el mismo ítem.
 
         modelBuilder
             .Entity<AlternativaItemComida>()
             .HasIndex(a => new { a.ItemOpcionComidaId, a.AlimentoId })
             .IsUnique();
 
-        // Dieta 1 ---- 0..1 Hidratacion
+        // DIETA - HIDRATACIÓN
 
         modelBuilder
             .Entity<HidratacionDieta>()
@@ -566,7 +585,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
         modelBuilder.Entity<HidratacionDieta>().HasIndex(h => h.DietaId).IsUnique();
 
-        // Dieta 1 ---- 0..1 Suplementacion
+        // DIETA - SUPLEMENTACIÓN
 
         modelBuilder
             .Entity<SuplementacionDieta>()
@@ -577,7 +596,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
         modelBuilder.Entity<SuplementacionDieta>().HasIndex(s => s.DietaId).IsUnique();
 
-        // Suplementacion 1 ---- N Items
+        // SUPLEMENTACIÓN - ÍTEMS
 
         modelBuilder
             .Entity<ItemSuplementacion>()

@@ -40,58 +40,53 @@ public class DietaService : IDietaService
             return ErrorValidacion("La fecha de fin no puede ser anterior a la fecha de inicio.");
         }
 
-        /*
-         * Cada nueva dieta del paciente
-         * incrementa la versión.
-         */
+        var estrategia = _context.Database.CreateExecutionStrategy();
 
-        var ultimaVersion =
-            await _context
-                .Dietas.Where(d => d.PacienteId == pacienteId)
-                .Select(d => (int?)d.Version)
-                .MaxAsync()
-            ?? 0;
-
-        var dieta = new Dieta
+        try
         {
-            PacienteId = pacienteId,
+            return await estrategia.ExecuteAsync(async () =>
+            {
+                _context.ChangeTracker.Clear();
 
-            Nombre = dto.Nombre.Trim(),
+                await using var transaccion = await _context.Database.BeginTransactionAsync();
 
-            Descripcion = dto.Descripcion?.Trim(),
+                var siguienteVersion = await ConcurrenciaDietaPaciente.ObtenerSiguienteVersionAsync(
+                    _context,
+                    pacienteId
+                );
 
-            Version = ultimaVersion + 1,
+                var dieta = new Dieta
+                {
+                    PacienteId = pacienteId,
+                    Nombre = dto.Nombre.Trim(),
+                    Descripcion = dto.Descripcion?.Trim(),
+                    Version = siguienteVersion,
+                    FechaInicio = dto.FechaInicio,
+                    FechaFin = dto.FechaFin,
+                    Estado = EstadoDieta.Borrador,
+                    ObservacionesGenerales = dto.ObservacionesGenerales?.Trim(),
+                    FechaCreacion = DateTime.UtcNow,
+                };
 
-            FechaInicio = dto.FechaInicio,
+                _context.Dietas.Add(dieta);
 
-            FechaFin = dto.FechaFin,
+                await _context.SaveChangesAsync();
+                await transaccion.CommitAsync();
 
-            Estado = EstadoDieta.Borrador,
-
-            ObservacionesGenerales = dto.ObservacionesGenerales?.Trim(),
-
-            FechaCreacion = DateTime.UtcNow,
-        };
-
-        _context.Dietas.Add(dieta);
-
-        await _context.SaveChangesAsync();
-
-        /*
-         * Una dieta recién creada todavía
-         * no tiene comidas.
-         *
-         * Por eso sus totales comienzan en cero.
-         */
-
-        return new ResultadoDieta<DietaDetalleDto>
+                return new ResultadoDieta<DietaDetalleDto>
+                {
+                    Exitoso = true,
+                    Datos = MapearDetalle(dieta, 0),
+                    TipoError = TipoErrorDieta.Ninguno,
+                };
+            });
+        }
+        catch (DbUpdateException ex) when (ConcurrenciaDietaPaciente.EsVersionDuplicada(ex))
         {
-            Exitoso = true,
-
-            Datos = MapearDetalle(dieta, 0),
-
-            TipoError = TipoErrorDieta.Ninguno,
-        };
+            return ErrorValidacion(
+                "No se pudo asignar una versión única a la dieta. Intentá nuevamente."
+            );
+        }
     }
 
     // ==========================================
@@ -340,406 +335,14 @@ public class DietaService : IDietaService
         };
     }
 
-    // ==========================================
-    // DUPLICAR
-    // ==========================================
-
-    public async Task<ResultadoDieta<DietaDetalleDto>> DuplicarAsync(
+    public Task<ResultadoDieta<DietaDetalleDto>> DuplicarAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId
     )
     {
-        /*
-         * Cargamos TODO el árbol de la dieta origen.
-         *
-         * Dieta
-         *   -> Comidas
-         *      -> Secciones
-         *         -> Opciones
-         *            -> Items
-         *               -> Alternativas
-         *
-         * También:
-         *   -> Hidratación
-         *   -> Suplementación
-         *      -> Items
-         */
-
-        var origen = await _context
-            .Dietas.AsNoTracking()
-            .Include(d => d.Comidas)
-                .ThenInclude(c => c.Secciones)
-                    .ThenInclude(s => s.Opciones)
-                        .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alternativas)
-            .Include(d => d.Hidratacion)
-            .Include(d => d.Suplementacion)
-                .ThenInclude(s => s.Items)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(d =>
-                d.Id == dietaId
-                && d.PacienteId == pacienteId
-                && d.Paciente.NutricionistaId == nutricionistaId
-            );
-
-        if (origen is null)
-        {
-            return DietaNoEncontrada();
-        }
-
-        /*
-         * Como tenemos EnableRetryOnFailure configurado
-         * para PostgreSQL/Npgsql, una transacción manual
-         * debe ejecutarse dentro de la estrategia de
-         * ejecución de EF Core.
-         *
-         * De esta forma, si ocurre un error transitorio,
-         * EF puede reintentar toda la operación como una
-         * única unidad.
-         */
-
-        var estrategia = _context.Database.CreateExecutionStrategy();
-
-        var nuevaDietaId = 0;
-
-        await estrategia.ExecuteAsync(async () =>
-        {
-            /*
-             * Si la estrategia está reintentando la
-             * operación, eliminamos del ChangeTracker
-             * las entidades creadas en el intento anterior.
-             *
-             * La dieta origen fue cargada con AsNoTracking,
-             * por lo que no se pierde nada necesario.
-             */
-
-            _context.ChangeTracker.Clear();
-
-            // ==========================================
-            // NUEVA VERSIÓN
-            // ==========================================
-
-            var ultimaVersion =
-                await _context
-                    .Dietas.Where(d => d.PacienteId == pacienteId)
-                    .Select(d => (int?)d.Version)
-                    .MaxAsync()
-                ?? 0;
-
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
-
-            try
-            {
-                // ======================================
-                // DIETA
-                // ======================================
-
-                var nuevaDieta = new Dieta
-                {
-                    PacienteId = pacienteId,
-
-                    Nombre = origen.Nombre,
-
-                    Descripcion = origen.Descripcion,
-
-                    Version = ultimaVersion + 1,
-
-                    FechaInicio = origen.FechaInicio,
-
-                    FechaFin = origen.FechaFin,
-
-                    Estado = EstadoDieta.Borrador,
-
-                    ObservacionesGenerales = origen.ObservacionesGenerales,
-
-                    // Copiar objetivos nutricionales diarios
-                    ObjetivoCalorias = origen.ObjetivoCalorias,
-                    ObjetivoProteinas = origen.ObjetivoProteinas,
-                    ObjetivoCarbohidratos = origen.ObjetivoCarbohidratos,
-                    ObjetivoGrasas = origen.ObjetivoGrasas,
-
-                    FechaCreacion = DateTime.UtcNow,
-                };
-
-                _context.Dietas.Add(nuevaDieta);
-
-                await _context.SaveChangesAsync();
-
-                nuevaDietaId = nuevaDieta.Id;
-
-                // ======================================
-                // HIDRATACIÓN
-                // ======================================
-
-                if (origen.Hidratacion is not null)
-                {
-                    var nuevaHidratacion = new HidratacionDieta
-                    {
-                        DietaId = nuevaDieta.Id,
-
-                        MililitrosDiarios = origen.Hidratacion.MililitrosDiarios,
-
-                        VasosDiarios = origen.Hidratacion.VasosDiarios,
-
-                        Observaciones = origen.Hidratacion.Observaciones,
-                    };
-
-                    _context.HidratacionesDietas.Add(nuevaHidratacion);
-                }
-
-                // ======================================
-                // SUPLEMENTACIÓN
-                // ======================================
-
-                if (origen.Suplementacion is not null)
-                {
-                    var nuevaSuplementacion = new SuplementacionDieta
-                    {
-                        DietaId = nuevaDieta.Id,
-
-                        ObservacionesGenerales = origen.Suplementacion.ObservacionesGenerales,
-                    };
-
-                    _context.SuplementacionesDietas.Add(nuevaSuplementacion);
-
-                    /*
-                     * Necesitamos el nuevo Id para
-                     * relacionar sus items.
-                     */
-
-                    await _context.SaveChangesAsync();
-
-                    foreach (var item in origen.Suplementacion.Items.OrderBy(i => i.Orden))
-                    {
-                        var nuevoItem = new ItemSuplementacion
-                        {
-                            SuplementacionDietaId = nuevaSuplementacion.Id,
-
-                            Nombre = item.Nombre,
-
-                            Cantidad = item.Cantidad,
-
-                            Unidad = item.Unidad,
-
-                            Momento = item.Momento,
-
-                            Indicaciones = item.Indicaciones,
-
-                            Orden = item.Orden,
-                        };
-
-                        _context.ItemsSuplementacion.Add(nuevoItem);
-                    }
-                }
-
-                // ======================================
-                // COMIDAS
-                // ======================================
-
-                var comidasNuevas = new Dictionary<int, Comida>();
-
-                foreach (var comidaOrigen in origen.Comidas.OrderBy(c => c.Orden))
-                {
-                    var comidaNueva = new Comida
-                    {
-                        DietaId = nuevaDieta.Id,
-
-                        Nombre = comidaOrigen.Nombre,
-
-                        Tipo = comidaOrigen.Tipo,
-
-                        Orden = comidaOrigen.Orden,
-
-                        Observaciones = comidaOrigen.Observaciones,
-
-                        // Copiar objetivos nutricionales de la comida
-                        ObjetivoCalorias = comidaOrigen.ObjetivoCalorias,
-                        ObjetivoProteinas = comidaOrigen.ObjetivoProteinas,
-                        ObjetivoCarbohidratos = comidaOrigen.ObjetivoCarbohidratos,
-                        ObjetivoGrasas = comidaOrigen.ObjetivoGrasas,
-                    };
-
-                    _context.Comidas.Add(comidaNueva);
-
-                    comidasNuevas[comidaOrigen.Id] = comidaNueva;
-                }
-
-                await _context.SaveChangesAsync();
-
-                // ======================================
-                // SECCIONES
-                // ======================================
-
-                var seccionesNuevas = new Dictionary<int, SeccionComida>();
-
-                foreach (var comidaOrigen in origen.Comidas)
-                {
-                    var comidaNueva = comidasNuevas[comidaOrigen.Id];
-
-                    foreach (var seccionOrigen in comidaOrigen.Secciones.OrderBy(s => s.Orden))
-                    {
-                        var seccionNueva = new SeccionComida
-                        {
-                            ComidaId = comidaNueva.Id,
-
-                            Nombre = seccionOrigen.Nombre,
-
-                            Tipo = seccionOrigen.Tipo,
-
-                            Orden = seccionOrigen.Orden,
-
-                            Observaciones = seccionOrigen.Observaciones,
-                        };
-
-                        _context.SeccionesComidas.Add(seccionNueva);
-
-                        seccionesNuevas[seccionOrigen.Id] = seccionNueva;
-                    }
-                }
-
-                await _context.SaveChangesAsync();
-
-                // ======================================
-                // OPCIONES
-                // ======================================
-
-                var opcionesNuevas = new Dictionary<int, OpcionSeccionComida>();
-
-                foreach (var comidaOrigen in origen.Comidas)
-                {
-                    foreach (var seccionOrigen in comidaOrigen.Secciones)
-                    {
-                        var seccionNueva = seccionesNuevas[seccionOrigen.Id];
-
-                        foreach (var opcionOrigen in seccionOrigen.Opciones.OrderBy(o => o.Orden))
-                        {
-                            var opcionNueva = new OpcionSeccionComida
-                            {
-                                SeccionComidaId = seccionNueva.Id,
-
-                                Nombre = opcionOrigen.Nombre,
-
-                                Orden = opcionOrigen.Orden,
-
-                                EsPredeterminada = opcionOrigen.EsPredeterminada,
-
-                                Observaciones = opcionOrigen.Observaciones,
-                            };
-
-                            _context.OpcionesSeccionesComidas.Add(opcionNueva);
-
-                            opcionesNuevas[opcionOrigen.Id] = opcionNueva;
-                        }
-                    }
-                }
-
-                await _context.SaveChangesAsync();
-
-                // ======================================
-                // ITEMS
-                // ======================================
-
-                var itemsNuevos = new Dictionary<int, ItemOpcionComida>();
-
-                foreach (var comidaOrigen in origen.Comidas)
-                {
-                    foreach (var seccionOrigen in comidaOrigen.Secciones)
-                    {
-                        foreach (var opcionOrigen in seccionOrigen.Opciones)
-                        {
-                            var opcionNueva = opcionesNuevas[opcionOrigen.Id];
-
-                            foreach (var itemOrigen in opcionOrigen.Items.OrderBy(i => i.Orden))
-                            {
-                                var itemNuevo = new ItemOpcionComida
-                                {
-                                    OpcionSeccionComidaId = opcionNueva.Id,
-
-                                    AlimentoId = itemOrigen.AlimentoId,
-
-                                    Cantidad = itemOrigen.Cantidad,
-
-                                    UnidadMedida = itemOrigen.UnidadMedida,
-
-                                    Indicaciones = itemOrigen.Indicaciones,
-
-                                    Orden = itemOrigen.Orden,
-                                };
-
-                                _context.ItemsOpcionesComidas.Add(itemNuevo);
-
-                                itemsNuevos[itemOrigen.Id] = itemNuevo;
-                            }
-                        }
-                    }
-                }
-
-                await _context.SaveChangesAsync();
-
-                // ======================================
-                // ALTERNATIVAS
-                // ======================================
-
-                foreach (var comidaOrigen in origen.Comidas)
-                {
-                    foreach (var seccionOrigen in comidaOrigen.Secciones)
-                    {
-                        foreach (var opcionOrigen in seccionOrigen.Opciones)
-                        {
-                            foreach (var itemOrigen in opcionOrigen.Items)
-                            {
-                                var itemNuevo = itemsNuevos[itemOrigen.Id];
-
-                                foreach (var alternativaOrigen in itemOrigen.Alternativas)
-                                {
-                                    var alternativaNueva = new AlternativaItemComida
-                                    {
-                                        ItemOpcionComidaId = itemNuevo.Id,
-
-                                        AlimentoId = alternativaOrigen.AlimentoId,
-
-                                        GrupoEquivalenciaId = alternativaOrigen.GrupoEquivalenciaId,
-
-                                        Activa = alternativaOrigen.Activa,
-                                    };
-
-                                    _context.AlternativasItemsComidas.Add(alternativaNueva);
-                                }
-                            }
-                        }
-                    }
-                }
-
-                await _context.SaveChangesAsync();
-
-                // ======================================
-                // COMMIT
-                // ======================================
-
-                await transaccion.CommitAsync();
-            }
-            catch
-            {
-                await transaccion.RollbackAsync();
-
-                throw;
-            }
-        });
-
-        /*
-         * Volvemos a consultar la nueva dieta
-         * usando el mapper normal del servicio.
-         *
-         * Así no duplicamos la lógica de totales.
-         */
-
-        return await ObtenerPorIdAsync(nutricionistaId, pacienteId, nuevaDietaId);
+        return CopiarDietaInternamenteAsync(nutricionistaId, pacienteId, dietaId, pacienteId);
     }
-
-    // ==========================================
-    // COPIAR A OTRO PACIENTE
-    // ==========================================
 
     public async Task<ResultadoDieta<DietaDetalleDto>> CopiarAOtroPacienteAsync(
         int nutricionistaId,
@@ -753,35 +356,32 @@ public class DietaService : IDietaService
             return ErrorValidacion("Para el mismo paciente utilizá la opción de duplicar dieta.");
         }
 
-        /*
-         * El paciente destino también debe pertenecer
-         * al nutricionista autenticado.
-         */
+        return await CopiarDietaInternamenteAsync(
+            nutricionistaId,
+            pacienteOrigenId,
+            dietaId,
+            pacienteDestinoId
+        );
+    }
 
-        var pacienteDestinoExiste = await _context
-            .Pacientes.AsNoTracking()
-            .AnyAsync(p => p.Id == pacienteDestinoId && p.NutricionistaId == nutricionistaId);
-
-        if (!pacienteDestinoExiste)
+    private async Task<ResultadoDieta<DietaDetalleDto>> CopiarDietaInternamenteAsync(
+        int nutricionistaId,
+        int pacienteOrigenId,
+        int dietaId,
+        int pacienteDestinoId
+    )
+    {
+        if (pacienteOrigenId != pacienteDestinoId)
         {
-            return DietaNoEncontrada("Paciente destino no encontrado.");
-        }
+            var destinoValido = await _context
+                .Pacientes.AsNoTracking()
+                .AnyAsync(p => p.Id == pacienteDestinoId && p.NutricionistaId == nutricionistaId);
 
-        /*
-         * Cargamos TODO el árbol de la dieta origen.
-         *
-         * Dieta
-         *   -> Comidas
-         *      -> Secciones
-         *         -> Opciones
-         *            -> Items
-         *               -> Alternativas
-         *
-         * También:
-         *   -> Hidratación
-         *   -> Suplementación
-         *      -> Items
-         */
+            if (!destinoValido)
+            {
+                return DietaNoEncontrada("Paciente destino no encontrado.");
+            }
+        }
 
         var origen = await _context
             .Dietas.AsNoTracking()
@@ -805,72 +405,33 @@ public class DietaService : IDietaService
             return DietaNoEncontrada();
         }
 
-        /*
-         * Como tenemos EnableRetryOnFailure configurado
-         * para PostgreSQL/Npgsql, una transacción manual
-         * debe ejecutarse dentro de la estrategia de
-         * ejecución de EF Core.
-         *
-         * De esta forma, si ocurre un error transitorio,
-         * EF puede reintentar toda la operación como una
-         * única unidad.
-         */
-
         var estrategia = _context.Database.CreateExecutionStrategy();
+        int nuevaDietaId;
 
-        var nuevaDietaId = 0;
-
-        await estrategia.ExecuteAsync(async () =>
+        try
         {
-            /*
-             * Si la estrategia está reintentando la
-             * operación, eliminamos del ChangeTracker
-             * las entidades creadas en el intento anterior.
-             *
-             * La dieta origen fue cargada con AsNoTracking,
-             * por lo que no se pierde nada necesario.
-             */
-
-            _context.ChangeTracker.Clear();
-
-            // ==========================================
-            // NUEVA VERSIÓN
-            // ==========================================
-
-            var ultimaVersion =
-                await _context
-                    .Dietas.Where(d => d.PacienteId == pacienteDestinoId)
-                    .Select(d => (int?)d.Version)
-                    .MaxAsync()
-                ?? 0;
-
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
-
-            try
+            nuevaDietaId = await estrategia.ExecuteAsync(async () =>
             {
-                // ======================================
-                // DIETA
-                // ======================================
+                _context.ChangeTracker.Clear();
+
+                await using var transaccion = await _context.Database.BeginTransactionAsync();
+
+                var version = await ConcurrenciaDietaPaciente.ObtenerSiguienteVersionAsync(
+                    _context,
+                    pacienteDestinoId
+                );
 
                 var nuevaDieta = new Dieta
                 {
                     PacienteId = pacienteDestinoId,
-
                     Nombre = origen.Nombre,
-
                     Descripcion = origen.Descripcion,
-
-                    Version = ultimaVersion + 1,
-
+                    Version = version,
                     FechaInicio = origen.FechaInicio,
-
                     FechaFin = origen.FechaFin,
-
                     Estado = EstadoDieta.Borrador,
-
                     ObservacionesGenerales = origen.ObservacionesGenerales,
 
-                    // Copiar objetivos nutricionales diarios
                     ObjetivoCalorias = origen.ObjetivoCalorias,
                     ObjetivoProteinas = origen.ObjetivoProteinas,
                     ObjetivoCarbohidratos = origen.ObjetivoCarbohidratos,
@@ -881,247 +442,115 @@ public class DietaService : IDietaService
 
                 _context.Dietas.Add(nuevaDieta);
 
-                await _context.SaveChangesAsync();
-
-                nuevaDietaId = nuevaDieta.Id;
-
-                // ======================================
-                // HIDRATACIÓN
-                // ======================================
-
                 if (origen.Hidratacion is not null)
                 {
-                    var nuevaHidratacion = new HidratacionDieta
-                    {
-                        DietaId = nuevaDieta.Id,
-
-                        MililitrosDiarios = origen.Hidratacion.MililitrosDiarios,
-
-                        VasosDiarios = origen.Hidratacion.VasosDiarios,
-
-                        Observaciones = origen.Hidratacion.Observaciones,
-                    };
-
-                    _context.HidratacionesDietas.Add(nuevaHidratacion);
+                    _context.HidratacionesDietas.Add(
+                        new HidratacionDieta
+                        {
+                            Dieta = nuevaDieta,
+                            MililitrosDiarios = origen.Hidratacion.MililitrosDiarios,
+                            VasosDiarios = origen.Hidratacion.VasosDiarios,
+                            Observaciones = origen.Hidratacion.Observaciones,
+                        }
+                    );
                 }
-
-                // ======================================
-                // SUPLEMENTACIÓN
-                // ======================================
 
                 if (origen.Suplementacion is not null)
                 {
                     var nuevaSuplementacion = new SuplementacionDieta
                     {
-                        DietaId = nuevaDieta.Id,
-
+                        Dieta = nuevaDieta,
                         ObservacionesGenerales = origen.Suplementacion.ObservacionesGenerales,
                     };
 
                     _context.SuplementacionesDietas.Add(nuevaSuplementacion);
 
-                    /*
-                     * Necesitamos el nuevo Id para
-                     * relacionar sus items.
-                     */
-
-                    await _context.SaveChangesAsync();
-
                     foreach (var item in origen.Suplementacion.Items.OrderBy(i => i.Orden))
                     {
-                        var nuevoItem = new ItemSuplementacion
-                        {
-                            SuplementacionDietaId = nuevaSuplementacion.Id,
-
-                            Nombre = item.Nombre,
-
-                            Cantidad = item.Cantidad,
-
-                            Unidad = item.Unidad,
-
-                            Momento = item.Momento,
-
-                            Indicaciones = item.Indicaciones,
-
-                            Orden = item.Orden,
-                        };
-
-                        _context.ItemsSuplementacion.Add(nuevoItem);
+                        _context.ItemsSuplementacion.Add(
+                            new ItemSuplementacion
+                            {
+                                SuplementacionDieta = nuevaSuplementacion,
+                                Nombre = item.Nombre,
+                                Cantidad = item.Cantidad,
+                                Unidad = item.Unidad,
+                                Momento = item.Momento,
+                                Indicaciones = item.Indicaciones,
+                                Orden = item.Orden,
+                            }
+                        );
                     }
                 }
 
-                // ======================================
-                // COMIDAS
-                // ======================================
-
-                var comidasNuevas = new Dictionary<int, Comida>();
-
-                foreach (var comidaOrigen in origen.Comidas.OrderBy(c => c.Orden))
+                foreach (var comida in origen.Comidas.OrderBy(c => c.Orden))
                 {
-                    var comidaNueva = new Comida
+                    var nuevaComida = new Comida
                     {
-                        DietaId = nuevaDieta.Id,
+                        Dieta = nuevaDieta,
+                        Nombre = comida.Nombre,
+                        Tipo = comida.Tipo,
+                        Orden = comida.Orden,
+                        Observaciones = comida.Observaciones,
 
-                        Nombre = comidaOrigen.Nombre,
-
-                        Tipo = comidaOrigen.Tipo,
-
-                        Orden = comidaOrigen.Orden,
-
-                        Observaciones = comidaOrigen.Observaciones,
-
-                        // Copiar objetivos nutricionales de la comida
-                        ObjetivoCalorias = comidaOrigen.ObjetivoCalorias,
-                        ObjetivoProteinas = comidaOrigen.ObjetivoProteinas,
-                        ObjetivoCarbohidratos = comidaOrigen.ObjetivoCarbohidratos,
-                        ObjetivoGrasas = comidaOrigen.ObjetivoGrasas,
+                        ObjetivoCalorias = comida.ObjetivoCalorias,
+                        ObjetivoProteinas = comida.ObjetivoProteinas,
+                        ObjetivoCarbohidratos = comida.ObjetivoCarbohidratos,
+                        ObjetivoGrasas = comida.ObjetivoGrasas,
                     };
 
-                    _context.Comidas.Add(comidaNueva);
+                    _context.Comidas.Add(nuevaComida);
 
-                    comidasNuevas[comidaOrigen.Id] = comidaNueva;
-                }
-
-                await _context.SaveChangesAsync();
-
-                // ======================================
-                // SECCIONES
-                // ======================================
-
-                var seccionesNuevas = new Dictionary<int, SeccionComida>();
-
-                foreach (var comidaOrigen in origen.Comidas)
-                {
-                    var comidaNueva = comidasNuevas[comidaOrigen.Id];
-
-                    foreach (var seccionOrigen in comidaOrigen.Secciones.OrderBy(s => s.Orden))
+                    foreach (var seccion in comida.Secciones.OrderBy(s => s.Orden))
                     {
-                        var seccionNueva = new SeccionComida
+                        var nuevaSeccion = new SeccionComida
                         {
-                            ComidaId = comidaNueva.Id,
-
-                            Nombre = seccionOrigen.Nombre,
-
-                            Tipo = seccionOrigen.Tipo,
-
-                            Orden = seccionOrigen.Orden,
-
-                            Observaciones = seccionOrigen.Observaciones,
+                            Comida = nuevaComida,
+                            Nombre = seccion.Nombre,
+                            Tipo = seccion.Tipo,
+                            Orden = seccion.Orden,
+                            Observaciones = seccion.Observaciones,
                         };
 
-                        _context.SeccionesComidas.Add(seccionNueva);
+                        _context.SeccionesComidas.Add(nuevaSeccion);
 
-                        seccionesNuevas[seccionOrigen.Id] = seccionNueva;
-                    }
-                }
-
-                await _context.SaveChangesAsync();
-
-                // ======================================
-                // OPCIONES
-                // ======================================
-
-                var opcionesNuevas = new Dictionary<int, OpcionSeccionComida>();
-
-                foreach (var comidaOrigen in origen.Comidas)
-                {
-                    foreach (var seccionOrigen in comidaOrigen.Secciones)
-                    {
-                        var seccionNueva = seccionesNuevas[seccionOrigen.Id];
-
-                        foreach (var opcionOrigen in seccionOrigen.Opciones.OrderBy(o => o.Orden))
+                        foreach (var opcion in seccion.Opciones.OrderBy(o => o.Orden))
                         {
-                            var opcionNueva = new OpcionSeccionComida
+                            var nuevaOpcion = new OpcionSeccionComida
                             {
-                                SeccionComidaId = seccionNueva.Id,
-
-                                Nombre = opcionOrigen.Nombre,
-
-                                Orden = opcionOrigen.Orden,
-
-                                EsPredeterminada = opcionOrigen.EsPredeterminada,
-
-                                Observaciones = opcionOrigen.Observaciones,
+                                SeccionComida = nuevaSeccion,
+                                Nombre = opcion.Nombre,
+                                Orden = opcion.Orden,
+                                EsPredeterminada = opcion.EsPredeterminada,
+                                Observaciones = opcion.Observaciones,
                             };
 
-                            _context.OpcionesSeccionesComidas.Add(opcionNueva);
+                            _context.OpcionesSeccionesComidas.Add(nuevaOpcion);
 
-                            opcionesNuevas[opcionOrigen.Id] = opcionNueva;
-                        }
-                    }
-                }
-
-                await _context.SaveChangesAsync();
-
-                // ======================================
-                // ITEMS
-                // ======================================
-
-                var itemsNuevos = new Dictionary<int, ItemOpcionComida>();
-
-                foreach (var comidaOrigen in origen.Comidas)
-                {
-                    foreach (var seccionOrigen in comidaOrigen.Secciones)
-                    {
-                        foreach (var opcionOrigen in seccionOrigen.Opciones)
-                        {
-                            var opcionNueva = opcionesNuevas[opcionOrigen.Id];
-
-                            foreach (var itemOrigen in opcionOrigen.Items.OrderBy(i => i.Orden))
+                            foreach (var item in opcion.Items.OrderBy(i => i.Orden))
                             {
-                                var itemNuevo = new ItemOpcionComida
+                                var nuevoItem = new ItemOpcionComida
                                 {
-                                    OpcionSeccionComidaId = opcionNueva.Id,
-
-                                    AlimentoId = itemOrigen.AlimentoId,
-
-                                    Cantidad = itemOrigen.Cantidad,
-
-                                    UnidadMedida = itemOrigen.UnidadMedida,
-
-                                    Indicaciones = itemOrigen.Indicaciones,
-
-                                    Orden = itemOrigen.Orden,
+                                    OpcionSeccionComida = nuevaOpcion,
+                                    AlimentoId = item.AlimentoId,
+                                    Cantidad = item.Cantidad,
+                                    UnidadMedida = item.UnidadMedida,
+                                    Indicaciones = item.Indicaciones,
+                                    Orden = item.Orden,
                                 };
 
-                                _context.ItemsOpcionesComidas.Add(itemNuevo);
+                                _context.ItemsOpcionesComidas.Add(nuevoItem);
 
-                                itemsNuevos[itemOrigen.Id] = itemNuevo;
-                            }
-                        }
-                    }
-                }
-
-                await _context.SaveChangesAsync();
-
-                // ======================================
-                // ALTERNATIVAS
-                // ======================================
-
-                foreach (var comidaOrigen in origen.Comidas)
-                {
-                    foreach (var seccionOrigen in comidaOrigen.Secciones)
-                    {
-                        foreach (var opcionOrigen in seccionOrigen.Opciones)
-                        {
-                            foreach (var itemOrigen in opcionOrigen.Items)
-                            {
-                                var itemNuevo = itemsNuevos[itemOrigen.Id];
-
-                                foreach (var alternativaOrigen in itemOrigen.Alternativas)
+                                foreach (var alternativa in item.Alternativas)
                                 {
-                                    var alternativaNueva = new AlternativaItemComida
-                                    {
-                                        ItemOpcionComidaId = itemNuevo.Id,
-
-                                        AlimentoId = alternativaOrigen.AlimentoId,
-
-                                        GrupoEquivalenciaId = alternativaOrigen.GrupoEquivalenciaId,
-
-                                        Activa = alternativaOrigen.Activa,
-                                    };
-
-                                    _context.AlternativasItemsComidas.Add(alternativaNueva);
+                                    _context.AlternativasItemsComidas.Add(
+                                        new AlternativaItemComida
+                                        {
+                                            ItemOpcionComida = nuevoItem,
+                                            AlimentoId = alternativa.AlimentoId,
+                                            GrupoEquivalenciaId = alternativa.GrupoEquivalenciaId,
+                                            Activa = alternativa.Activa,
+                                        }
+                                    );
                                 }
                             }
                         }
@@ -1129,32 +558,23 @@ public class DietaService : IDietaService
                 }
 
                 await _context.SaveChangesAsync();
-
-                // ======================================
-                // COMMIT
-                // ======================================
-
                 await transaccion.CommitAsync();
-            }
-            catch
-            {
-                await transaccion.RollbackAsync();
 
-                throw;
-            }
-        });
+                return nuevaDieta.Id;
+            });
+        }
+        catch (DbUpdateException ex) when (ConcurrenciaDietaPaciente.EsVersionDuplicada(ex))
+        {
+            _context.ChangeTracker.Clear();
 
-        /*
-         * Volvemos a consultar la nueva dieta
-         * usando el mapper normal del servicio.
-         *
-         * Así no duplicamos la lógica de totales.
-         */
+            return ErrorValidacion(
+                "Otra operación creó una dieta con esa versión. Intentá nuevamente."
+            );
+        }
 
         return await ObtenerPorIdAsync(nutricionistaId, pacienteDestinoId, nuevaDietaId);
     }
 
-    // ==========================================
     // PROGRAMAR ACTIVACIÓN
     // ==========================================
 
@@ -1254,7 +674,7 @@ public class DietaService : IDietaService
     {
         var hoy = ObtenerFechaLocalActual();
 
-        var dietasPendientesIds = await _context
+        var pendientes = await _context
             .Dietas.AsNoTracking()
             .Where(d =>
                 d.Estado == EstadoDieta.Borrador
@@ -1263,39 +683,26 @@ public class DietaService : IDietaService
             )
             .OrderBy(d => d.FechaActivacionProgramada)
             .ThenBy(d => d.Id)
-            .Select(d => d.Id)
+            .Select(d => new { d.Id, d.PacienteId })
             .ToListAsync();
 
-        var cantidadActivadas = 0;
+        var activadas = 0;
 
-        foreach (var dietaId in dietasPendientesIds)
+        foreach (var pendiente in pendientes)
         {
-            _context.ChangeTracker.Clear();
-
-            var dieta = await _context
-                .Dietas.Include(d => d.Comidas)
-                    .ThenInclude(c => c.Secciones)
-                        .ThenInclude(s => s.Opciones)
-                            .ThenInclude(o => o.Items)
-                                .ThenInclude(i => i.Alimento)
-                .AsSplitQuery()
-                .FirstOrDefaultAsync(d =>
-                    d.Id == dietaId
-                    && d.Estado == EstadoDieta.Borrador
-                    && d.FechaActivacionProgramada.HasValue
-                    && d.FechaActivacionProgramada.Value <= hoy
-                );
-
-            if (dieta is null)
+            if (
+                await ActivarDietaInternamenteAsync(
+                    pendiente.PacienteId,
+                    pendiente.Id,
+                    fechaLimiteProgramada: hoy
+                )
+            )
             {
-                continue;
+                activadas++;
             }
-
-            await ActivarDietaInternamenteAsync(dieta);
-            cantidadActivadas++;
         }
 
-        return cantidadActivadas;
+        return activadas;
     }
 
     // ==========================================
@@ -1308,50 +715,45 @@ public class DietaService : IDietaService
         int dietaId
     )
     {
-        var dieta = await _context
-            .Dietas.Include(d => d.Comidas)
-                .ThenInclude(c => c.Secciones)
-                    .ThenInclude(s => s.Opciones)
-                        .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alimento)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(d =>
+        var estado = await _context
+            .Dietas.AsNoTracking()
+            .Where(d =>
                 d.Id == dietaId
                 && d.PacienteId == pacienteId
                 && d.Paciente.NutricionistaId == nutricionistaId
-            );
+            )
+            .Select(d => (EstadoDieta?)d.Estado)
+            .FirstOrDefaultAsync();
 
-        if (dieta is null)
+        if (estado is null)
         {
             return DietaNoEncontrada();
         }
 
-        if (dieta.Estado == EstadoDieta.Archivada)
+        if (estado == EstadoDieta.Archivada)
         {
             return ErrorValidacion("Una dieta archivada no puede volver a activarse.");
         }
 
-        if (dieta.Estado == EstadoDieta.Activa)
+        if (estado == EstadoDieta.Activa)
         {
             return ErrorValidacion("La dieta ya se encuentra activa.");
         }
 
-        /*
-         * La misma lógica interna se utiliza
-         * tanto para activación manual como
-         * para activación programada.
-         */
+        var activada = await ActivarDietaInternamenteAsync(
+            pacienteId,
+            dietaId,
+            nutricionistaId: nutricionistaId
+        );
 
-        await ActivarDietaInternamenteAsync(dieta);
-
-        return new ResultadoDieta<DietaDetalleDto>
+        if (!activada)
         {
-            Exitoso = true,
+            return ErrorValidacion(
+                "La dieta ya no está en borrador o fue procesada por otra solicitud."
+            );
+        }
 
-            Datos = MapearDetalle(dieta, dieta.Comidas.Count),
-
-            TipoError = TipoErrorDieta.Ninguno,
-        };
+        return await ObtenerPorIdAsync(nutricionistaId, pacienteId, dietaId);
     }
 
     // ==========================================
@@ -1517,6 +919,80 @@ public class DietaService : IDietaService
         var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria);
 
         return DateOnly.FromDateTime(fechaLocal);
+    }
+
+    private async Task<bool> ActivarDietaInternamenteAsync(
+        int pacienteId,
+        int dietaId,
+        DateOnly? fechaLimiteProgramada = null,
+        int? nutricionistaId = null
+    )
+    {
+        var estrategia = _context.Database.CreateExecutionStrategy();
+
+        return await estrategia.ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+
+            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(_context, pacienteId);
+
+            var destino = await _context.Dietas.FirstOrDefaultAsync(d =>
+                d.Id == dietaId
+                && d.PacienteId == pacienteId
+                && d.Estado == EstadoDieta.Borrador
+                && (
+                    !nutricionistaId.HasValue || d.Paciente.NutricionistaId == nutricionistaId.Value
+                )
+            );
+
+            if (destino is null)
+            {
+                return false;
+            }
+
+            if (
+                fechaLimiteProgramada.HasValue
+                && (
+                    !destino.FechaActivacionProgramada.HasValue
+                    || destino.FechaActivacionProgramada.Value > fechaLimiteProgramada.Value
+                )
+            )
+            {
+                return false;
+            }
+
+            var anteriores = await _context
+                .Dietas.Where(d =>
+                    d.PacienteId == pacienteId && d.Id != dietaId && d.Estado == EstadoDieta.Activa
+                )
+                .ToListAsync();
+
+            var ahora = DateTime.UtcNow;
+            var hoy = ObtenerFechaLocalActual();
+
+            foreach (var anterior in anteriores)
+            {
+                anterior.Estado = EstadoDieta.Archivada;
+                anterior.FechaFin ??= hoy;
+                anterior.FechaActualizacion = ahora;
+            }
+
+            if (anteriores.Count > 0)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            destino.Estado = EstadoDieta.Activa;
+            destino.FechaActivacionProgramada = null;
+            destino.FechaActualizacion = ahora;
+
+            await _context.SaveChangesAsync();
+            await transaccion.CommitAsync();
+
+            return true;
+        });
     }
 
     // ==========================================
