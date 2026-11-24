@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NutriApi.Calculos;
 using NutriApi.DTOs.Equivalencias;
+using NutriApi.Utilidades;
 using NutriApp.Data;
 using NutriApp.Models.Alimentos;
 
@@ -25,6 +26,7 @@ public class EquivalenciaService : IEquivalenciaService
     )
     {
         var nombre = dto.Nombre.Trim();
+        var patronNombre = PatronesBusqueda.Escapar(nombre);
 
         // ======================================
         // VALIDAR CRITERIO
@@ -119,7 +121,9 @@ public class EquivalenciaService : IEquivalenciaService
 
                 Activo = g.Activo,
 
-                CantidadAlimentos = g.Equivalencias.Count(e => e.Activa),
+                CantidadAlimentos = g.Equivalencias.Count(e =>
+                    e.Activa && e.Alimento.NutricionistaId == nutricionistaId
+                ),
             })
             .ToListAsync();
     }
@@ -187,6 +191,7 @@ public class EquivalenciaService : IEquivalenciaService
         }
 
         var nombre = dto.Nombre.Trim();
+        var patronNombre = PatronesBusqueda.Escapar(nombre);
 
         // ======================================
         // EVITAR NOMBRE DUPLICADO
@@ -405,10 +410,12 @@ public class EquivalenciaService : IEquivalenciaService
     {
         var equivalencia = await _context
             .EquivalenciasAlimentos.Include(e => e.GrupoEquivalencia)
+            .Include(e => e.Alimento)
             .FirstOrDefaultAsync(e =>
                 e.Id == equivalenciaId
                 && e.GrupoEquivalenciaId == grupoId
                 && e.GrupoEquivalencia.NutricionistaId == nutricionistaId
+                && e.Alimento.NutricionistaId == nutricionistaId
             );
 
         if (equivalencia is null)
@@ -421,6 +428,33 @@ public class EquivalenciaService : IEquivalenciaService
 
                 TipoError = TipoErrorEquivalencia.NoEncontrado,
             };
+        }
+
+        if (activa)
+        {
+            if (!equivalencia.GrupoEquivalencia.Activo)
+            {
+                return new ResultadoEquivalencia<bool>
+                {
+                    Exitoso = false,
+
+                    Error = "No se pueden activar equivalencias de un grupo inactivo.",
+
+                    TipoError = TipoErrorEquivalencia.Validacion,
+                };
+            }
+
+            if (!equivalencia.Alimento.Activo)
+            {
+                return new ResultadoEquivalencia<bool>
+                {
+                    Exitoso = false,
+
+                    Error = "No se puede activar la equivalencia de un alimento inactivo.",
+
+                    TipoError = TipoErrorEquivalencia.Validacion,
+                };
+            }
         }
 
         equivalencia.Activa = activa;
@@ -436,14 +470,6 @@ public class EquivalenciaService : IEquivalenciaService
             TipoError = TipoErrorEquivalencia.Ninguno,
         };
     }
-
-    // ==========================================
-    // CONVERSIÓN
-    // ==========================================
-
-    // ==========================================
-    // CONVERSIÓN AUTOMÁTICA
-    // ==========================================
 
     public async Task<ResultadoEquivalencia<List<ConversionEquivalenciaDto>>> ConvertirAsync(
         int nutricionistaId,
@@ -523,7 +549,10 @@ public class EquivalenciaService : IEquivalenciaService
         // ======================================
 
         var origen = grupo.Equivalencias.FirstOrDefault(e =>
-            e.AlimentoId == alimentoOrigenId && e.Activa && e.Alimento.Activo
+            e.AlimentoId == alimentoOrigenId
+            && e.Activa
+            && e.Alimento.Activo
+            && e.Alimento.NutricionistaId == nutricionistaId
         );
 
         if (origen is null)
@@ -585,7 +614,10 @@ public class EquivalenciaService : IEquivalenciaService
 
         foreach (
             var destino in grupo.Equivalencias.Where(e =>
-                e.Activa && e.Alimento.Activo && e.AlimentoId != alimentoOrigenId
+                e.Activa
+                && e.Alimento.Activo
+                && e.AlimentoId != alimentoOrigenId
+                && e.Alimento.NutricionistaId == nutricionistaId
             )
         )
         {
@@ -606,14 +638,6 @@ public class EquivalenciaService : IEquivalenciaService
                 destino.Alimento,
                 grupo.Criterio
             );
-
-            /*
-             * Si un alimento tiene información
-             * nutricional incompleta, no rompemos
-             * todas las conversiones.
-             *
-             * Simplemente no lo ofrecemos.
-             */
 
             if (!valorDestino.HasValue || valorDestino.Value <= 0)
             {
@@ -681,9 +705,10 @@ public class EquivalenciaService : IEquivalenciaService
 
             Equivalencias =
                 grupo
-                    .Equivalencias?.Select(e =>
-                        MapearEquivalencia(e, e.Alimento?.Nombre ?? string.Empty)
+                    .Equivalencias?.Where(e =>
+                        e.Alimento != null && e.Alimento.NutricionistaId == grupo.NutricionistaId
                     )
+                    .Select(e => MapearEquivalencia(e, e.Alimento.Nombre))
                     .OrderBy(e => e.Alimento)
                     .ToList()
                 ?? new(),

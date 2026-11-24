@@ -10,15 +10,31 @@ namespace NutriApi.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
+
     private readonly UserManager<UsuarioAplicacion> _userManager;
 
-    public AuthController(IAuthService authService, UserManager<UsuarioAplicacion> userManager)
+    private readonly IWebHostEnvironment _environment;
+
+    private readonly IConfiguration _configuration;
+
+    public AuthController(
+        IAuthService authService,
+        UserManager<UsuarioAplicacion> userManager,
+        IWebHostEnvironment environment,
+        IConfiguration configuration
+    )
     {
         _authService = authService;
+
         _userManager = userManager;
+
+        _environment = environment;
+
+        _configuration = configuration;
     }
 
     // =====================================
@@ -30,6 +46,15 @@ public class AuthController : ControllerBase
     [EnableRateLimiting("AuthSensitive")]
     public async Task<IActionResult> RegistrarNutricionista(RegistroNutricionistaDto dto)
     {
+        var registroHabilitado = _configuration.GetValue<bool>(
+            "Auth:PermitirRegistroNutricionistas"
+        );
+
+        if (!_environment.IsDevelopment() || !registroHabilitado)
+        {
+            return NotFound(new { mensaje = "El registro de nutricionistas no está disponible." });
+        }
+
         var resultado = await _authService.RegistrarNutricionistaAsync(dto);
 
         return ConvertirResultado(resultado);
@@ -59,19 +84,19 @@ public class AuthController : ControllerBase
     {
         var usuario = await _userManager.GetUserAsync(User);
 
-        if (usuario is null)
+        if (usuario is null || !usuario.Activo)
         {
-            return Unauthorized(new { mensaje = "Usuario no encontrado." });
+            return Unauthorized(new { mensaje = "Usuario no disponible." });
         }
 
         return Ok(
             new
             {
-                UsuarioId = User.FindFirstValue(ClaimTypes.NameIdentifier),
+                UsuarioId = usuario.Id.ToString(),
 
-                Nombre = User.FindFirstValue(ClaimTypes.Name),
+                Nombre = $"{usuario.Nombre} {usuario.Apellido}",
 
-                Email = User.FindFirstValue(ClaimTypes.Email),
+                Email = usuario.Email ?? string.Empty,
 
                 Rol = User.FindFirstValue(ClaimTypes.Role),
 
@@ -79,6 +104,10 @@ public class AuthController : ControllerBase
             }
         );
     }
+
+    // =====================================
+    // CONVERSIÓN DE RESULTADOS
+    // =====================================
 
     private IActionResult ConvertirResultado(ResultadoAuth resultado)
     {

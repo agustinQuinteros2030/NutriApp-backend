@@ -4,12 +4,12 @@ using Microsoft.AspNetCore.Mvc;
 using NutriApi.DTOs.Mensajes;
 using NutriApi.Services.Mensajes;
 
-
 namespace NutriApi.Controllers;
 
 [ApiController]
 [Route("api")]
 [Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class MensajesPacienteController : ControllerBase
 {
     private readonly IMensajePacienteService _service;

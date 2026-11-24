@@ -359,7 +359,12 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             .AlternativasItemsComidas.AsNoTracking()
             .Include(a => a.Alimento)
             .Include(a => a.GrupoEquivalencia)
-            .Where(a => a.ItemOpcionComidaId == itemId);
+            .Where(a =>
+                a.ItemOpcionComidaId == itemId
+                && a.Alimento.NutricionistaId == nutricionistaId
+                && a.GrupoEquivalencia.NutricionistaId == nutricionistaId
+                && a.AlimentoId != item.AlimentoId
+            );
 
         if (!incluirInactivas)
         {
@@ -583,14 +588,96 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             );
         }
 
-        var alternativa = await _context.AlternativasItemsComidas.FirstOrDefaultAsync(a =>
-            a.Id == alternativaId && a.ItemOpcionComidaId == itemId
-        );
+        var alternativa = await _context
+            .AlternativasItemsComidas.Include(a => a.Alimento)
+            .Include(a => a.GrupoEquivalencia)
+            .FirstOrDefaultAsync(a =>
+                a.Id == alternativaId
+                && a.ItemOpcionComidaId == itemId
+                && a.Alimento.NutricionistaId == nutricionistaId
+                && a.GrupoEquivalencia.NutricionistaId == nutricionistaId
+            );
 
         if (alternativa is null)
         {
             return Error<bool>("Alternativa no encontrada.", TipoErrorDieta.NoEncontrado);
         }
+
+        // ======================================
+        // VALIDACIONES DE REACTIVACIÓN
+        // ======================================
+
+        if (activa)
+        {
+            if (alternativa.AlimentoId == item.AlimentoId)
+            {
+                return Error<bool>(
+                    "El alimento alternativo no puede ser el mismo que el alimento original.",
+                    TipoErrorDieta.Validacion
+                );
+            }
+
+            if (!alternativa.Alimento.Activo)
+            {
+                return Error<bool>(
+                    "El alimento alternativo se encuentra inactivo.",
+                    TipoErrorDieta.Validacion
+                );
+            }
+
+            if (!alternativa.GrupoEquivalencia.Activo)
+            {
+                return Error<bool>(
+                    "El grupo de equivalencias se encuentra inactivo.",
+                    TipoErrorDieta.Validacion
+                );
+            }
+
+            if (item.UnidadMedida != item.Alimento.UnidadBase)
+            {
+                return Error<bool>(
+                    "La unidad del alimento original no permite calcular equivalencias.",
+                    TipoErrorDieta.Validacion
+                );
+            }
+
+            var alimentosDelGrupo = await _context
+                .EquivalenciasAlimentos.AsNoTracking()
+                .Where(e =>
+                    e.GrupoEquivalenciaId == alternativa.GrupoEquivalenciaId
+                    && e.Activa
+                    && (e.AlimentoId == item.AlimentoId || e.AlimentoId == alternativa.AlimentoId)
+                )
+                .Select(e => e.AlimentoId)
+                .Distinct()
+                .ToListAsync();
+
+            if (
+                !alimentosDelGrupo.Contains(item.AlimentoId)
+                || !alimentosDelGrupo.Contains(alternativa.AlimentoId)
+            )
+            {
+                return Error<bool>(
+                    "Los alimentos ya no pertenecen al grupo de equivalencias seleccionado.",
+                    TipoErrorDieta.Validacion
+                );
+            }
+
+            var errorCalculo = ValidarCalculoAutomatico(
+                item.Alimento,
+                alternativa.Alimento,
+                alternativa.GrupoEquivalencia.Criterio
+            );
+
+            if (errorCalculo is not null)
+            {
+                return Error<bool>(errorCalculo, TipoErrorDieta.Validacion);
+            }
+        }
+
+        // ======================================
+        // ACTUALIZAR ESTADO
+        // ======================================
 
         alternativa.Activa = activa;
 
@@ -636,6 +723,7 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
                 && i.OpcionSeccionComida.SeccionComida.Comida.Dieta.PacienteId == pacienteId
                 && i.OpcionSeccionComida.SeccionComida.Comida.Dieta.Paciente.NutricionistaId
                     == nutricionistaId
+                && i.Alimento.NutricionistaId == nutricionistaId
             );
     }
 

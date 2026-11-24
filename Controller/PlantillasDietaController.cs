@@ -10,6 +10,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/plantillas-dietas")]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class PlantillasDietaController : ControllerBase
 {
     private readonly IPlantillaDietaService _plantillaService;

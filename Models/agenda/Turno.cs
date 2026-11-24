@@ -20,11 +20,10 @@ public class Turno
 
     public string? Observaciones { get; set; }
 
-    public DateTime FechaCreacion { get; set; }
-        = DateTime.UtcNow;
+    public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
 
     public DateTime? FechaActualizacion { get; set; }
 
-    public Paciente Paciente { get; set; } =
-        null!;
+    public Paciente Paciente { get; set; } = null!;
+    public uint Version { get; set; }
 }

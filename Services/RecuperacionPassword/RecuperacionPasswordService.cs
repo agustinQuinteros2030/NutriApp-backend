@@ -1,150 +1,56 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using System.Text;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-
 using NutriApi.Configuracion;
 using NutriApi.DTOs.RecuperacionPassword;
-
 using NutriApp.Data;
 using NutriApp.Models.Usuarios;
 
-using System.Text;
-
 namespace NutriApi.Services.RecuperacionPassword;
 
-public class RecuperacionPasswordService
-    : IRecuperacionPasswordService
+public class RecuperacionPasswordService : IRecuperacionPasswordService
 {
-    private readonly NutriAppDbContext
-        _context;
+    private readonly NutriAppDbContext _context;
 
-    private readonly UserManager<UsuarioAplicacion>
-        _userManager;
+    private readonly UserManager<UsuarioAplicacion> _userManager;
 
-   
-    private readonly AplicacionOpciones
-    _aplicacionOpciones;
+    private readonly AplicacionOpciones _aplicacionOpciones;
 
     public RecuperacionPasswordService(
         NutriAppDbContext context,
         UserManager<UsuarioAplicacion> userManager,
-        IOptions<AplicacionOpciones> aplicacionOpciones)
+        IOptions<AplicacionOpciones> aplicacionOpciones
+    )
     {
-        _context =
-            context;
+        _context = context;
 
-        _userManager =
-            userManager;
+        _userManager = userManager;
 
-        _aplicacionOpciones =
-            aplicacionOpciones.Value;
+        _aplicacionOpciones = aplicacionOpciones.Value;
     }
-
 
     // ==========================================
     // SOLICITUD PÚBLICA
     // ==========================================
 
-    public async Task<
-        ResultadoRecuperacionPassword<
-            SolicitudRecuperacionGenerada>>
-        SolicitarAsync(
-            string email)
+    public Task<ResultadoRecuperacionPassword<SolicitudRecuperacionGenerada>> SolicitarAsync(
+        string email
+    )
     {
-        if (string.IsNullOrWhiteSpace(
-            email))
+        if (string.IsNullOrWhiteSpace(email))
         {
-            return Error<
-                SolicitudRecuperacionGenerada>(
-                "El email es obligatorio.",
-                TipoErrorRecuperacionPassword
-                    .Validacion
+            return Task.FromResult(
+                Error<SolicitudRecuperacionGenerada>(
+                    "El email es obligatorio.",
+                    TipoErrorRecuperacionPassword.Validacion
+                )
             );
         }
 
-
-        var emailNormalizado =
-            email
-                .Trim()
-                .ToLowerInvariant();
-
-
-        var usuario =
-            await _userManager
-                .FindByEmailAsync(
-                    emailNormalizado
-                );
-
-
-        // ======================================
-        // ANTI-ENUMERACIÓN
-        // ======================================
-
-        /*
-         * Seguimos sin revelar si el usuario
-         * existe o no.
-         *
-         * La recuperación ahora es gestionada
-         * manualmente por el nutricionista.
-         */
-
-        if (usuario is null)
-        {
-            return Exito(
-                new SolicitudRecuperacionGenerada
-                {
-                    DebeEnviar =
-                        false
-                }
-            );
-        }
-
-
-        // ======================================
-        // CUENTA SIN CONTRASEÑA
-        // ======================================
-
-        /*
-         * Una cuenta sin contraseña todavía
-         * debe utilizar activación.
-         */
-
-        var tienePassword =
-            await _userManager
-                .HasPasswordAsync(
-                    usuario
-                );
-
-
-        if (!tienePassword)
-        {
-            return Exito(
-                new SolicitudRecuperacionGenerada
-                {
-                    DebeEnviar =
-                        false
-                }
-            );
-        }
-
-
-        /*
-         * Ya no enviamos ningún email.
-         *
-         * Tampoco devolvemos información que
-         * permita inferir si la cuenta existe.
-         */
-
-        return Exito(
-            new SolicitudRecuperacionGenerada
-            {
-                DebeEnviar =
-                    false
-            }
-        );
+        return Task.FromResult(Exito(new SolicitudRecuperacionGenerada { DebeEnviar = false }));
     }
-
 
     // ==========================================
     // GENERAR RECUPERACIÓN PARA PACIENTE
@@ -152,33 +58,22 @@ public class RecuperacionPasswordService
     // ==========================================
 
     public async Task<
-      ResultadoRecuperacionPassword<
-          RecuperacionPasswordPacienteGeneradaDto>>
-      GenerarParaPacienteAsync(
-          int nutricionistaId,
-          int pacienteId)
+        ResultadoRecuperacionPassword<RecuperacionPasswordPacienteGeneradaDto>
+    > GenerarParaPacienteAsync(int nutricionistaId, int pacienteId)
     {
         // ======================================
         // PACIENTE + OWNERSHIP
         // ======================================
 
-        var paciente =
-            await ObtenerPacientePropioAsync(
-                nutricionistaId,
-                pacienteId
-            );
-
+        var paciente = await ObtenerPacientePropioAsync(nutricionistaId, pacienteId);
 
         if (paciente is null)
         {
-            return Error<
-                RecuperacionPasswordPacienteGeneradaDto>(
+            return Error<RecuperacionPasswordPacienteGeneradaDto>(
                 "Paciente no encontrado.",
-                TipoErrorRecuperacionPassword
-                    .NoEncontrado
+                TipoErrorRecuperacionPassword.NoEncontrado
             );
         }
-
 
         // ======================================
         // CUENTA ACTIVA
@@ -186,14 +81,11 @@ public class RecuperacionPasswordService
 
         if (!paciente.Activo)
         {
-            return Error<
-                RecuperacionPasswordPacienteGeneradaDto>(
+            return Error<RecuperacionPasswordPacienteGeneradaDto>(
                 "La cuenta del paciente se encuentra desactivada.",
-                TipoErrorRecuperacionPassword
-                    .Validacion
+                TipoErrorRecuperacionPassword.Validacion
             );
         }
-
 
         // ======================================
         // CUENTA ACTIVADA
@@ -207,105 +99,60 @@ public class RecuperacionPasswordService
          * corresponde el flujo de activación.
          */
 
-        var tienePassword =
-            await _userManager
-                .HasPasswordAsync(
-                    paciente
-                );
-
+        var tienePassword = await _userManager.HasPasswordAsync(paciente);
 
         if (!tienePassword)
         {
-            return Error<
-                RecuperacionPasswordPacienteGeneradaDto>(
+            return Error<RecuperacionPasswordPacienteGeneradaDto>(
                 "La cuenta del paciente todavía no fue activada. Debés utilizar el flujo de activación.",
-                TipoErrorRecuperacionPassword
-                    .Validacion
+                TipoErrorRecuperacionPassword.Validacion
             );
         }
-
 
         // ======================================
         // EMAIL
         // ======================================
 
-        if (string.IsNullOrWhiteSpace(
-            paciente.Email))
+        if (string.IsNullOrWhiteSpace(paciente.Email))
         {
-            return Error<
-                RecuperacionPasswordPacienteGeneradaDto>(
+            return Error<RecuperacionPasswordPacienteGeneradaDto>(
                 "El paciente no tiene un email válido asociado.",
-                TipoErrorRecuperacionPassword
-                    .Validacion
+                TipoErrorRecuperacionPassword.Validacion
             );
         }
-
 
         // ======================================
         // FRONTEND URL
         // ======================================
 
-        if (string.IsNullOrWhiteSpace(
-            _aplicacionOpciones.FrontendUrl))
+        if (string.IsNullOrWhiteSpace(_aplicacionOpciones.FrontendUrl))
         {
-            return Error<
-                RecuperacionPasswordPacienteGeneradaDto>(
+            return Error<RecuperacionPasswordPacienteGeneradaDto>(
                 "No se encuentra configurada la URL del frontend.",
-                TipoErrorRecuperacionPassword
-                    .Interno
+                TipoErrorRecuperacionPassword.Interno
             );
         }
-
 
         // ======================================
         // TOKEN IDENTITY
         // ======================================
 
-        var tokenIdentity =
-            await _userManager
-                .GeneratePasswordResetTokenAsync(
-                    paciente
-                );
+        var tokenIdentity = await _userManager.GeneratePasswordResetTokenAsync(paciente);
 
-
-        var tokenCodificado =
-            WebEncoders
-                .Base64UrlEncode(
-                    Encoding.UTF8
-                        .GetBytes(
-                            tokenIdentity
-                        )
-                );
-
+        var tokenCodificado = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(tokenIdentity));
 
         // ======================================
         // URL FRONTEND
         // ======================================
 
-        var frontendUrl =
-            _aplicacionOpciones
-                .FrontendUrl
-                .Trim()
-                .TrimEnd('/');
+        var frontendUrl = _aplicacionOpciones.FrontendUrl.Trim().TrimEnd('/');
 
+        var emailUrl = Uri.EscapeDataString(paciente.Email);
 
-        var emailUrl =
-            Uri.EscapeDataString(
-                paciente.Email
-            );
-
-
-        var tokenUrl =
-            Uri.EscapeDataString(
-                tokenCodificado
-            );
-
+        var tokenUrl = Uri.EscapeDataString(tokenCodificado);
 
         var enlaceRecuperacion =
-            $"{frontendUrl}/restablecer-password" +
-            $"?email={emailUrl}" +
-            $"&token={tokenUrl}";
-
+            $"{frontendUrl}/restablecer-password" + $"?email={emailUrl}" + $"&token={tokenUrl}";
 
         // ======================================
         // RESPUESTA
@@ -314,20 +161,15 @@ public class RecuperacionPasswordService
         return Exito(
             new RecuperacionPasswordPacienteGeneradaDto
             {
-                PacienteId =
-                    paciente.Id,
+                PacienteId = paciente.Id,
 
-                Email =
-                    paciente.Email,
+                Email = paciente.Email,
 
-                Telefono =
-                    string.IsNullOrWhiteSpace(
-                        paciente.PhoneNumber)
-                        ? null
-                        : paciente.PhoneNumber.Trim(),
+                Telefono = string.IsNullOrWhiteSpace(paciente.PhoneNumber)
+                    ? null
+                    : paciente.PhoneNumber.Trim(),
 
-                EnlaceRecuperacion =
-                    enlaceRecuperacion
+                EnlaceRecuperacion = enlaceRecuperacion,
             }
         );
     }
@@ -336,55 +178,37 @@ public class RecuperacionPasswordService
     // RESTABLECER CONTRASEÑA
     // ==========================================
 
-    public async Task<
-     ResultadoRecuperacionPassword<bool>>
-     RestablecerAsync(
-         RestablecerPasswordDto dto)
+    public async Task<ResultadoRecuperacionPassword<bool>> RestablecerAsync(
+        RestablecerPasswordDto dto
+    )
     {
-        if (string.IsNullOrWhiteSpace(
-            dto.Email))
+        if (string.IsNullOrWhiteSpace(dto.Email))
         {
             return TokenInvalido();
         }
 
-
-        if (string.IsNullOrWhiteSpace(
-            dto.Token))
+        if (string.IsNullOrWhiteSpace(dto.Token))
         {
             return TokenInvalido();
         }
 
-
-        if (string.IsNullOrWhiteSpace(
-            dto.Password))
+        if (string.IsNullOrWhiteSpace(dto.Password))
         {
             return Error<bool>(
                 "La contraseña es obligatoria.",
-                TipoErrorRecuperacionPassword
-                    .Validacion
+                TipoErrorRecuperacionPassword.Validacion
             );
         }
 
-
-        if (dto.Password !=
-            dto.ConfirmarPassword)
+        if (dto.Password != dto.ConfirmarPassword)
         {
             return Error<bool>(
                 "Las contraseñas no coinciden.",
-                TipoErrorRecuperacionPassword
-                    .Validacion
+                TipoErrorRecuperacionPassword.Validacion
             );
         }
 
-
-        var usuario =
-            await _userManager
-                .FindByEmailAsync(
-                    dto.Email
-                        .Trim()
-                        .ToLowerInvariant()
-                );
-
+        var usuario = await _userManager.FindByEmailAsync(dto.Email.Trim().ToLowerInvariant());
 
         // ======================================
         // ANTI-ENUMERACIÓN
@@ -394,7 +218,6 @@ public class RecuperacionPasswordService
         {
             return TokenInvalido();
         }
-
 
         // ======================================
         // CUENTA ACTIVA
@@ -410,7 +233,6 @@ public class RecuperacionPasswordService
             return TokenInvalido();
         }
 
-
         // ======================================
         // CUENTA YA ACTIVADA
         // ======================================
@@ -420,18 +242,12 @@ public class RecuperacionPasswordService
          * debe usar activación de cuenta.
          */
 
-        var tienePassword =
-            await _userManager
-                .HasPasswordAsync(
-                    usuario
-                );
-
+        var tienePassword = await _userManager.HasPasswordAsync(usuario);
 
         if (!tienePassword)
         {
             return TokenInvalido();
         }
-
 
         // ======================================
         // DECODIFICAR TOKEN
@@ -439,40 +255,22 @@ public class RecuperacionPasswordService
 
         string tokenIdentity;
 
-
         try
         {
-            var bytes =
-                WebEncoders
-                    .Base64UrlDecode(
-                        dto.Token.Trim()
-                    );
+            var bytes = WebEncoders.Base64UrlDecode(dto.Token.Trim());
 
-
-            tokenIdentity =
-                Encoding.UTF8
-                    .GetString(
-                        bytes
-                    );
+            tokenIdentity = Encoding.UTF8.GetString(bytes);
         }
         catch
         {
             return TokenInvalido();
         }
 
-
         // ======================================
         // RESET PASSWORD
         // ======================================
 
-        var resultado =
-            await _userManager
-                .ResetPasswordAsync(
-                    usuario,
-                    tokenIdentity,
-                    dto.Password
-                );
-
+        var resultado = await _userManager.ResetPasswordAsync(usuario, tokenIdentity, dto.Password);
 
         if (!resultado.Succeeded)
         {
@@ -481,135 +279,84 @@ public class RecuperacionPasswordService
              * modificado o reutilizado.
              */
 
-            var tokenIncorrecto =
-                resultado.Errors.Any(e =>
-                    e.Code.Contains(
-                        "Token",
-                        StringComparison
-                            .OrdinalIgnoreCase
-                    )
-                );
-
+            var tokenIncorrecto = resultado.Errors.Any(e =>
+                e.Code.Contains("Token", StringComparison.OrdinalIgnoreCase)
+            );
 
             if (tokenIncorrecto)
             {
                 return TokenInvalido();
             }
 
-
             /*
              * El resto normalmente corresponde
              * a políticas de contraseña de Identity.
              */
 
-            var errores =
-                resultado.Errors
-                    .Select(e =>
-                        e.Description
-                    )
-                    .Distinct()
-                    .ToList();
-
+            var errores = resultado.Errors.Select(e => e.Description).Distinct().ToList();
 
             var mensaje =
                 errores.Count > 0
-                    ? string.Join(
-                        " ",
-                        errores
-                    )
+                    ? string.Join(" ", errores)
                     : "No se pudo restablecer la contraseña.";
 
-
-            return Error<bool>(
-                mensaje,
-                TipoErrorRecuperacionPassword
-                    .Validacion
-            );
+            return Error<bool>(mensaje, TipoErrorRecuperacionPassword.Validacion);
         }
 
-
-        return Exito(
-            true
-        );
+        return Exito(true);
     }
-
 
     // ==========================================
     // OWNERSHIP PACIENTE
     // ==========================================
 
-    private async Task<Paciente?>
-        ObtenerPacientePropioAsync(
-            int nutricionistaId,
-            int pacienteId)
+    private async Task<Paciente?> ObtenerPacientePropioAsync(int nutricionistaId, int pacienteId)
     {
-        return await _context.Pacientes
-            .FirstOrDefaultAsync(p =>
-                p.Id ==
-                pacienteId
-                &&
-                p.NutricionistaId ==
-                nutricionistaId
-            );
+        return await _context.Pacientes.FirstOrDefaultAsync(p =>
+            p.Id == pacienteId && p.NutricionistaId == nutricionistaId
+        );
     }
-
 
     // ==========================================
     // TOKEN INVÁLIDO
     // ==========================================
 
-    private static
-        ResultadoRecuperacionPassword<bool>
-        TokenInvalido()
+    private static ResultadoRecuperacionPassword<bool> TokenInvalido()
     {
         return Error<bool>(
             "El enlace de recuperación no es válido o ya venció.",
-            TipoErrorRecuperacionPassword
-                .TokenInvalido
+            TipoErrorRecuperacionPassword.TokenInvalido
         );
     }
-
 
     // ==========================================
     // HELPERS
     // ==========================================
 
-    private static
-        ResultadoRecuperacionPassword<T>
-        Exito<T>(
-            T datos)
+    private static ResultadoRecuperacionPassword<T> Exito<T>(T datos)
     {
         return new ResultadoRecuperacionPassword<T>
         {
-            Exitoso =
-                true,
+            Exitoso = true,
 
-            Datos =
-                datos,
+            Datos = datos,
 
-            TipoError =
-                TipoErrorRecuperacionPassword
-                    .Ninguno
+            TipoError = TipoErrorRecuperacionPassword.Ninguno,
         };
     }
 
-
-    private static
-        ResultadoRecuperacionPassword<T>
-        Error<T>(
-            string mensaje,
-            TipoErrorRecuperacionPassword tipo)
+    private static ResultadoRecuperacionPassword<T> Error<T>(
+        string mensaje,
+        TipoErrorRecuperacionPassword tipo
+    )
     {
         return new ResultadoRecuperacionPassword<T>
         {
-            Exitoso =
-                false,
+            Exitoso = false,
 
-            Error =
-                mensaje,
+            Error = mensaje,
 
-            TipoError =
-                tipo
+            TipoError = tipo,
         };
     }
 }

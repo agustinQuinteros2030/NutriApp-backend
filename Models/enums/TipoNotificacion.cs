@@ -21,4 +21,16 @@ public enum TipoNotificacion
     TurnoCancelado = 9,
 
     NuevoMensajeNutricionista = 10,
+
+    SolicitudCompetenciaRecibida = 11,
+
+    SolicitudCompetenciaAprobada = 12,
+
+    SolicitudCompetenciaRechazada = 13,
+
+    CompetenciaProgramada = 14,
+
+    CompetenciaReprogramada = 15,
+
+    CompetenciaCancelada = 16,
 }

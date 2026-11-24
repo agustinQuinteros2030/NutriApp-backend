@@ -144,9 +144,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         ConfigurarSolicitudesCompetencias(modelBuilder);
     }
 
-    private static void ConfigurarSolicitudesCompetencias(
-    ModelBuilder modelBuilder
-)
+    private static void ConfigurarSolicitudesCompetencias(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<SolicitudCompetencia>(entity =>
         {
@@ -180,45 +178,33 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             // DATOS DE LA SOLICITUD
             // ======================================
 
-            entity.Property(s => s.Nombre)
-                .IsRequired()
-                .HasMaxLength(150);
+            entity.Property(s => s.Nombre).IsRequired().HasMaxLength(150);
 
-            entity.Property(s => s.Disciplina)
-                .IsRequired()
-                .HasMaxLength(100);
+            entity.Property(s => s.Disciplina).IsRequired().HasMaxLength(100);
 
-            entity.Property(s => s.FechaInicio)
-                .IsRequired();
+            entity.Property(s => s.FechaInicio).IsRequired();
 
-            entity.Property(s => s.FechaFin)
-                .IsRequired(false);
+            entity.Property(s => s.FechaFin).IsRequired(false);
 
-            entity.Property(s => s.Lugar)
-                .HasMaxLength(200);
+            entity.Property(s => s.Lugar).HasMaxLength(200);
 
-            entity.Property(s => s.ComentarioPaciente)
-                .HasMaxLength(1000);
+            entity.Property(s => s.ComentarioPaciente).HasMaxLength(1000);
 
             // ======================================
             // RESOLUCIÓN
             // ======================================
 
-            entity.Property(s => s.Estado)
-                .IsRequired();
+            entity.Property(s => s.Estado).IsRequired();
 
-            entity.Property(s => s.MotivoRechazo)
-                .HasMaxLength(500);
+            entity.Property(s => s.MotivoRechazo).HasMaxLength(500);
 
             // ======================================
             // AUDITORÍA
             // ======================================
 
-            entity.Property(s => s.FechaSolicitud)
-                .IsRequired();
+            entity.Property(s => s.FechaSolicitud).IsRequired();
 
-            entity.Property(s => s.FechaResolucion)
-                .IsRequired(false);
+            entity.Property(s => s.FechaResolucion).IsRequired(false);
 
             // ======================================
             // ÍNDICES
@@ -228,19 +214,35 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             {
                 s.PacienteId,
                 s.Estado,
-                s.FechaInicio
+                s.FechaInicio,
             });
 
-            entity.HasIndex(s => new
-            {
-                s.Estado,
-                s.FechaSolicitud
-            });
+            entity.HasIndex(s => new { s.Estado, s.FechaSolicitud });
 
-            entity.HasIndex(s => s.CompetenciaId)
-                .IsUnique();
+            entity.HasIndex(s => s.CompetenciaId).IsUnique();
+
+            // ======================================
+            // PREVENCIÓN DE SOLICITUDES DUPLICADAS
+            // ======================================
+
+            entity
+                .Property<string>("NombreNormalizado")
+                .HasComputedColumnSql("lower(btrim(\"Nombre\"))", stored: true)
+                .IsRequired();
+
+            entity
+                .Property<string>("DisciplinaNormalizada")
+                .HasComputedColumnSql("lower(btrim(\"Disciplina\"))", stored: true)
+                .IsRequired();
+
+            entity
+                .HasIndex("PacienteId", "NombreNormalizado", "DisciplinaNormalizada", "FechaInicio")
+                .IsUnique()
+                .HasDatabaseName("UX_SolicitudesCompetencias_NoDuplicadas")
+                .HasFilter("\"Estado\" IN (1, 2)");
         });
     }
+
     private void ConfigurarNotificaciones(ModelBuilder modelBuilder)
     {
         // ==========================================
@@ -800,14 +802,15 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
              */
 
             entity.HasIndex(t => new { t.Estado, t.FechaHora });
+
+            // Control de concurrencia mediante xmin de PostgreSQL.
+            entity.Property(t => t.Version).IsRowVersion();
         });
     }
 
     // ==========================================================
     // PLANTILLAS DE DIETA
     // ==========================================================
-
-
 
     private static void ConfigurarCompetencias(ModelBuilder modelBuilder)
     {
@@ -862,6 +865,12 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             entity.Property(c => c.FechaCreacion).IsRequired();
 
             entity.Property(c => c.FechaActualizacion).IsRequired(false);
+
+            // ======================================
+            // CONTROL DE CONCURRENCIA
+            // ======================================
+
+            entity.Property(c => c.Version).IsRowVersion();
 
             // ======================================
             // ÍNDICES

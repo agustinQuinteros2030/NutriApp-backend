@@ -10,6 +10,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/pacientes/{pacienteId:int}/dietas")]
 [Authorize(Roles = "Nutricionista")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class DietasController : ControllerBase
 {
     private readonly IDietaService _dietaService;
@@ -218,7 +219,6 @@ public class DietasController : ControllerBase
     // ==========================================
     // CONVERTIR RESULTADO
     // ==========================================
-
     private IActionResult ConvertirResultado<T>(ResultadoDieta<T> resultado)
     {
         if (resultado.Exitoso)
@@ -234,7 +234,7 @@ public class DietasController : ControllerBase
 
             _ => StatusCode(
                 StatusCodes.Status500InternalServerError,
-                new { error = resultado.Error }
+                new { error = "Ocurrió un error interno." }
             ),
         };
     }

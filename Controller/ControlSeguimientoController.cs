@@ -10,6 +10,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api")]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class ControlSeguimientoController : ControllerBase
 {
     private readonly IControlSeguimientoService _controlSeguimientoService;

@@ -300,22 +300,18 @@ public class TurnosController : ControllerBase
 
     private IActionResult ResponderError<T>(ResultadoTurno<T> resultado)
     {
-        var respuesta = new { error = resultado.Error };
-
         return resultado.TipoError switch
         {
-            TipoErrorTurno.Validacion => BadRequest(respuesta),
+            TipoErrorTurno.Validacion => BadRequest(new { error = resultado.Error }),
 
-            TipoErrorTurno.NoEncontrado => NotFound(respuesta),
+            TipoErrorTurno.NoEncontrado => NotFound(new { error = resultado.Error }),
 
-            TipoErrorTurno.Conflicto => Conflict(respuesta),
+            TipoErrorTurno.Conflicto => Conflict(new { error = resultado.Error }),
 
-            TipoErrorTurno.Interno => StatusCode(
+            _ => StatusCode(
                 StatusCodes.Status500InternalServerError,
-                respuesta
+                new { error = "Ocurrió un error interno." }
             ),
-
-            _ => StatusCode(StatusCodes.Status500InternalServerError, respuesta),
         };
     }
 }

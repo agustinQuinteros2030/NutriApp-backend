@@ -1,5 +1,6 @@
 ﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using NutriApi.Calculos;
 using NutriApi.DTOs.Dietas;
 using NutriApi.DTOs.PlantillasDietas;
 using NutriApi.Services.Dietas;
@@ -285,24 +286,12 @@ public class PlantillaDietaService : IPlantillaDietaService
                 {
                     PacienteId = pacienteId,
 
-                    /*
-                     * Para el MVP usamos el nombre
-                     * de la plantilla también como
-                     * nombre inicial de la dieta.
-                     */
                     Nombre = plantilla.Nombre,
 
                     Descripcion = plantilla.Descripcion,
 
                     Version = ultimaVersion + 1,
 
-                    /*
-                     * Al aplicar una plantilla
-                     * comienza hoy.
-                     *
-                     * No copiamos fechas del
-                     * paciente original.
-                     */
                     FechaInicio = DateOnly.FromDateTime(DateTime.UtcNow),
 
                     FechaFin = null,
@@ -310,6 +299,16 @@ public class PlantillaDietaService : IPlantillaDietaService
                     Estado = EstadoDieta.Borrador,
 
                     ObservacionesGenerales = contenido.ObservacionesGenerales,
+
+                    // Objetivos nutricionales diarios
+
+                    ObjetivoCalorias = contenido.ObjetivoCalorias,
+
+                    ObjetivoProteinas = contenido.ObjetivoProteinas,
+
+                    ObjetivoCarbohidratos = contenido.ObjetivoCarbohidratos,
+
+                    ObjetivoGrasas = contenido.ObjetivoGrasas,
 
                     FechaCreacion = DateTime.UtcNow,
                 };
@@ -399,6 +398,16 @@ public class PlantillaDietaService : IPlantillaDietaService
                         Orden = comidaDto.Orden,
 
                         Observaciones = comidaDto.Observaciones,
+
+                        // Objetivos nutricionales de la comida
+
+                        ObjetivoCalorias = comidaDto.ObjetivoCalorias,
+
+                        ObjetivoProteinas = comidaDto.ObjetivoProteinas,
+
+                        ObjetivoCarbohidratos = comidaDto.ObjetivoCarbohidratos,
+
+                        ObjetivoGrasas = comidaDto.ObjetivoGrasas,
                     };
 
                     _context.Comidas.Add(comida);
@@ -605,8 +614,34 @@ public class PlantillaDietaService : IPlantillaDietaService
         PlantillaDietaContenidoDto contenido
     )
     {
+        if (
+            !ObjetivosNutricionalesValidos(
+                contenido.ObjetivoCalorias,
+                contenido.ObjetivoProteinas,
+                contenido.ObjetivoCarbohidratos,
+                contenido.ObjetivoGrasas
+            )
+        )
+        {
+            return "La plantilla contiene objetivos nutricionales diarios inválidos.";
+        }
+        // ======================================
+        // VALIDAR ESTRUCTURA
+        // ======================================
+
         foreach (var comida in contenido.Comidas)
         {
+            if (
+                !ObjetivosNutricionalesValidos(
+                    comida.ObjetivoCalorias,
+                    comida.ObjetivoProteinas,
+                    comida.ObjetivoCarbohidratos,
+                    comida.ObjetivoGrasas
+                )
+            )
+            {
+                return $"La comida '{comida.Nombre}' contiene objetivos nutricionales inválidos.";
+            }
             if (!Enum.IsDefined(typeof(TipoComida), comida.Tipo))
             {
                 return "La plantilla contiene un tipo de comida inválido.";
@@ -619,6 +654,11 @@ public class PlantillaDietaService : IPlantillaDietaService
                     return "La plantilla contiene un tipo de sección inválido.";
                 }
 
+                if (seccion.Opciones.Count(o => o.EsPredeterminada) > 1)
+                {
+                    return "La plantilla contiene una sección con más de una opción predeterminada.";
+                }
+
                 foreach (var opcion in seccion.Opciones)
                 {
                     foreach (var item in opcion.Items)
@@ -627,10 +667,28 @@ public class PlantillaDietaService : IPlantillaDietaService
                         {
                             return "La plantilla contiene una unidad de medida inválida.";
                         }
+
+                        if (item.Cantidad <= 0)
+                        {
+                            return "La plantilla contiene un ítem con una cantidad inválida.";
+                        }
+
+                        var alternativasDuplicadas = item
+                            .Alternativas.GroupBy(a => a.AlimentoId)
+                            .Any(g => g.Count() > 1);
+
+                        if (alternativasDuplicadas)
+                        {
+                            return "La plantilla contiene alternativas duplicadas.";
+                        }
                     }
                 }
             }
         }
+
+        // ======================================
+        // OBTENER TODOS LOS ITEMS
+        // ======================================
 
         var items = contenido
             .Comidas.SelectMany(c => c.Secciones)
@@ -644,21 +702,25 @@ public class PlantillaDietaService : IPlantillaDietaService
             .Distinct()
             .ToList();
 
-        if (alimentosIds.Count > 0)
-        {
-            var alimentosValidos = await _context
-                .Alimentos.AsNoTracking()
-                .Where(a =>
-                    alimentosIds.Contains(a.Id) && a.NutricionistaId == nutricionistaId && a.Activo
-                )
-                .Select(a => a.Id)
-                .ToListAsync();
+        // ======================================
+        // ALIMENTOS + OWNERSHIP
+        // ======================================
 
-            if (alimentosValidos.Count != alimentosIds.Count)
-            {
-                return "La plantilla utiliza uno o más alimentos inexistentes, inactivos o pertenecientes a otro nutricionista.";
-            }
+        var alimentos = await _context
+            .Alimentos.AsNoTracking()
+            .Where(a =>
+                alimentosIds.Contains(a.Id) && a.NutricionistaId == nutricionistaId && a.Activo
+            )
+            .ToDictionaryAsync(a => a.Id);
+
+        if (alimentos.Count != alimentosIds.Count)
+        {
+            return "La plantilla utiliza uno o más alimentos inexistentes, inactivos o pertenecientes a otro nutricionista.";
         }
+
+        // ======================================
+        // GRUPOS + OWNERSHIP
+        // ======================================
 
         var gruposIds = items
             .SelectMany(i => i.Alternativas)
@@ -666,17 +728,110 @@ public class PlantillaDietaService : IPlantillaDietaService
             .Distinct()
             .ToList();
 
-        if (gruposIds.Count > 0)
-        {
-            var gruposValidos = await _context
-                .GruposEquivalencias.AsNoTracking()
-                .Where(g => gruposIds.Contains(g.Id) && g.NutricionistaId == nutricionistaId)
-                .Select(g => g.Id)
-                .ToListAsync();
+        var grupos = await _context
+            .GruposEquivalencias.AsNoTracking()
+            .Where(g => gruposIds.Contains(g.Id) && g.NutricionistaId == nutricionistaId)
+            .ToDictionaryAsync(g => g.Id);
 
-            if (gruposValidos.Count != gruposIds.Count)
+        if (grupos.Count != gruposIds.Count)
+        {
+            return "La plantilla utiliza grupos de equivalencia que ya no están disponibles.";
+        }
+
+        // ======================================
+        // MEMBRESÍAS DE EQUIVALENCIAS
+        // ======================================
+
+        var equivalencias = await _context
+            .EquivalenciasAlimentos.AsNoTracking()
+            .Where(e =>
+                gruposIds.Contains(e.GrupoEquivalenciaId)
+                && alimentosIds.Contains(e.AlimentoId)
+                && e.Activa
+            )
+            .Select(e => new { e.GrupoEquivalenciaId, e.AlimentoId })
+            .ToListAsync();
+
+        var membresiasValidas = equivalencias
+            .Select(e => (e.GrupoEquivalenciaId, e.AlimentoId))
+            .ToHashSet();
+
+        // ======================================
+        // VALIDAR ITEMS Y ALTERNATIVAS
+        // ======================================
+
+        foreach (var item in items)
+        {
+            var alimentoOrigen = alimentos[item.AlimentoId];
+
+            if ((UnidadMedida)item.UnidadMedida != alimentoOrigen.UnidadBase)
             {
-                return "La plantilla utiliza grupos de equivalencia que ya no están disponibles.";
+                return $"La unidad de medida del alimento '{alimentoOrigen.Nombre}' ya no coincide con su unidad base.";
+            }
+
+            if (alimentoOrigen.CantidadBase <= 0)
+            {
+                return $"El alimento '{alimentoOrigen.Nombre}' no posee una cantidad base válida.";
+            }
+
+            foreach (var alternativa in item.Alternativas)
+            {
+                if (!alternativa.Activa)
+                {
+                    continue;
+                }
+
+                var alimentoDestino = alimentos[alternativa.AlimentoId];
+
+                var grupo = grupos[alternativa.GrupoEquivalenciaId];
+
+                if (alimentoOrigen.Id == alimentoDestino.Id)
+                {
+                    return "La plantilla contiene un alimento como alternativa de sí mismo.";
+                }
+
+                if (!grupo.Activo)
+                {
+                    return $"El grupo de equivalencias '{grupo.Nombre}' está inactivo.";
+                }
+
+                if (!Enum.IsDefined(grupo.Criterio))
+                {
+                    return $"El grupo '{grupo.Nombre}' posee un criterio inválido.";
+                }
+
+                if (
+                    !membresiasValidas.Contains((grupo.Id, alimentoOrigen.Id))
+                    || !membresiasValidas.Contains((grupo.Id, alimentoDestino.Id))
+                )
+                {
+                    return $"Los alimentos '{alimentoOrigen.Nombre}' y '{alimentoDestino.Nombre}' ya no pertenecen al mismo grupo de equivalencias seleccionado.";
+                }
+
+                if (alimentoDestino.CantidadBase <= 0)
+                {
+                    return $"El alimento '{alimentoDestino.Nombre}' no posee una cantidad base válida.";
+                }
+
+                var valorOrigen = CalculadoraEquivalencias.ObtenerValorCriterio(
+                    alimentoOrigen,
+                    grupo.Criterio
+                );
+
+                var valorDestino = CalculadoraEquivalencias.ObtenerValorCriterio(
+                    alimentoDestino,
+                    grupo.Criterio
+                );
+
+                if (
+                    !valorOrigen.HasValue
+                    || valorOrigen.Value <= 0
+                    || !valorDestino.HasValue
+                    || valorDestino.Value <= 0
+                )
+                {
+                    return $"No se puede calcular la equivalencia entre '{alimentoOrigen.Nombre}' y '{alimentoDestino.Nombre}'.";
+                }
             }
         }
 
@@ -693,6 +848,22 @@ public class PlantillaDietaService : IPlantillaDietaService
         {
             ObservacionesGenerales = dieta.ObservacionesGenerales,
 
+            // ======================================
+            // OBJETIVOS NUTRICIONALES DIARIOS
+            // ======================================
+
+            ObjetivoCalorias = dieta.ObjetivoCalorias,
+
+            ObjetivoProteinas = dieta.ObjetivoProteinas,
+
+            ObjetivoCarbohidratos = dieta.ObjetivoCarbohidratos,
+
+            ObjetivoGrasas = dieta.ObjetivoGrasas,
+
+            // ======================================
+            // COMIDAS
+            // ======================================
+
             Comidas = dieta
                 .Comidas.OrderBy(c => c.Orden)
                 .Select(c => new PlantillaComidaDto
@@ -704,6 +875,16 @@ public class PlantillaDietaService : IPlantillaDietaService
                     Orden = c.Orden,
 
                     Observaciones = c.Observaciones,
+
+                    // Objetivos nutricionales de la comida
+
+                    ObjetivoCalorias = c.ObjetivoCalorias,
+
+                    ObjetivoProteinas = c.ObjetivoProteinas,
+
+                    ObjetivoCarbohidratos = c.ObjetivoCarbohidratos,
+
+                    ObjetivoGrasas = c.ObjetivoGrasas,
 
                     Secciones = c
                         .Secciones.OrderBy(s => s.Orden)
@@ -764,6 +945,10 @@ public class PlantillaDietaService : IPlantillaDietaService
                 })
                 .ToList(),
 
+            // ======================================
+            // HIDRATACIÓN
+            // ======================================
+
             Hidratacion = dieta.Hidratacion is null
                 ? null
                 : new PlantillaHidratacionDto
@@ -774,6 +959,10 @@ public class PlantillaDietaService : IPlantillaDietaService
 
                     Observaciones = dieta.Hidratacion.Observaciones,
                 },
+
+            // ======================================
+            // SUPLEMENTACIÓN
+            // ======================================
 
             Suplementacion = dieta.Suplementacion is null
                 ? null
@@ -875,6 +1064,13 @@ public class PlantillaDietaService : IPlantillaDietaService
         }
 
         return valor.Trim();
+    }
+
+    private static bool ObjetivosNutricionalesValidos(params decimal?[] valores)
+    {
+        return valores.All(valor =>
+            !valor.HasValue || (valor.Value >= 0m && valor.Value <= 99999999.99m)
+        );
     }
 
     // ==========================================

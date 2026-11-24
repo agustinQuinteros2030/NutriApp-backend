@@ -104,9 +104,7 @@ public class DietaPdfService : IDietaPdfService
         var datos = new DietaPdfDatos
         {
             NombrePaciente = paciente,
-
             NombreNutricionista = nutricionista,
-
             Plan = plan,
         };
 
@@ -114,7 +112,23 @@ public class DietaPdfService : IDietaPdfService
 
         var bytes = documento.Generar();
 
-        var nombreSeguro = paciente.Trim().Replace(" ", "-").ToLowerInvariant();
+        var nombreSeguro = new string(
+            paciente
+                .Trim()
+                .ToLowerInvariant()
+                .Select(c => char.IsLetterOrDigit(c) ? c : '-')
+                .ToArray()
+        ).Trim('-');
+
+        if (nombreSeguro.Length > 60)
+        {
+            nombreSeguro = nombreSeguro[..60].Trim('-');
+        }
+
+        if (string.IsNullOrWhiteSpace(nombreSeguro))
+        {
+            nombreSeguro = "paciente";
+        }
 
         return new ArchivoPdfDieta
         {

@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using NutriApi.Configuracion;
 using NutriApi.DTOs.ControlSeguimiento;
 using NutriApp.Data;
@@ -53,23 +54,7 @@ public class ControlSeguimientoService : IControlSeguimientoService
             c.PacienteId == pacienteId
         );
 
-        /*
-         * Si ya existía un último seguimiento
-         * y el DTO no manda uno nuevo,
-         * lo conservamos.
-         */
-
         var ultimoSeguimiento = dto.UltimoSeguimiento ?? control?.UltimoSeguimiento;
-
-        /*
-         * Prioridad:
-         *
-         * 1. Fecha explícita enviada.
-         *
-         * 2. Último seguimiento + frecuencia.
-         *
-         * 3. Hoy + frecuencia.
-         */
 
         var proximoSeguimiento =
             dto.ProximoSeguimiento
@@ -110,12 +95,6 @@ public class ControlSeguimientoService : IControlSeguimientoService
         {
             control.FrecuenciaDias = dto.FrecuenciaDias;
 
-            /*
-             * No borramos accidentalmente
-             * el último seguimiento si el
-             * frontend no lo envía.
-             */
-
             if (dto.UltimoSeguimiento.HasValue)
             {
                 control.UltimoSeguimiento = dto.UltimoSeguimiento;
@@ -126,19 +105,30 @@ public class ControlSeguimientoService : IControlSeguimientoService
             control.FechaActualizacion = DateTime.UtcNow;
         }
 
+        // ======================================
+        // GUARDAR Y CONTROLAR DUPLICADOS
+        // ======================================
+
         try
         {
             await _context.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException postgres
+                && postgres.SqlState == PostgresErrorCodes.UniqueViolation
+                && _context.Entry(control).State == EntityState.Added
+            )
         {
-            /*
-             * PacienteId tiene índice UNIQUE.
-             *
-             * Esto cubre dos requests
-             * simultáneos intentando crear
-             * el control por primera vez.
-             */
+            var existeAhora = await _context
+                .ControlesSeguimientoPacientes.AsNoTracking()
+                .AnyAsync(c => c.PacienteId == pacienteId);
+
+            if (!existeAhora)
+            {
+                throw;
+            }
+
+            _context.Entry(control).State = EntityState.Detached;
 
             return Error<ControlSeguimientoDto>(
                 "El control de seguimiento del paciente fue modificado simultáneamente. Volvé a intentarlo.",

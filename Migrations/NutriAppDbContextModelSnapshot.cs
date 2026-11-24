@@ -378,6 +378,12 @@ namespace NutriApi.Migrations
                     b.Property<int>("PacienteId")
                         .HasColumnType("integer");
 
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Estado", "FechaInicio");
@@ -407,6 +413,12 @@ namespace NutriApi.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("DisciplinaNormalizada")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(btrim(\"Disciplina\"))", true);
+
                     b.Property<int>("Estado")
                         .HasColumnType("integer");
 
@@ -435,6 +447,12 @@ namespace NutriApi.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<string>("NombreNormalizado")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(btrim(\"Nombre\"))", true);
+
                     b.Property<int>("PacienteId")
                         .HasColumnType("integer");
 
@@ -446,6 +464,11 @@ namespace NutriApi.Migrations
                     b.HasIndex("Estado", "FechaSolicitud");
 
                     b.HasIndex("PacienteId", "Estado", "FechaInicio");
+
+                    b.HasIndex("PacienteId", "NombreNormalizado", "DisciplinaNormalizada", "FechaInicio")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SolicitudesCompetencias_NoDuplicadas")
+                        .HasFilter("\"Estado\" IN (1, 2)");
 
                     b.ToTable("SolicitudesCompetencias");
                 });
@@ -1241,6 +1264,12 @@ namespace NutriApi.Migrations
 
                     b.Property<int>("PacienteId")
                         .HasColumnType("integer");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 

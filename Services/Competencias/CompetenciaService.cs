@@ -1,7 +1,11 @@
 ﻿using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using NutriApi.DTOs.Competencias;
+using NutriApi.Services.Notificaciones;
+using NutriApi.Services.Notificaciones;
 using NutriApp.Data;
+using NutriApp.Enums.Notificaciones;
+using NutriApp.Enums.Notificaciones;
 using NutriApp.Models.Competencias;
 
 namespace NutriApi.Services.Competencias;
@@ -9,6 +13,9 @@ namespace NutriApi.Services.Competencias;
 public class CompetenciaService : ICompetenciaService
 {
     private readonly NutriAppDbContext _context;
+    private readonly INotificacionService _notificacionService;
+
+    private readonly ILogger<CompetenciaService> _logger;
 
     private static readonly Expression<Func<Competencia, CompetenciaDto>> ProyeccionProfesional =
         c => new CompetenciaDto
@@ -40,9 +47,15 @@ public class CompetenciaService : ICompetenciaService
         Estado = c.Estado,
     };
 
-    public CompetenciaService(NutriAppDbContext context)
+    public CompetenciaService(
+        NutriAppDbContext context,
+        INotificacionService notificacionService,
+        ILogger<CompetenciaService> logger
+    )
     {
         _context = context;
+        _notificacionService = notificacionService;
+        _logger = logger;
     }
 
     // ==========================================
@@ -64,6 +77,14 @@ public class CompetenciaService : ICompetenciaService
             return Error<CompetenciaDto>(
                 "Paciente no encontrado.",
                 TipoErrorCompetencia.NoEncontrado
+            );
+        }
+
+        if (!paciente.Activo)
+        {
+            return Error<CompetenciaDto>(
+                "No se pueden crear competencias para un paciente inactivo.",
+                TipoErrorCompetencia.Validacion
             );
         }
 
@@ -106,6 +127,20 @@ public class CompetenciaService : ICompetenciaService
 
         await _context.SaveChangesAsync();
 
+        // ==========================================
+        // NOTIFICACIÓN
+        // ==========================================
+
+        await IntentarCrearNotificacionAsync(
+            pacienteId,
+            nutricionistaId,
+            TipoNotificacion.CompetenciaProgramada,
+            "Nueva competencia programada",
+            $"Tu nutricionista agregó \"{competencia.Nombre}\" "
+                + "a tu agenda. Consultá los detalles de la competencia.",
+            competencia.Id
+        );
+
         return Exito(MapearProfesional(competencia, paciente.Nombre, paciente.Apellido));
     }
 
@@ -134,6 +169,14 @@ public class CompetenciaService : ICompetenciaService
             );
         }
 
+        if (!competencia.Paciente.Activo)
+        {
+            return Error<CompetenciaDto>(
+                "No se pueden editar competencias de un paciente inactivo.",
+                TipoErrorCompetencia.Validacion
+            );
+        }
+
         if (competencia.Estado != EstadoCompetencia.Programada)
         {
             return Error<CompetenciaDto>(
@@ -156,6 +199,23 @@ public class CompetenciaService : ICompetenciaService
             return Error<CompetenciaDto>(error, TipoErrorCompetencia.Validacion);
         }
 
+        // ==========================================
+        // DETECTAR REPROGRAMACIÓN
+        // ==========================================
+
+        var fechaInicioAnterior = competencia.FechaInicio;
+
+        var fechaFinAnterior = competencia.FechaFin ?? competencia.FechaInicio;
+
+        var nuevaFechaFin = dto.FechaFin ?? dto.FechaInicio;
+
+        var fechasModificadas =
+            fechaInicioAnterior != dto.FechaInicio || fechaFinAnterior != nuevaFechaFin;
+
+        // ==========================================
+        // ACTUALIZAR
+        // ==========================================
+
         competencia.Nombre = dto.Nombre.Trim();
 
         competencia.Disciplina = dto.Disciplina.Trim();
@@ -170,7 +230,38 @@ public class CompetenciaService : ICompetenciaService
 
         competencia.FechaActualizacion = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        // ==========================================
+        // PROTECCIÓN DE CONCURRENCIA
+        // ==========================================
+
+        var guardado = await GuardarCambiosCompetenciaAsync(competencia);
+
+        if (!guardado)
+        {
+            return Error<CompetenciaDto>(
+                "La competencia fue modificada por otra operación. "
+                    + "Actualizá los datos e intentá nuevamente.",
+                TipoErrorCompetencia.Conflicto
+            );
+        }
+
+        // ==========================================
+        // NOTIFICACIÓN
+        // ==========================================
+
+        if (fechasModificadas)
+        {
+            await IntentarCrearNotificacionAsync(
+                pacienteId,
+                nutricionistaId,
+                TipoNotificacion.CompetenciaReprogramada,
+                "Competencia reprogramada",
+                $"Tu nutricionista modificó las fechas de "
+                    + $"\"{competencia.Nombre}\". "
+                    + "Revisá tu agenda para conocer la nueva programación.",
+                competencia.Id
+            );
+        }
 
         return Exito(
             MapearProfesional(
@@ -274,6 +365,103 @@ public class CompetenciaService : ICompetenciaService
             : Exito(competencia);
     }
 
+    private async Task<ResultadoCompetencia<CompetenciaDto>> CambiarEstadoAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int competenciaId,
+        EstadoCompetencia nuevoEstado
+    )
+    {
+        var competencia = await BuscarCompetenciaProfesionalAsync(
+            nutricionistaId,
+            pacienteId,
+            competenciaId
+        );
+
+        if (competencia is null)
+        {
+            return Error<CompetenciaDto>(
+                "Competencia no encontrada.",
+                TipoErrorCompetencia.NoEncontrado
+            );
+        }
+
+        if (competencia.Estado != EstadoCompetencia.Programada)
+        {
+            return Error<CompetenciaDto>(
+                "Solo puede cambiarse el estado de competencias programadas.",
+                TipoErrorCompetencia.Conflicto
+            );
+        }
+
+        // ==========================================
+        // VALIDAR FINALIZACIÓN
+        // ==========================================
+
+        if (nuevoEstado == EstadoCompetencia.Realizada)
+        {
+            var fechaActual = ObtenerFechaActualArgentina();
+
+            var fechaFinalizacion = competencia.FechaFin ?? competencia.FechaInicio;
+
+            if (fechaFinalizacion > fechaActual)
+            {
+                return Error<CompetenciaDto>(
+                    "No se puede marcar como realizada una competencia que todavía no finalizó.",
+                    TipoErrorCompetencia.Validacion
+                );
+            }
+        }
+
+        // ==========================================
+        // CAMBIAR ESTADO
+        // ==========================================
+
+        competencia.Estado = nuevoEstado;
+
+        competencia.FechaActualizacion = DateTime.UtcNow;
+
+        // ==========================================
+        // PROTECCIÓN DE CONCURRENCIA
+        // ==========================================
+
+        var guardado = await GuardarCambiosCompetenciaAsync(competencia);
+
+        if (!guardado)
+        {
+            return Error<CompetenciaDto>(
+                "El estado de la competencia fue modificado "
+                    + "por otra operación. Actualizá los datos.",
+                TipoErrorCompetencia.Conflicto
+            );
+        }
+
+        // ==========================================
+        // NOTIFICACIÓN
+        // ==========================================
+
+        if (nuevoEstado == EstadoCompetencia.Cancelada)
+        {
+            await IntentarCrearNotificacionAsync(
+                pacienteId,
+                nutricionistaId,
+                TipoNotificacion.CompetenciaCancelada,
+                "Competencia cancelada",
+                $"Tu nutricionista canceló \"{competencia.Nombre}\". "
+                    + "Podés consultar los detalles en tu agenda.",
+                competencia.Id
+            );
+        }
+
+        return Exito(
+            MapearProfesional(
+                competencia,
+                competencia.Paciente.Nombre,
+                competencia.Paciente.Apellido
+            )
+        );
+    }
+
     // ==========================================
     // PACIENTE - MIS COMPETENCIAS
     // ==========================================
@@ -306,50 +494,6 @@ public class CompetenciaService : ICompetenciaService
     // ==========================================
     // CAMBIAR ESTADO
     // ==========================================
-
-    private async Task<ResultadoCompetencia<CompetenciaDto>> CambiarEstadoAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int competenciaId,
-        EstadoCompetencia nuevoEstado
-    )
-    {
-        var competencia = await BuscarCompetenciaProfesionalAsync(
-            nutricionistaId,
-            pacienteId,
-            competenciaId
-        );
-
-        if (competencia is null)
-        {
-            return Error<CompetenciaDto>(
-                "Competencia no encontrada.",
-                TipoErrorCompetencia.NoEncontrado
-            );
-        }
-
-        if (competencia.Estado != EstadoCompetencia.Programada)
-        {
-            return Error<CompetenciaDto>(
-                "Solo puede cambiarse el estado de competencias programadas.",
-                TipoErrorCompetencia.Conflicto
-            );
-        }
-
-        competencia.Estado = nuevoEstado;
-
-        competencia.FechaActualizacion = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-
-        return Exito(
-            MapearProfesional(
-                competencia,
-                competencia.Paciente.Nombre,
-                competencia.Paciente.Apellido
-            )
-        );
-    }
 
     // ==========================================
     // BUSCAR COMPETENCIA AUTORIZADA
@@ -495,5 +639,79 @@ public class CompetenciaService : ICompetenciaService
             Error = mensaje,
             TipoError = tipo,
         };
+    }
+
+    private async Task<bool> GuardarCambiosCompetenciaAsync(Competencia competencia)
+    {
+        try
+        {
+            await _context.SaveChangesAsync();
+
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _context.Entry(competencia).State = EntityState.Detached;
+
+            _logger.LogWarning(
+                "Conflicto de concurrencia al modificar " + "la competencia {CompetenciaId}.",
+                competencia.Id
+            );
+
+            return false;
+        }
+    }
+
+    private static DateOnly ObtenerFechaActualArgentina()
+    {
+        TimeZoneInfo zonaArgentina;
+
+        try
+        {
+            zonaArgentina = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            zonaArgentina = TimeZoneInfo.FindSystemTimeZoneById("Argentina Standard Time");
+        }
+
+        var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaArgentina);
+
+        return DateOnly.FromDateTime(fechaLocal);
+    }
+
+    private async Task IntentarCrearNotificacionAsync(
+        int pacienteId,
+        int nutricionistaId,
+        TipoNotificacion tipo,
+        string titulo,
+        string mensaje,
+        int competenciaId
+    )
+    {
+        try
+        {
+            await _notificacionService.CrearAsync(
+                pacienteId,
+                tipo,
+                titulo,
+                mensaje,
+                "Competencia",
+                competenciaId,
+                emisorNutricionistaId: nutricionistaId
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "No se pudo crear la notificación "
+                    + "{TipoNotificacion} de la competencia "
+                    + "{CompetenciaId} para el paciente {PacienteId}.",
+                tipo,
+                competenciaId,
+                pacienteId
+            );
+        }
     }
 }

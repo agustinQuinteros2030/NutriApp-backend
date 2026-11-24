@@ -8,6 +8,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/notificaciones")]
 [Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class NotificacionesController : ControllerBase
 {
     private readonly INotificacionService _service;

@@ -31,6 +31,7 @@ using NutriApi.Services.PlantillasDietas;
 using NutriApi.Services.RecuperacionPassword;
 using NutriApi.Services.RegistroDiario;
 using NutriApi.Services.SeguimientoSemanal;
+using NutriApi.Services.SolicitudesCompetencias;
 using NutriApi.Services.SustitucionesNutricionales;
 using NutriApi.Services.Turnos;
 using NutriApp.Data;
@@ -185,6 +186,39 @@ var jwtAudience =
     builder.Configuration["Jwt:Audience"]
     ?? throw new InvalidOperationException("No se encontró Jwt:Audience.");
 
+var jwtExpirationMinutes = builder.Configuration.GetValue<int?>("Jwt:ExpirationMinutes") ?? 60;
+
+if (string.IsNullOrWhiteSpace(jwtIssuer))
+{
+    throw new InvalidOperationException("Jwt:Issuer no puede estar vacío.");
+}
+
+if (string.IsNullOrWhiteSpace(jwtAudience))
+{
+    throw new InvalidOperationException("Jwt:Audience no puede estar vacío.");
+}
+
+if (jwtExpirationMinutes <= 0)
+{
+    throw new InvalidOperationException("Jwt:ExpirationMinutes debe ser mayor a cero.");
+}
+
+byte[] jwtKeyBytes;
+
+try
+{
+    jwtKeyBytes = Convert.FromBase64String(jwtKey);
+}
+catch (FormatException)
+{
+    throw new InvalidOperationException("Jwt:Key debe tener un formato Base64 válido.");
+}
+
+if (jwtKeyBytes.Length < 32)
+{
+    throw new InvalidOperationException("Jwt:Key debe contener al menos 256 bits.");
+}
+
 builder
     .Services.AddAuthentication(options =>
     {
@@ -210,11 +244,17 @@ builder
 
             ValidateIssuerSigningKey = true,
 
+            RequireSignedTokens = true,
+
+            RequireExpirationTime = true,
+
             ValidIssuer = jwtIssuer,
 
             ValidAudience = jwtAudience,
 
-            IssuerSigningKey = new SymmetricSecurityKey(Convert.FromBase64String(jwtKey)),
+            IssuerSigningKey = new SymmetricSecurityKey(jwtKeyBytes),
+
+            ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
 
             ClockSkew = TimeSpan.Zero,
         };
@@ -559,6 +599,8 @@ builder.Services.AddScoped<ICompetenciaService, CompetenciaService>();
 builder.Services.AddScoped<ICatalogoInicialService, CatalogoInicialService>();
 
 builder.Services.AddScoped<ICalendarioService, CalendarioService>();
+
+builder.Services.AddScoped<ISolicitudCompetenciaService, SolicitudCompetenciaService>();
 
 // =====================================
 // CORS

@@ -9,6 +9,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/pacientes/{pacienteId:int}/dietas/{dietaId:int}/comidas")]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class ComidasController : ControllerBase
 {
     private readonly IComidaService _comidaService;

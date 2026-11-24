@@ -8,6 +8,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Authorize(Roles = Roles.Paciente)]
 [Route("api/paciente")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class MiPerfilController : ControllerBase
 {
     private readonly IPerfilPacienteService _service;

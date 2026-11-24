@@ -207,7 +207,10 @@ public class MensajePacienteService : IMensajePacienteService
     )
     {
         var mensaje = await _context.MensajesPacientes.FirstOrDefaultAsync(m =>
-            m.Id == mensajeId && m.PacienteId == pacienteId && m.NutricionistaId == nutricionistaId
+            m.Id == mensajeId
+            && m.PacienteId == pacienteId
+            && m.NutricionistaId == nutricionistaId
+            && m.Paciente.NutricionistaId == nutricionistaId
         );
 
         if (mensaje is null)
@@ -278,7 +281,10 @@ public class MensajePacienteService : IMensajePacienteService
     )
     {
         var mensaje = await _context.MensajesPacientes.FirstOrDefaultAsync(m =>
-            m.Id == mensajeId && m.PacienteId == pacienteId && m.NutricionistaId == nutricionistaId
+            m.Id == mensajeId
+            && m.PacienteId == pacienteId
+            && m.NutricionistaId == nutricionistaId
+            && m.Paciente.NutricionistaId == nutricionistaId
         );
 
         if (mensaje is null)

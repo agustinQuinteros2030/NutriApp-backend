@@ -11,6 +11,7 @@ namespace NutriApi.Controllers;
     "api/pacientes/{pacienteId:int}/dietas/{dietaId:int}/comidas/{comidaId:int}/secciones/{seccionId:int}/opciones"
 )]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class OpcionesComidaController : ControllerBase
 {
     private readonly IOpcionComidaService _opcionService;

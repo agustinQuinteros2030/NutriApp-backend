@@ -37,89 +37,100 @@ public class TurnoService : ITurnoService
         CrearTurnoDto dto
     )
     {
-        var paciente = await _context
-            .Pacientes.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId);
+        var estrategia = _context.Database.CreateExecutionStrategy();
 
-        if (paciente is null)
+        var resultado = await estrategia.ExecuteAsync(async () =>
         {
-            return Error<TurnoDto>("Paciente no encontrado.", TipoErrorTurno.NoEncontrado);
-        }
+            _context.ChangeTracker.Clear();
 
-        if (!paciente.Activo)
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+
+            // Bloqueamos la agenda del nutricionista.
+            await BloquearAgendaAsync(nutricionistaId);
+
+            var paciente = await _context
+                .Pacientes.AsNoTracking()
+                .FirstOrDefaultAsync(p =>
+                    p.Id == pacienteId && p.NutricionistaId == nutricionistaId
+                );
+
+            if (paciente is null)
+            {
+                return Error<TurnoDto>("Paciente no encontrado.", TipoErrorTurno.NoEncontrado);
+            }
+
+            if (!paciente.Activo)
+            {
+                return Error<TurnoDto>(
+                    "No se pueden crear turnos para un paciente inactivo.",
+                    TipoErrorTurno.Validacion
+                );
+            }
+
+            var errorValidacion = ValidarDatosTurno(dto.FechaHora, dto.Modalidad);
+
+            if (errorValidacion is not null)
+            {
+                return Error<TurnoDto>(errorValidacion, TipoErrorTurno.Validacion);
+            }
+
+            var fechaHoraUtc = dto.FechaHora.UtcDateTime;
+
+            // Comprobamos la colisión dentro de la transacción.
+            var horarioOcupado = await ExisteColisionAsync(nutricionistaId, fechaHoraUtc);
+
+            if (horarioOcupado)
+            {
+                return Error<TurnoDto>(
+                    "Ya existe otro turno programado en ese horario.",
+                    TipoErrorTurno.Conflicto
+                );
+            }
+
+            var turno = new Turno
+            {
+                PacienteId = pacienteId,
+
+                FechaHora = fechaHoraUtc,
+
+                Modalidad = dto.Modalidad,
+
+                Estado = EstadoTurno.Programado,
+
+                Lugar = Limpiar(dto.Lugar),
+
+                LinkReunion = Limpiar(dto.LinkReunion),
+
+                Motivo = Limpiar(dto.Motivo),
+
+                Observaciones = Limpiar(dto.Observaciones),
+
+                FechaCreacion = DateTime.UtcNow,
+            };
+
+            _context.Turnos.Add(turno);
+
+            await _context.SaveChangesAsync();
+
+            await transaccion.CommitAsync();
+
+            return Exito(Mapear(turno, paciente.Nombre, paciente.Apellido));
+        });
+
+        // Notificamos después del commit.
+        if (resultado.Exitoso)
         {
-            return Error<TurnoDto>(
-                "No se pueden crear turnos para un paciente inactivo.",
-                TipoErrorTurno.Validacion
+            await IntentarCrearNotificacionAsync(
+                pacienteId,
+                TipoNotificacion.TurnoProgramado,
+                "Nueva consulta programada",
+                "Tu nutricionista programó una nueva consulta. Revisá tu agenda para ver la fecha y los detalles.",
+                "Turno",
+                resultado.Datos!.Id
             );
         }
 
-        var errorValidacion = ValidarDatosTurno(dto.FechaHora, dto.Modalidad);
-
-        if (errorValidacion is not null)
-        {
-            return Error<TurnoDto>(errorValidacion, TipoErrorTurno.Validacion);
-        }
-
-        /*
-         * DateTimeOffset nos permite recibir:
-         *
-         * 2026-09-25T18:00:00-03:00
-         *
-         * y convertirlo inequívocamente a UTC.
-         */
-
-        var fechaHoraUtc = dto.FechaHora.UtcDateTime;
-
-        var horarioOcupado = await ExisteColisionAsync(nutricionistaId, fechaHoraUtc);
-
-        if (horarioOcupado)
-        {
-            return Error<TurnoDto>(
-                "Ya existe otro turno programado en ese horario.",
-                TipoErrorTurno.Conflicto
-            );
-        }
-
-        var turno = new Turno
-        {
-            PacienteId = pacienteId,
-
-            FechaHora = fechaHoraUtc,
-
-            Modalidad = dto.Modalidad,
-
-            Estado = EstadoTurno.Programado,
-
-            Lugar = Limpiar(dto.Lugar),
-
-            LinkReunion = Limpiar(dto.LinkReunion),
-
-            Motivo = Limpiar(dto.Motivo),
-
-            Observaciones = Limpiar(dto.Observaciones),
-
-            FechaCreacion = DateTime.UtcNow,
-        };
-
-        _context.Turnos.Add(turno);
-
-        await _context.SaveChangesAsync();
-
-        // ======================================
-        // NOTIFICACIÓN
-        // ======================================
-
-        await IntentarCrearNotificacionAsync(
-            paciente.Id,
-            TipoNotificacion.TurnoProgramado,
-            "Nueva consulta programada",
-            "Tu nutricionista programó una nueva consulta. Revisá tu agenda para ver la fecha y los detalles.",
-            "Turno",
-            turno.Id
-        );
-
-        return Exito(Mapear(turno, paciente.Nombre, paciente.Apellido));
+        return resultado;
     }
 
     // ==========================================
@@ -133,104 +144,136 @@ public class TurnoService : ITurnoService
         EditarTurnoDto dto
     )
     {
-        var turno = await _context
-            .Turnos.Include(t => t.Paciente)
-            .FirstOrDefaultAsync(t =>
-                t.Id == turnoId
-                && t.PacienteId == pacienteId
-                && t.Paciente.NutricionistaId == nutricionistaId
-            );
+        var estrategia = _context.Database.CreateExecutionStrategy();
 
-        if (turno is null)
+        try
         {
-            return Error<TurnoDto>("Turno no encontrado.", TipoErrorTurno.NoEncontrado);
+            var operacion = await estrategia.ExecuteAsync(async () =>
+            {
+                _context.ChangeTracker.Clear();
+
+                await using var transaccion = await _context.Database.BeginTransactionAsync();
+
+                // Bloqueamos la agenda antes de consultar el turno.
+                await BloquearAgendaAsync(nutricionistaId);
+
+                var turno = await _context
+                    .Turnos.Include(t => t.Paciente)
+                    .FirstOrDefaultAsync(t =>
+                        t.Id == turnoId
+                        && t.PacienteId == pacienteId
+                        && t.Paciente.NutricionistaId == nutricionistaId
+                    );
+
+                if (turno is null)
+                {
+                    return (
+                        Resultado: Error<TurnoDto>(
+                            "Turno no encontrado.",
+                            TipoErrorTurno.NoEncontrado
+                        ),
+                        FechaModificada: false
+                    );
+                }
+
+                if (!turno.Paciente.Activo)
+                {
+                    return (
+                        Resultado: Error<TurnoDto>(
+                            "No se pueden reprogramar turnos de un paciente inactivo.",
+                            TipoErrorTurno.Validacion
+                        ),
+                        FechaModificada: false
+                    );
+                }
+
+                if (turno.Estado != EstadoTurno.Programado)
+                {
+                    return (
+                        Resultado: Error<TurnoDto>(
+                            "Solo se pueden editar turnos programados.",
+                            TipoErrorTurno.Validacion
+                        ),
+                        FechaModificada: false
+                    );
+                }
+
+                var errorValidacion = ValidarDatosTurno(dto.FechaHora, dto.Modalidad);
+
+                if (errorValidacion is not null)
+                {
+                    return (
+                        Resultado: Error<TurnoDto>(errorValidacion, TipoErrorTurno.Validacion),
+                        FechaModificada: false
+                    );
+                }
+
+                var nuevaFechaHoraUtc = dto.FechaHora.UtcDateTime;
+
+                var horarioOcupado = await ExisteColisionAsync(
+                    nutricionistaId,
+                    nuevaFechaHoraUtc,
+                    turno.Id
+                );
+
+                if (horarioOcupado)
+                {
+                    return (
+                        Resultado: Error<TurnoDto>(
+                            "Ya existe otro turno programado en ese horario.",
+                            TipoErrorTurno.Conflicto
+                        ),
+                        FechaModificada: false
+                    );
+                }
+
+                var fechaModificada = turno.FechaHora != nuevaFechaHoraUtc;
+
+                turno.FechaHora = nuevaFechaHoraUtc;
+
+                turno.Modalidad = dto.Modalidad;
+
+                turno.Lugar = Limpiar(dto.Lugar);
+
+                turno.LinkReunion = Limpiar(dto.LinkReunion);
+
+                turno.Motivo = Limpiar(dto.Motivo);
+
+                turno.Observaciones = Limpiar(dto.Observaciones);
+
+                turno.FechaActualizacion = DateTime.UtcNow;
+
+                await _context.SaveChangesAsync();
+
+                await transaccion.CommitAsync();
+
+                return (
+                    Resultado: Exito(Mapear(turno, turno.Paciente.Nombre, turno.Paciente.Apellido)),
+                    FechaModificada: fechaModificada
+                );
+            });
+
+            if (operacion.Resultado.Exitoso && operacion.FechaModificada)
+            {
+                await IntentarCrearNotificacionAsync(
+                    pacienteId,
+                    TipoNotificacion.TurnoReprogramado,
+                    "Consulta reprogramada",
+                    "Tu nutricionista modificó la fecha u hora de una consulta. Revisá tu agenda para ver la nueva programación.",
+                    "Turno",
+                    turnoId
+                );
+            }
+
+            return operacion.Resultado;
         }
-        if (!turno.Paciente.Activo)
+        catch (DbUpdateConcurrencyException)
         {
             return Error<TurnoDto>(
-                "No se pueden reprogramar turnos de un paciente inactivo.",
-                TipoErrorTurno.Validacion
-            );
-        }
-
-        if (turno.Estado != EstadoTurno.Programado)
-        {
-            return Error<TurnoDto>(
-                "Solo se pueden editar turnos programados.",
-                TipoErrorTurno.Validacion
-            );
-        }
-
-        var errorValidacion = ValidarDatosTurno(dto.FechaHora, dto.Modalidad);
-
-        if (errorValidacion is not null)
-        {
-            return Error<TurnoDto>(errorValidacion, TipoErrorTurno.Validacion);
-        }
-
-        var nuevaFechaHoraUtc = dto.FechaHora.UtcDateTime;
-
-        var horarioOcupado = await ExisteColisionAsync(
-            nutricionistaId,
-            nuevaFechaHoraUtc,
-            turno.Id
-        );
-
-        if (horarioOcupado)
-        {
-            return Error<TurnoDto>(
-                "Ya existe otro turno programado en ese horario.",
+                "El turno fue modificado por otra operación. Actualizá los datos e intentá nuevamente.",
                 TipoErrorTurno.Conflicto
             );
         }
-
-        /*
-         * Lo guardamos ANTES de modificar
-         * la entidad para saber después si
-         * realmente hubo una reprogramación.
-         */
-
-        var fechaAnterior = turno.FechaHora;
-
-        var fechaModificada = fechaAnterior != nuevaFechaHoraUtc;
-
-        turno.FechaHora = nuevaFechaHoraUtc;
-
-        turno.Modalidad = dto.Modalidad;
-
-        turno.Lugar = Limpiar(dto.Lugar);
-
-        turno.LinkReunion = Limpiar(dto.LinkReunion);
-
-        turno.Motivo = Limpiar(dto.Motivo);
-
-        turno.Observaciones = Limpiar(dto.Observaciones);
-
-        turno.FechaActualizacion = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-
-        /*
-         * Solamente usamos TurnoReprogramado
-         * cuando realmente cambió la fecha/hora.
-         *
-         * Editar una observación no genera
-         * una notificación innecesaria.
-         */
-
-        if (fechaModificada)
-        {
-            await IntentarCrearNotificacionAsync(
-                turno.PacienteId,
-                TipoNotificacion.TurnoReprogramado,
-                "Consulta reprogramada",
-                "Tu nutricionista modificó la fecha u hora de una consulta. Revisá tu agenda para ver la nueva programación.",
-                "Turno",
-                turno.Id
-            );
-        }
-
-        return Exito(Mapear(turno, turno.Paciente.Nombre, turno.Paciente.Apellido));
     }
 
     // ==========================================
@@ -276,7 +319,17 @@ public class TurnoService : ITurnoService
 
         turno.FechaActualizacion = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Error<TurnoDto>(
+                "El turno fue modificado por otra operación. Actualizá los datos e intentá nuevamente.",
+                TipoErrorTurno.Conflicto
+            );
+        }
 
         await IntentarCrearNotificacionAsync(
             turno.PacienteId,
@@ -346,7 +399,17 @@ public class TurnoService : ITurnoService
 
         turno.FechaActualizacion = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Error<TurnoDto>(
+                "El turno fue modificado por otra operación. Actualizá los datos e intentá nuevamente.",
+                TipoErrorTurno.Conflicto
+            );
+        }
 
         /*
          * No generamos notificación:
@@ -701,5 +764,12 @@ public class TurnoService : ITurnoService
 
             TipoError = tipo,
         };
+    }
+
+    private async Task BloquearAgendaAsync(int nutricionistaId)
+    {
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(760231, {nutricionistaId})"
+        );
     }
 }

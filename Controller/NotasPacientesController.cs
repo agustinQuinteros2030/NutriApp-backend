@@ -1,213 +1,139 @@
 ﻿using System.Security.Claims;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using NutriApi.DTOs.Notas;
 using NutriApi.Services.Notas;
 
 namespace NutriApi.Controllers;
 
 [ApiController]
-[Route(
-    "api/pacientes/{pacienteId:int}/notas"
-)]
-[Authorize(
-    Roles = Roles.Nutricionista
-)]
-public class NotasPacientesController
-    : ControllerBase
+[Route("api/pacientes/{pacienteId:int}/notas")]
+[Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public class NotasPacientesController : ControllerBase
 {
-    private readonly INotaPacienteService
-        _notaPacienteService;
+    private readonly INotaPacienteService _notaPacienteService;
 
-
-    public NotasPacientesController(
-        INotaPacienteService notaPacienteService)
+    public NotasPacientesController(INotaPacienteService notaPacienteService)
     {
-        _notaPacienteService =
-            notaPacienteService;
+        _notaPacienteService = notaPacienteService;
     }
-
 
     // ==========================================
     // CREAR
     // ==========================================
 
     [HttpPost]
-    public async Task<IActionResult>
-        Crear(
-            int pacienteId,
-            CrearNotaPacienteDto dto)
+    public async Task<IActionResult> Crear(int pacienteId, CrearNotaPacienteDto dto)
     {
-        var nutricionistaId =
-            ObtenerUsuarioId();
-
+        var nutricionistaId = ObtenerUsuarioId();
 
         if (nutricionistaId is null)
         {
             return Unauthorized();
         }
 
-
-        var resultado =
-            await _notaPacienteService
-                .CrearAsync(
-                    nutricionistaId.Value,
-                    pacienteId,
-                    dto
-                );
-
+        var resultado = await _notaPacienteService.CrearAsync(
+            nutricionistaId.Value,
+            pacienteId,
+            dto
+        );
 
         if (!resultado.Exitoso)
         {
-            return ProcesarError(
-                resultado
-            );
+            return ProcesarError(resultado);
         }
-
 
         return CreatedAtAction(
             nameof(ObtenerPorId),
-            new
-            {
-                pacienteId,
-                notaId =
-                    resultado.Datos!.Id
-            },
+            new { pacienteId, notaId = resultado.Datos!.Id },
             resultado.Datos
         );
     }
-
 
     // ==========================================
     // LISTAR
     // ==========================================
 
     [HttpGet]
-    public async Task<IActionResult>
-        ObtenerTodas(
-            int pacienteId)
+    public async Task<IActionResult> ObtenerTodas(int pacienteId)
     {
-        var nutricionistaId =
-            ObtenerUsuarioId();
-
+        var nutricionistaId = ObtenerUsuarioId();
 
         if (nutricionistaId is null)
         {
             return Unauthorized();
         }
 
-
-        var resultado =
-            await _notaPacienteService
-                .ObtenerTodasAsync(
-                    nutricionistaId.Value,
-                    pacienteId
-                );
-
+        var resultado = await _notaPacienteService.ObtenerTodasAsync(
+            nutricionistaId.Value,
+            pacienteId
+        );
 
         if (!resultado.Exitoso)
         {
-            return ProcesarError(
-                resultado
-            );
+            return ProcesarError(resultado);
         }
 
-
-        return Ok(
-            resultado.Datos
-        );
+        return Ok(resultado.Datos);
     }
-
 
     // ==========================================
     // DETALLE
     // ==========================================
 
     [HttpGet("{notaId:int}")]
-    public async Task<IActionResult>
-        ObtenerPorId(
-            int pacienteId,
-            int notaId)
+    public async Task<IActionResult> ObtenerPorId(int pacienteId, int notaId)
     {
-        var nutricionistaId =
-            ObtenerUsuarioId();
-
+        var nutricionistaId = ObtenerUsuarioId();
 
         if (nutricionistaId is null)
         {
             return Unauthorized();
         }
 
-
-        var resultado =
-            await _notaPacienteService
-                .ObtenerPorIdAsync(
-                    nutricionistaId.Value,
-                    pacienteId,
-                    notaId
-                );
-
+        var resultado = await _notaPacienteService.ObtenerPorIdAsync(
+            nutricionistaId.Value,
+            pacienteId,
+            notaId
+        );
 
         if (!resultado.Exitoso)
         {
-            return ProcesarError(
-                resultado
-            );
+            return ProcesarError(resultado);
         }
 
-
-        return Ok(
-            resultado.Datos
-        );
+        return Ok(resultado.Datos);
     }
-
 
     // ==========================================
     // EDITAR
     // ==========================================
 
     [HttpPut("{notaId:int}")]
-    public async Task<IActionResult>
-        Editar(
-            int pacienteId,
-            int notaId,
-            EditarNotaPacienteDto dto)
+    public async Task<IActionResult> Editar(int pacienteId, int notaId, EditarNotaPacienteDto dto)
     {
-        var nutricionistaId =
-            ObtenerUsuarioId();
-
+        var nutricionistaId = ObtenerUsuarioId();
 
         if (nutricionistaId is null)
         {
             return Unauthorized();
         }
 
-
-        var resultado =
-            await _notaPacienteService
-                .EditarAsync(
-                    nutricionistaId.Value,
-                    pacienteId,
-                    notaId,
-                    dto
-                );
-
+        var resultado = await _notaPacienteService.EditarAsync(
+            nutricionistaId.Value,
+            pacienteId,
+            notaId,
+            dto
+        );
 
         if (!resultado.Exitoso)
         {
-            return ProcesarError(
-                resultado
-            );
+            return ProcesarError(resultado);
         }
 
-
-        return Ok(
-            resultado.Datos
-        );
+        return Ok(resultado.Datos);
     }
-
 
     // ==========================================
     // USUARIO JWT
@@ -215,63 +141,32 @@ public class NotasPacientesController
 
     private int? ObtenerUsuarioId()
     {
-        var claim =
-            User.FindFirstValue(
-                ClaimTypes.NameIdentifier
-            );
+        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
-
-        if (!int.TryParse(
-                claim,
-                out var usuarioId))
+        if (!int.TryParse(claim, out var usuarioId))
         {
             return null;
         }
 
-
         return usuarioId;
     }
-
 
     // ==========================================
     // ERROR
     // ==========================================
 
-    private IActionResult ProcesarError<T>(
-        ResultadoNotaPaciente<T> resultado)
+    private IActionResult ProcesarError<T>(ResultadoNotaPaciente<T> resultado)
     {
         return resultado.TipoError switch
         {
-            TipoErrorNotaPaciente.Validacion =>
-                BadRequest(
-                    new
-                    {
-                        mensaje =
-                            resultado.Error
-                    }
-                ),
+            TipoErrorNotaPaciente.Validacion => BadRequest(new { mensaje = resultado.Error }),
 
-            TipoErrorNotaPaciente.NoEncontrado =>
-                NotFound(
-                    new
-                    {
-                        mensaje =
-                            resultado.Error
-                    }
-                ),
+            TipoErrorNotaPaciente.NoEncontrado => NotFound(new { mensaje = resultado.Error }),
 
-            _ =>
-                StatusCode(
-                    StatusCodes
-                        .Status500InternalServerError,
-                    new
-                    {
-                        mensaje =
-                            resultado.Error
-                            ??
-                            "Ocurrió un error interno."
-                    }
-                )
+            _ => StatusCode(
+                StatusCodes.Status500InternalServerError,
+                new { error = resultado.Error }
+            ),
         };
     }
 }

@@ -4,6 +4,14 @@ public class PlantillaDietaContenidoDto
 {
     public string? ObservacionesGenerales { get; set; }
 
+    public decimal? ObjetivoCalorias { get; set; }
+
+    public decimal? ObjetivoProteinas { get; set; }
+
+    public decimal? ObjetivoCarbohidratos { get; set; }
+
+    public decimal? ObjetivoGrasas { get; set; }
+
     public List<PlantillaComidaDto> Comidas { get; set; } = new();
 
     public PlantillaHidratacionDto? Hidratacion { get; set; }
@@ -20,6 +28,14 @@ public class PlantillaComidaDto
     public int Orden { get; set; }
 
     public string? Observaciones { get; set; }
+
+    public decimal? ObjetivoCalorias { get; set; }
+
+    public decimal? ObjetivoProteinas { get; set; }
+
+    public decimal? ObjetivoCarbohidratos { get; set; }
+
+    public decimal? ObjetivoGrasas { get; set; }
 
     public List<PlantillaSeccionDto> Secciones { get; set; } = new();
 }

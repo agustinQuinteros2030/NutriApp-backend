@@ -135,11 +135,33 @@ public class AuthService : IAuthService
 
         var usuario = await _userManager.FindByEmailAsync(email);
 
-        // No decimos si el email existe o no.
+        // ======================================
+        // VALIDAR USUARIO
+        // ======================================
+
         if (usuario is null)
         {
             return CredencialesInvalidas();
         }
+
+        // ======================================
+        // VALIDAR CONTRASEÑA Y BLOQUEO
+        // ======================================
+
+        var resultadoPassword = await _signInManager.CheckPasswordSignInAsync(
+            usuario,
+            dto.Password,
+            lockoutOnFailure: true
+        );
+
+        if (!resultadoPassword.Succeeded)
+        {
+            return CredencialesInvalidas();
+        }
+
+        // ======================================
+        // VALIDAR ESTADO DE LA CUENTA
+        // ======================================
 
         if (!usuario.Activo)
         {
@@ -153,28 +175,9 @@ public class AuthService : IAuthService
             };
         }
 
-        var resultadoPassword = await _signInManager.CheckPasswordSignInAsync(
-            usuario,
-            dto.Password,
-            lockoutOnFailure: true
-        );
-
-        if (resultadoPassword.IsLockedOut)
-        {
-            return new ResultadoAuth
-            {
-                Exitoso = false,
-
-                Error = "La cuenta fue bloqueada temporalmente por demasiados intentos fallidos.",
-
-                TipoError = TipoErrorAuth.UsuarioBloqueado,
-            };
-        }
-
-        if (!resultadoPassword.Succeeded)
-        {
-            return CredencialesInvalidas();
-        }
+        // ======================================
+        // OBTENER ROLES
+        // ======================================
 
         var roles = await _userManager.GetRolesAsync(usuario);
 
@@ -192,7 +195,15 @@ public class AuthService : IAuthService
             };
         }
 
+        // ======================================
+        // GENERAR JWT
+        // ======================================
+
         var token = await _tokenService.GenerarTokenAsync(usuario);
+
+        // ======================================
+        // RESPUESTA
+        // ======================================
 
         return new ResultadoAuth
         {

@@ -43,4 +43,6 @@ public class Competencia
     public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
 
     public DateTime? FechaActualizacion { get; set; }
+
+    public uint Version { get; set; }
 }

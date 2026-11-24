@@ -9,6 +9,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api")]
 [Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class CompetenciasController : ControllerBase
 {
     private readonly ICompetenciaService _competenciaService;
@@ -247,22 +248,18 @@ public class CompetenciasController : ControllerBase
 
     private IActionResult ResponderError<T>(ResultadoCompetencia<T> resultado)
     {
-        var respuesta = new { error = resultado.Error };
-
         return resultado.TipoError switch
         {
-            TipoErrorCompetencia.Validacion => BadRequest(respuesta),
+            TipoErrorCompetencia.Validacion => BadRequest(new { error = resultado.Error }),
 
-            TipoErrorCompetencia.NoEncontrado => NotFound(respuesta),
+            TipoErrorCompetencia.NoEncontrado => NotFound(new { error = resultado.Error }),
 
-            TipoErrorCompetencia.Conflicto => Conflict(respuesta),
+            TipoErrorCompetencia.Conflicto => Conflict(new { error = resultado.Error }),
 
-            TipoErrorCompetencia.Interno => StatusCode(
+            _ => StatusCode(
                 StatusCodes.Status500InternalServerError,
-                respuesta
+                new { error = "Ocurrió un error interno." }
             ),
-
-            _ => StatusCode(StatusCodes.Status500InternalServerError, respuesta),
         };
     }
 }

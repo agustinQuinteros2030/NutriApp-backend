@@ -8,6 +8,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api")]
 [Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class DietaPdfController : ControllerBase
 {
     private readonly IDietaPdfService _service;

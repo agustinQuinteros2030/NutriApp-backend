@@ -1,385 +1,250 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using NutriApi.Configuracion;
 using NutriApi.DTOs.RegistroDiario;
-
 using NutriApp.Data;
 using NutriApp.Models.Seguimiento;
 
 namespace NutriApi.Services.RegistroDiario;
 
-public class RegistroDiarioService
-    : IRegistroDiarioService
+public class RegistroDiarioService : IRegistroDiarioService
 {
-    private readonly NutriAppDbContext
-        _context;
+    private readonly NutriAppDbContext _context;
 
-
-    public RegistroDiarioService(
-        NutriAppDbContext context)
+    public RegistroDiarioService(NutriAppDbContext context)
     {
-        _context =
-            context;
+        _context = context;
     }
-
 
     // ==========================================
     // GUARDAR REGISTRO PROPIO
     // CREATE / UPDATE POR FECHA
     // ==========================================
 
-    public async Task<
-      ResultadoRegistroDiario<
-          RegistroDiarioPacienteDto>>
-      GuardarPropioAsync(
-          int pacienteId,
-          GuardarRegistroDiarioDto dto)
+    public async Task<ResultadoRegistroDiario<RegistroDiarioPacienteDto>> GuardarPropioAsync(
+        int pacienteId,
+        GuardarRegistroDiarioDto dto
+    )
     {
-        var pacienteExiste =
-            await _context.Pacientes
-                .AsNoTracking()
-                .AnyAsync(p =>
-                    p.Id ==
-                    pacienteId
-                );
-
+        var pacienteExiste = await _context
+            .Pacientes.AsNoTracking()
+            .AnyAsync(p => p.Id == pacienteId);
 
         if (!pacienteExiste)
         {
-            return Error<
-                RegistroDiarioPacienteDto>(
+            return Error<RegistroDiarioPacienteDto>(
                 "Paciente no encontrado.",
-                TipoErrorRegistroDiario
-                    .NoEncontrado
+                TipoErrorRegistroDiario.NoEncontrado
             );
         }
 
-
-        // ==========================================
+        // ======================================
         // VALIDAR FECHA
-        // ==========================================
+        // ======================================
 
-        if (dto.Fecha ==
-            default)
+        if (dto.Fecha == default)
         {
-            return Error<
-                RegistroDiarioPacienteDto>(
+            return Error<RegistroDiarioPacienteDto>(
                 "La fecha es obligatoria.",
-                TipoErrorRegistroDiario
-                    .Validacion
+                TipoErrorRegistroDiario.Validacion
             );
         }
 
+        var hoy = ObtenerFechaLocalActual();
 
-        var hoy =
-            ObtenerFechaLocalActual();
-
-
-        if (dto.Fecha >
-            hoy)
+        if (dto.Fecha > hoy)
         {
-            return Error<
-                RegistroDiarioPacienteDto>(
+            return Error<RegistroDiarioPacienteDto>(
                 "No se pueden registrar datos para una fecha futura.",
-                TipoErrorRegistroDiario
-                    .Validacion
+                TipoErrorRegistroDiario.Validacion
             );
         }
 
-
-        // ==========================================
+        // ======================================
         // VALIDAR DATOS
-        // ==========================================
+        // ======================================
 
-        var errorValidacion =
-            Validar(
-                dto
-            );
-
+        var errorValidacion = Validar(dto);
 
         if (errorValidacion is not null)
         {
-            return Error<
-                RegistroDiarioPacienteDto>(
+            return Error<RegistroDiarioPacienteDto>(
                 errorValidacion,
-                TipoErrorRegistroDiario
-                    .Validacion
+                TipoErrorRegistroDiario.Validacion
             );
         }
 
-
-        // ==========================================
+        // ======================================
         // BUSCAR REGISTRO EXISTENTE
-        // ==========================================
+        // ======================================
 
-        var registro =
-            await _context
-                .RegistrosDiariosPacientes
-                .FirstOrDefaultAsync(r =>
-                    r.PacienteId ==
-                    pacienteId
-                    &&
-                    r.Fecha ==
-                    dto.Fecha
-                );
+        var registro = await _context.RegistrosDiariosPacientes.FirstOrDefaultAsync(r =>
+            r.PacienteId == pacienteId && r.Fecha == dto.Fecha
+        );
 
+        // ======================================
+        // CREAR
+        // ======================================
 
         if (registro is null)
         {
-            registro =
-                new RegistroDiarioPaciente
-                {
-                    PacienteId =
-                        pacienteId,
+            registro = new RegistroDiarioPaciente
+            {
+                PacienteId = pacienteId,
 
-                    Fecha =
-                        dto.Fecha,
+                Fecha = dto.Fecha,
 
-                    CumplioPlan =
-                        dto.CumplioPlan,
+                CumplioPlan = dto.CumplioPlan,
 
-                    CinturaCm =
-                        dto.CinturaCm,
+                CinturaCm = dto.CinturaCm,
 
-                    CaderaCm =
-                        dto.CaderaCm,
+                CaderaCm = dto.CaderaCm,
 
-                    GemeloCm =
-                        dto.GemeloCm,
+                GemeloCm = dto.GemeloCm,
 
-                    CuelloCm =
-                        dto.CuelloCm,
+                CuelloCm = dto.CuelloCm,
 
-                    Observaciones =
-                        Limpiar(
-                            dto.Observaciones
-                        ),
+                Observaciones = Limpiar(dto.Observaciones),
 
-                    FechaCreacion =
-                        DateTime.UtcNow
-                };
+                FechaCreacion = DateTime.UtcNow,
+            };
 
-
-            _context
-                .RegistrosDiariosPacientes
-                .Add(
-                    registro
-                );
+            _context.RegistrosDiariosPacientes.Add(registro);
         }
+        // ======================================
+        // ACTUALIZAR
+        // ======================================
+
         else
         {
-            registro.CumplioPlan =
-                dto.CumplioPlan;
+            registro.CumplioPlan = dto.CumplioPlan;
 
-            registro.CinturaCm =
-                dto.CinturaCm;
+            registro.CinturaCm = dto.CinturaCm;
 
-            registro.CaderaCm =
-                dto.CaderaCm;
+            registro.CaderaCm = dto.CaderaCm;
 
-            registro.GemeloCm =
-                dto.GemeloCm;
+            registro.GemeloCm = dto.GemeloCm;
 
-            registro.CuelloCm =
-                dto.CuelloCm;
+            registro.CuelloCm = dto.CuelloCm;
 
-            registro.Observaciones =
-                Limpiar(
-                    dto.Observaciones
-                );
+            registro.Observaciones = Limpiar(dto.Observaciones);
 
-            registro.FechaActualizacion =
-                DateTime.UtcNow;
+            registro.FechaActualizacion = DateTime.UtcNow;
         }
 
-
-        // ==========================================
-        // GUARDAR
-        // ==========================================
+        // ======================================
+        // GUARDAR Y CONTROLAR DUPLICADOS
+        // ======================================
 
         try
         {
-            await _context
-                .SaveChangesAsync();
+            await _context.SaveChangesAsync();
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
+            when (ex.InnerException is PostgresException postgres
+                && postgres.SqlState == PostgresErrorCodes.UniqueViolation
+                && _context.Entry(registro).State == EntityState.Added
+            )
         {
-            /*
-             * Protección adicional ante dos requests
-             * simultáneos para la misma fecha.
-             *
-             * La base de datos también tiene índice UNIQUE:
-             *
-             * PacienteId + Fecha
-             */
+            var existeAhora = await _context
+                .RegistrosDiariosPacientes.AsNoTracking()
+                .AnyAsync(r => r.PacienteId == pacienteId && r.Fecha == dto.Fecha);
 
-            var existeAhora =
-                await _context
-                    .RegistrosDiariosPacientes
-                    .AsNoTracking()
-                    .AnyAsync(r =>
-                        r.PacienteId ==
-                        pacienteId
-                        &&
-                        r.Fecha ==
-                        dto.Fecha
-                    );
-
-
-            if (existeAhora)
+            if (!existeAhora)
             {
-                return Error<
-                    RegistroDiarioPacienteDto>(
-                    "El registro de esa fecha fue modificado simultáneamente. Intentá nuevamente.",
-                    TipoErrorRegistroDiario
-                        .Validacion
-                );
+                throw;
             }
 
+            _context.Entry(registro).State = EntityState.Detached;
 
-            throw;
+            return Error<RegistroDiarioPacienteDto>(
+                "El registro de esa fecha fue modificado simultáneamente. Intentá nuevamente.",
+                TipoErrorRegistroDiario.Validacion
+            );
         }
 
-
-        return Exito(
-            Mapear(
-                registro
-            )
-        );
+        return Exito(Mapear(registro));
     }
 
     // ==========================================
     // PACIENTE - HISTORIAL PROPIO
     // ==========================================
 
-    public async Task<
-        ResultadoRegistroDiario<
-            List<RegistroDiarioPacienteDto>>>
-        ObtenerPropiosAsync(
-            int pacienteId)
+    public async Task<ResultadoRegistroDiario<List<RegistroDiarioPacienteDto>>> ObtenerPropiosAsync(
+        int pacienteId
+    )
     {
-        var registros =
-            await _context
-                .RegistrosDiariosPacientes
-                .AsNoTracking()
-                .Where(r =>
-                    r.PacienteId ==
-                    pacienteId
-                )
-                .OrderByDescending(r =>
-                    r.Fecha
-                )
-                .ThenByDescending(r =>
-                    r.Id
-                )
-                .Select(r =>
-                    new RegistroDiarioPacienteDto
-                    {
-                        Id =
-                            r.Id,
+        var registros = await _context
+            .RegistrosDiariosPacientes.AsNoTracking()
+            .Where(r => r.PacienteId == pacienteId)
+            .OrderByDescending(r => r.Fecha)
+            .ThenByDescending(r => r.Id)
+            .Select(r => new RegistroDiarioPacienteDto
+            {
+                Id = r.Id,
 
-                        PacienteId =
-                            r.PacienteId,
+                PacienteId = r.PacienteId,
 
-                        Fecha =
-                            r.Fecha,
+                Fecha = r.Fecha,
 
-                        CumplioPlan =
-                            r.CumplioPlan,
+                CumplioPlan = r.CumplioPlan,
 
-                        CinturaCm =
-                            r.CinturaCm,
+                CinturaCm = r.CinturaCm,
 
-                        CaderaCm =
-                            r.CaderaCm,
+                CaderaCm = r.CaderaCm,
 
-                        GemeloCm =
-                            r.GemeloCm,
+                GemeloCm = r.GemeloCm,
 
-                        CuelloCm =
-                            r.CuelloCm,
+                CuelloCm = r.CuelloCm,
 
-                        Observaciones =
-                            r.Observaciones,
+                Observaciones = r.Observaciones,
 
-                        FechaCreacion =
-                            r.FechaCreacion,
+                FechaCreacion = r.FechaCreacion,
 
-                        FechaActualizacion =
-                            r.FechaActualizacion
-                    }
-                )
-                .ToListAsync();
+                FechaActualizacion = r.FechaActualizacion,
+            })
+            .ToListAsync();
 
-
-        return new ResultadoRegistroDiario<
-            List<RegistroDiarioPacienteDto>>
+        return new ResultadoRegistroDiario<List<RegistroDiarioPacienteDto>>
         {
-            Exitoso =
-                true,
+            Exitoso = true,
 
-            Datos =
-                registros,
+            Datos = registros,
 
-            TipoError =
-                TipoErrorRegistroDiario
-                    .Ninguno
+            TipoError = TipoErrorRegistroDiario.Ninguno,
         };
     }
-
 
     // ==========================================
     // PACIENTE - REGISTRO POR FECHA
     // ==========================================
 
     public async Task<
-        ResultadoRegistroDiario<
-            RegistroDiarioPacienteDto>>
-        ObtenerPropioPorFechaAsync(
-            int pacienteId,
-            DateOnly fecha)
+        ResultadoRegistroDiario<RegistroDiarioPacienteDto>
+    > ObtenerPropioPorFechaAsync(int pacienteId, DateOnly fecha)
     {
-        var registro =
-            await _context
-                .RegistrosDiariosPacientes
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r =>
-                    r.PacienteId ==
-                    pacienteId
-                    &&
-                    r.Fecha ==
-                    fecha
-                );
-
+        var registro = await _context
+            .RegistrosDiariosPacientes.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.PacienteId == pacienteId && r.Fecha == fecha);
 
         if (registro is null)
         {
-            return Error<
-                RegistroDiarioPacienteDto>(
+            return Error<RegistroDiarioPacienteDto>(
                 "No existe un registro para esa fecha.",
-                TipoErrorRegistroDiario
-                    .NoEncontrado
+                TipoErrorRegistroDiario.NoEncontrado
             );
         }
 
-
-        return Exito(
-            Mapear(
-                registro
-            )
-        );
+        return Exito(Mapear(registro));
     }
-
 
     // ==========================================
     // NUTRICIONISTA - HISTORIAL PACIENTE
     // ==========================================
 
     public async Task<
-        ResultadoRegistroDiario<
-            List<RegistroDiarioPacienteDto>>>
-        ObtenerPacienteAsync(
-            int nutricionistaId,
-            int pacienteId)
+        ResultadoRegistroDiario<List<RegistroDiarioPacienteDto>>
+    > ObtenerPacienteAsync(int nutricionistaId, int pacienteId)
     {
         /*
          * Ownership:
@@ -389,95 +254,56 @@ public class RegistroDiarioService
          * a sus pacientes.
          */
 
-        var pacientePertenece =
-            await _context.Pacientes
-                .AsNoTracking()
-                .AnyAsync(p =>
-                    p.Id ==
-                    pacienteId
-                    &&
-                    p.NutricionistaId ==
-                    nutricionistaId
-                );
-
+        var pacientePertenece = await _context
+            .Pacientes.AsNoTracking()
+            .AnyAsync(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId);
 
         if (!pacientePertenece)
         {
-            return Error<
-                List<RegistroDiarioPacienteDto>>(
+            return Error<List<RegistroDiarioPacienteDto>>(
                 "Paciente no encontrado.",
-                TipoErrorRegistroDiario
-                    .NoEncontrado
+                TipoErrorRegistroDiario.NoEncontrado
             );
         }
 
+        var registros = await _context
+            .RegistrosDiariosPacientes.AsNoTracking()
+            .Where(r => r.PacienteId == pacienteId)
+            .OrderByDescending(r => r.Fecha)
+            .ThenByDescending(r => r.Id)
+            .Select(r => new RegistroDiarioPacienteDto
+            {
+                Id = r.Id,
 
-        var registros =
-            await _context
-                .RegistrosDiariosPacientes
-                .AsNoTracking()
-                .Where(r =>
-                    r.PacienteId ==
-                    pacienteId
-                )
-                .OrderByDescending(r =>
-                    r.Fecha
-                )
-                .ThenByDescending(r =>
-                    r.Id
-                )
-                .Select(r =>
-                    new RegistroDiarioPacienteDto
-                    {
-                        Id =
-                            r.Id,
+                PacienteId = r.PacienteId,
 
-                        PacienteId =
-                            r.PacienteId,
+                Fecha = r.Fecha,
 
-                        Fecha =
-                            r.Fecha,
+                CumplioPlan = r.CumplioPlan,
 
-                        CumplioPlan =
-                            r.CumplioPlan,
+                CinturaCm = r.CinturaCm,
 
-                        CinturaCm =
-                            r.CinturaCm,
+                CaderaCm = r.CaderaCm,
 
-                        CaderaCm =
-                            r.CaderaCm,
+                GemeloCm = r.GemeloCm,
 
-                        GemeloCm =
-                            r.GemeloCm,
+                CuelloCm = r.CuelloCm,
 
-                        CuelloCm =
-                            r.CuelloCm,
+                Observaciones = r.Observaciones,
 
-                        Observaciones =
-                            r.Observaciones,
+                FechaCreacion = r.FechaCreacion,
 
-                        FechaCreacion =
-                            r.FechaCreacion,
+                FechaActualizacion = r.FechaActualizacion,
+            })
+            .ToListAsync();
 
-                        FechaActualizacion =
-                            r.FechaActualizacion
-                    }
-                )
-                .ToListAsync();
-
-
-        return new ResultadoRegistroDiario<
-            List<RegistroDiarioPacienteDto>>
+        return new ResultadoRegistroDiario<List<RegistroDiarioPacienteDto>>
         {
-            Exitoso =
-                true,
+            Exitoso = true,
 
-            Datos =
-                registros,
+            Datos = registros,
 
-            TipoError =
-                TipoErrorRegistroDiario
-                    .Ninguno
+            TipoError = TipoErrorRegistroDiario.Ninguno,
         };
     }
 
@@ -486,247 +312,148 @@ public class RegistroDiarioService
     // ==========================================
 
     public async Task<
-        ResultadoRegistroDiario<
-            RegistroDiarioPacienteDto>>
-        ObtenerPacientePorFechaAsync(
-            int nutricionistaId,
-            int pacienteId,
-            DateOnly fecha)
+        ResultadoRegistroDiario<RegistroDiarioPacienteDto>
+    > ObtenerPacientePorFechaAsync(int nutricionistaId, int pacienteId, DateOnly fecha)
     {
         // ======================================
         // OWNERSHIP
         // ======================================
 
-        var pacientePertenece =
-            await _context.Pacientes
-                .AsNoTracking()
-                .AnyAsync(p =>
-                    p.Id ==
-                    pacienteId
-                    &&
-                    p.NutricionistaId ==
-                    nutricionistaId
-                );
-
+        var pacientePertenece = await _context
+            .Pacientes.AsNoTracking()
+            .AnyAsync(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId);
 
         if (!pacientePertenece)
         {
-            return Error<
-                RegistroDiarioPacienteDto>(
+            return Error<RegistroDiarioPacienteDto>(
                 "Paciente no encontrado.",
-                TipoErrorRegistroDiario
-                    .NoEncontrado
+                TipoErrorRegistroDiario.NoEncontrado
             );
         }
-
 
         // ======================================
         // BUSCAR REGISTRO
         // ======================================
 
-        var registro =
-            await _context
-                .RegistrosDiariosPacientes
-                .AsNoTracking()
-                .FirstOrDefaultAsync(r =>
-                    r.PacienteId ==
-                    pacienteId
-                    &&
-                    r.Fecha ==
-                    fecha
-                );
-
+        var registro = await _context
+            .RegistrosDiariosPacientes.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.PacienteId == pacienteId && r.Fecha == fecha);
 
         if (registro is null)
         {
-            return Error<
-                RegistroDiarioPacienteDto>(
+            return Error<RegistroDiarioPacienteDto>(
                 "No existe un registro para esa fecha.",
-                TipoErrorRegistroDiario
-                    .NoEncontrado
+                TipoErrorRegistroDiario.NoEncontrado
             );
         }
 
-
-        return Exito(
-            Mapear(
-                registro
-            )
-        );
+        return Exito(Mapear(registro));
     }
-
-
-
-
 
     // ==========================================
     // VALIDACIÓN
     // ==========================================
 
-    private static string?
-        Validar(
-            GuardarRegistroDiarioDto dto)
+    private static string? Validar(GuardarRegistroDiarioDto dto)
     {
-        if (dto.CinturaCm.HasValue &&
-            dto.CinturaCm <= 0)
+        if (dto.CinturaCm.HasValue && dto.CinturaCm <= 0)
         {
-            return
-                "La medida de cintura debe ser mayor a cero.";
+            return "La medida de cintura debe ser mayor a cero.";
         }
 
-
-        if (dto.CaderaCm.HasValue &&
-            dto.CaderaCm <= 0)
+        if (dto.CaderaCm.HasValue && dto.CaderaCm <= 0)
         {
-            return
-                "La medida de cadera debe ser mayor a cero.";
+            return "La medida de cadera debe ser mayor a cero.";
         }
 
-
-        if (dto.GemeloCm.HasValue &&
-            dto.GemeloCm <= 0)
+        if (dto.GemeloCm.HasValue && dto.GemeloCm <= 0)
         {
-            return
-                "La medida de gemelo debe ser mayor a cero.";
+            return "La medida de gemelo debe ser mayor a cero.";
         }
 
-
-        if (dto.CuelloCm.HasValue &&
-            dto.CuelloCm <= 0)
+        if (dto.CuelloCm.HasValue && dto.CuelloCm <= 0)
         {
-            return
-                "La medida de cuello debe ser mayor a cero.";
+            return "La medida de cuello debe ser mayor a cero.";
         }
-
 
         return null;
     }
-
 
     // ==========================================
     // MAPPER
     // ==========================================
 
-    private static RegistroDiarioPacienteDto
-        Mapear(
-            RegistroDiarioPaciente registro)
+    private static RegistroDiarioPacienteDto Mapear(RegistroDiarioPaciente registro)
     {
         return new RegistroDiarioPacienteDto
         {
-            Id =
-                registro.Id,
+            Id = registro.Id,
 
-            PacienteId =
-                registro.PacienteId,
+            PacienteId = registro.PacienteId,
 
-            Fecha =
-                registro.Fecha,
+            Fecha = registro.Fecha,
 
-            CumplioPlan =
-                registro.CumplioPlan,
+            CumplioPlan = registro.CumplioPlan,
 
-            CinturaCm =
-                registro.CinturaCm,
+            CinturaCm = registro.CinturaCm,
 
-            CaderaCm =
-                registro.CaderaCm,
+            CaderaCm = registro.CaderaCm,
 
-            GemeloCm =
-                registro.GemeloCm,
+            GemeloCm = registro.GemeloCm,
 
-            CuelloCm =
-                registro.CuelloCm,
+            CuelloCm = registro.CuelloCm,
 
-            Observaciones =
-                registro.Observaciones,
+            Observaciones = registro.Observaciones,
 
-            FechaCreacion =
-                registro.FechaCreacion,
+            FechaCreacion = registro.FechaCreacion,
 
-            FechaActualizacion =
-                registro.FechaActualizacion
+            FechaActualizacion = registro.FechaActualizacion,
         };
     }
-
 
     // ==========================================
     // HELPERS
     // ==========================================
 
-    private static string?
-        Limpiar(
-            string? texto)
+    private static string? Limpiar(string? texto)
     {
-        return string.IsNullOrWhiteSpace(
-            texto)
-            ? null
-            : texto.Trim();
+        return string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
     }
 
-
-    private static ResultadoRegistroDiario<
-        RegistroDiarioPacienteDto>
-        Exito(
-            RegistroDiarioPacienteDto dto)
+    private static ResultadoRegistroDiario<RegistroDiarioPacienteDto> Exito(
+        RegistroDiarioPacienteDto dto
+    )
     {
-        return new ResultadoRegistroDiario<
-            RegistroDiarioPacienteDto>
+        return new ResultadoRegistroDiario<RegistroDiarioPacienteDto>
         {
-            Exitoso =
-                true,
+            Exitoso = true,
 
-            Datos =
-                dto,
+            Datos = dto,
 
-            TipoError =
-                TipoErrorRegistroDiario
-                    .Ninguno
+            TipoError = TipoErrorRegistroDiario.Ninguno,
         };
     }
 
-
-    private static ResultadoRegistroDiario<T>
-        Error<T>(
-            string mensaje,
-            TipoErrorRegistroDiario tipo)
+    private static ResultadoRegistroDiario<T> Error<T>(string mensaje, TipoErrorRegistroDiario tipo)
     {
         return new ResultadoRegistroDiario<T>
         {
-            Exitoso =
-                false,
+            Exitoso = false,
 
-            Error =
-                mensaje,
+            Error = mensaje,
 
-            TipoError =
-                tipo
+            TipoError = tipo,
         };
     }
 
-    private static DateOnly
-    ObtenerFechaLocalActual()
+    private static DateOnly ObtenerFechaLocalActual()
     {
-        var zonaHoraria =
-            TimeZoneInfo
-                .FindSystemTimeZoneById(
-                    ConfiguracionSeguimientoSemanal
-                        .ZonaHorariaId
-                );
+        var zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById(
+            ConfiguracionSeguimientoSemanal.ZonaHorariaId
+        );
 
+        var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria);
 
-        var fechaLocal =
-            TimeZoneInfo
-                .ConvertTimeFromUtc(
-                    DateTime.UtcNow,
-                    zonaHoraria
-                );
-
-
-        return DateOnly
-            .FromDateTime(
-                fechaLocal
-            );
+        return DateOnly.FromDateTime(fechaLocal);
     }
-
-
 }
