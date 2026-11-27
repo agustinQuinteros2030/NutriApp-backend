@@ -10,8 +10,7 @@ public class EstadoPagoPacienteDto
 
     public decimal? MontoUltimoPago { get; set; }
 
-    public string Estado { get; set; } =
-        "SinRegistro";
+    public string Estado { get; set; } = "SinRegistro";
 
     public bool Vencido { get; set; }
 
@@ -20,4 +19,10 @@ public class EstadoPagoPacienteDto
     public int DiasParaVencer { get; set; }
 
     public int DiasVencido { get; set; }
+
+    public bool TieneCuotas { get; set; }
+
+    public decimal? SaldoPendiente { get; set; }
+
+    public decimal? SaldoVencido { get; set; }
 }

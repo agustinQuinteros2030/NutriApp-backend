@@ -14,7 +14,6 @@ public class DashboardNutricionistaDto
 
     public int PacientesPendientesActivacion { get; set; }
 
-
     // ======================================
     // DIETAS
     // ======================================
@@ -25,17 +24,13 @@ public class DashboardNutricionistaDto
 
     public int DietasArchivadas { get; set; }
 
-
     // ======================================
     // SEGUIMIENTOS
     // ======================================
 
     public int SeguimientosPendientesRevision { get; set; }
 
-    public List<SeguimientoPendienteDashboardDto>
-        SeguimientosPendientes
-    { get; set; } = [];
-
+    public List<SeguimientoPendienteDashboardDto> SeguimientosPendientes { get; set; } = [];
 
     // ======================================
     // COBROS
@@ -45,20 +40,13 @@ public class DashboardNutricionistaDto
 
     public int CobrosProximosAVencer { get; set; }
 
-    public List<CobroVencidoDashboardDto>
-        CobrosVencidosDetalle
-    { get; set; } = [];
+    public List<CobroVencidoDashboardDto> CobrosVencidosDetalle { get; set; } = [];
 
-    public List<CobroProximoDashboardDto>
-        CobrosProximosAVencerDetalle
-    { get; set; } = [];
-
+    public List<CobroProximoDashboardDto> CobrosProximosAVencerDetalle { get; set; } = [];
 
     // ======================================
     // ACTIVIDAD
     // ======================================
 
-    public List<PacienteRecienteDashboardDto>
-        PacientesRecientes
-    { get; set; } = [];
+    public List<PacienteRecienteDashboardDto> PacientesRecientes { get; set; } = [];
 }

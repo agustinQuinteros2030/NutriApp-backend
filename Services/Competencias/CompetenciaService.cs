@@ -2,9 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using NutriApi.DTOs.Competencias;
 using NutriApi.Services.Notificaciones;
-using NutriApi.Services.Notificaciones;
 using NutriApp.Data;
-using NutriApp.Enums.Notificaciones;
 using NutriApp.Enums.Notificaciones;
 using NutriApp.Models.Competencias;
 

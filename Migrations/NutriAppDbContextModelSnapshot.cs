@@ -1032,6 +1032,63 @@ namespace NutriApi.Migrations
                     b.ToTable("PerfilesPacientes");
                 });
 
+            modelBuilder.Entity("NutriApp.Models.Pagos.CuotaPaciente", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Anulada")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Concepto")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime?>("FechaActualizacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("FechaVencimiento")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Monto")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("Observaciones")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Periodo")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Anulada", "FechaVencimiento");
+
+                    b.HasIndex("PacienteId", "Periodo")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CuotasPacientes_Paciente_Periodo");
+
+                    b.ToTable("CuotasPacientes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CuotasPacientes_MontoPositivo", "\"Monto\" > 0");
+
+                            t.HasCheckConstraint("CK_CuotasPacientes_Periodo", "EXTRACT(DAY FROM \"Periodo\") = 1");
+                        });
+                });
+
             modelBuilder.Entity("NutriApp.Models.Pagos.PagoPaciente", b =>
                 {
                     b.Property<int>("Id")
@@ -1039,6 +1096,9 @@ namespace NutriApi.Migrations
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("CuotaPacienteId")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime>("FechaCreacion")
                         .HasColumnType("timestamp with time zone");
@@ -1063,6 +1123,8 @@ namespace NutriApi.Migrations
                         .HasColumnType("date");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CuotaPacienteId", "PacienteId");
 
                     b.HasIndex("PacienteId", "ProximoVencimiento");
 
@@ -1754,6 +1816,17 @@ namespace NutriApi.Migrations
                     b.Navigation("Paciente");
                 });
 
+            modelBuilder.Entity("NutriApp.Models.Pagos.CuotaPaciente", b =>
+                {
+                    b.HasOne("NutriApp.Models.Usuarios.Paciente", "Paciente")
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Paciente");
+                });
+
             modelBuilder.Entity("NutriApp.Models.Pagos.PagoPaciente", b =>
                 {
                     b.HasOne("NutriApp.Models.Usuarios.Paciente", "Paciente")
@@ -1761,6 +1834,14 @@ namespace NutriApi.Migrations
                         .HasForeignKey("PacienteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("NutriApp.Models.Pagos.CuotaPaciente", "CuotaPaciente")
+                        .WithMany("Pagos")
+                        .HasForeignKey("CuotaPacienteId", "PacienteId")
+                        .HasPrincipalKey("Id", "PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("CuotaPaciente");
 
                     b.Navigation("Paciente");
                 });
@@ -1869,6 +1950,11 @@ namespace NutriApi.Migrations
             modelBuilder.Entity("NutriApp.Models.Dietas.SuplementacionDieta", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Pagos.CuotaPaciente", b =>
+                {
+                    b.Navigation("Pagos");
                 });
 
             modelBuilder.Entity("NutriApp.Models.Usuarios.Paciente", b =>

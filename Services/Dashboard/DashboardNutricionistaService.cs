@@ -110,18 +110,8 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             .ToListAsync();
 
         // ======================================
-        // ÚLTIMO PAGO POR PACIENTE
+        // ESTADO ACTUAL DE COBROS POR PACIENTE
         // ======================================
-
-        /*
-         * Para determinar el estado actual del
-         * cobro NO debemos mirar todos los pagos
-         * históricos.
-         *
-         * Tomamos el último pago registrado para
-         * cada paciente y usamos su
-         * ProximoVencimiento.
-         */
 
         var ultimosPagos = await _context
             .PagosPacientes.AsNoTracking()
@@ -134,24 +124,71 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
                     .Select(p => new
                     {
                         p.PacienteId,
-
                         NombrePaciente = p.Paciente.Nombre + " " + p.Paciente.Apellido,
-
                         UltimoPago = p.FechaPago,
-
                         p.ProximoVencimiento,
                     })
                     .First()
             )
             .ToListAsync();
 
+        var cuotas = await _context
+            .CuotasPacientes.AsNoTracking()
+            .Where(c => c.Paciente.NutricionistaId == nutricionistaId && c.Paciente.Activo)
+            .Select(c => new
+            {
+                c.PacienteId,
+                NombrePaciente = c.Paciente.Nombre + " " + c.Paciente.Apellido,
+                c.Anulada,
+                c.FechaVencimiento,
+                Saldo = c.Monto - (c.Pagos.Sum(p => p.Monto) ?? 0m),
+            })
+            .ToListAsync();
+
+        // Incluso una cuota anulada identifica al paciente como usuario
+        // del nuevo sistema: no se recuperan vencimientos históricos.
+        var pacientesConCuotas = cuotas.Select(c => c.PacienteId).ToHashSet();
+        var ultimoPagoPorPaciente = ultimosPagos.ToDictionary(
+            p => p.PacienteId,
+            p => (DateOnly?)p.UltimoPago
+        );
+
+        var cobrosHistoricos = ultimosPagos
+            .Where(p => !pacientesConCuotas.Contains(p.PacienteId))
+            .Select(p => new
+            {
+                p.PacienteId,
+                p.NombrePaciente,
+                UltimoPago = (DateOnly?)p.UltimoPago,
+                p.ProximoVencimiento,
+            });
+
+        var cobrosPorCuotas = cuotas
+            .Where(c => !c.Anulada && c.Saldo > 0m)
+            .GroupBy(c => c.PacienteId)
+            .Select(grupo =>
+            {
+                var primera = grupo.OrderBy(c => c.FechaVencimiento).First();
+
+                return new
+                {
+                    primera.PacienteId,
+                    primera.NombrePaciente,
+                    UltimoPago = ultimoPagoPorPaciente.GetValueOrDefault(primera.PacienteId),
+                    ProximoVencimiento = primera.FechaVencimiento,
+                };
+            });
+
+        var cobrosActuales = cobrosHistoricos.Concat(cobrosPorCuotas).ToList();
+
         // ======================================
         // COBROS VENCIDOS
         // ======================================
 
-        var cobrosVencidosTodos = ultimosPagos
+        var cobrosVencidosTodos = cobrosActuales
             .Where(p => p.ProximoVencimiento < hoy)
             .OrderBy(p => p.ProximoVencimiento)
+            .ThenBy(p => p.PacienteId)
             .ToList();
 
         var cantidadCobrosVencidos = cobrosVencidosTodos.Count;
@@ -187,17 +224,18 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
          * Incluimos:
          *
          * hoy
-         * hasta
+         * hasta (sin incluir)
          * hoy + 7 días
          *
          * Un vencimiento de hoy NO está vencido.
          */
 
-        var cobrosProximosTodos = ultimosPagos
+        var cobrosProximosTodos = cobrosActuales
             .Where(p =>
-                p.ProximoVencimiento >= hoy && p.ProximoVencimiento <= limiteProximosVencimientos
+                p.ProximoVencimiento >= hoy && p.ProximoVencimiento < limiteProximosVencimientos
             )
             .OrderBy(p => p.ProximoVencimiento)
+            .ThenBy(p => p.PacienteId)
             .ToList();
 
         var cantidadCobrosProximos = cobrosProximosTodos.Count;

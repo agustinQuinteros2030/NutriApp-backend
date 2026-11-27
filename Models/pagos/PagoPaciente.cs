@@ -18,9 +18,11 @@ public class PagoPaciente
 
     public string? Observaciones { get; set; }
 
-    public DateTime FechaCreacion { get; set; }
-        = DateTime.UtcNow;
+    public DateTime FechaCreacion { get; set; } = DateTime.UtcNow;
 
+    public int? CuotaPacienteId { get; set; }
+
+    public CuotaPaciente? CuotaPaciente { get; set; }
 
     // Navegación
 

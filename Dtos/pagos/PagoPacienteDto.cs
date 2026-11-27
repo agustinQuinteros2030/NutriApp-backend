@@ -17,4 +17,5 @@ public class PagoPacienteDto
     public string? Observaciones { get; set; }
 
     public DateTime FechaCreacion { get; set; }
+    public int? CuotaPacienteId { get; set; }
 }

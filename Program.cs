@@ -602,6 +602,17 @@ builder.Services.AddScoped<ICalendarioService, CalendarioService>();
 
 builder.Services.AddScoped<ISolicitudCompetenciaService, SolicitudCompetenciaService>();
 
+// -----------------------------
+// PAGOS Y COBROS
+// -----------------------------
+
+builder.Services.AddScoped<IPagoPacienteService, PagoPacienteService>();
+
+builder.Services.AddScoped<ICuotaPacienteService, CuotaPacienteService>();
+
+builder.Services.AddScoped<IGestionCobrosService, GestionCobrosService>();
+builder.Services.AddScoped<IAvisoCobroPacienteService, AvisoCobroPacienteService>();
+
 // =====================================
 // CORS
 // =====================================

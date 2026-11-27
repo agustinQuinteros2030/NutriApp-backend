@@ -91,7 +91,7 @@ public class PagoPacienteService : IPagoPacienteService
 
         var pagos = await _context
             .PagosPacientes.AsNoTracking()
-            .Where(p => p.PacienteId == pacienteId)
+            .Where(p => p.PacienteId == pacienteId && p.Paciente.NutricionistaId == nutricionistaId)
             .OrderByDescending(p => p.FechaPago)
             .ThenByDescending(p => p.Id)
             .Select(p => new PagoPacienteDto
@@ -99,6 +99,8 @@ public class PagoPacienteService : IPagoPacienteService
                 Id = p.Id,
 
                 PacienteId = p.PacienteId,
+
+                CuotaPacienteId = p.CuotaPacienteId,
 
                 FechaPago = p.FechaPago,
 
@@ -133,9 +135,7 @@ public class PagoPacienteService : IPagoPacienteService
         int pacienteId
     )
     {
-        var pacienteExiste = await PacientePerteneceAsync(nutricionistaId, pacienteId);
-
-        if (!pacienteExiste)
+        if (!await PacientePerteneceAsync(nutricionistaId, pacienteId))
         {
             return Error<EstadoPagoPacienteDto>(
                 "Paciente no encontrado.",
@@ -143,94 +143,78 @@ public class PagoPacienteService : IPagoPacienteService
             );
         }
 
-        /*
-         * Tomamos el pago más reciente.
-         */
+        var hoy = ObtenerHoy();
 
         var ultimoPago = await _context
             .PagosPacientes.AsNoTracking()
-            .Where(p => p.PacienteId == pacienteId)
+            .Where(p => p.PacienteId == pacienteId && p.Paciente.NutricionistaId == nutricionistaId)
             .OrderByDescending(p => p.FechaPago)
             .ThenByDescending(p => p.Id)
             .FirstOrDefaultAsync();
 
-        if (ultimoPago is null)
-        {
-            return new ResultadoPago<EstadoPagoPacienteDto>
+        var cuotas = await _context
+            .CuotasPacientes.AsNoTracking()
+            .Where(c => c.PacienteId == pacienteId && c.Paciente.NutricionistaId == nutricionistaId)
+            .Select(c => new
             {
-                Exitoso = true,
-
-                Datos = new EstadoPagoPacienteDto
-                {
-                    TienePagos = false,
-
-                    Estado = "SinRegistro",
-                },
-
-                TipoError = TipoErrorPago.Ninguno,
-            };
-        }
-
-        // ==========================================
-        // FECHA LOCAL
-        // ==========================================
-
-        var zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById(
-            ConfiguracionSeguimientoSemanal.ZonaHorariaId
-        );
-
-        var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria);
-
-        var hoy = DateOnly.FromDateTime(fechaLocal);
-
-        var diferenciaDias = ultimoPago.ProximoVencimiento.DayNumber - hoy.DayNumber;
-
-        var vencido = diferenciaDias < 0;
-
-        var venceHoy = diferenciaDias == 0;
-
-        string estado;
-
-        if (vencido)
-        {
-            estado = "Vencido";
-        }
-        else if (venceHoy)
-        {
-            estado = "VenceHoy";
-        }
-        else
-        {
-            estado = "AlDia";
-        }
+                c.Anulada,
+                c.FechaVencimiento,
+                Saldo = c.Monto - (c.Pagos.Sum(p => p.Monto) ?? 0m),
+            })
+            .ToListAsync();
 
         var dto = new EstadoPagoPacienteDto
         {
-            TienePagos = true,
-
-            UltimoPago = ultimoPago.FechaPago,
-
-            ProximoVencimiento = ultimoPago.ProximoVencimiento,
-
-            MontoUltimoPago = ultimoPago.Monto,
-
-            Estado = estado,
-
-            Vencido = vencido,
-
-            VenceHoy = venceHoy,
-
-            DiasParaVencer = diferenciaDias > 0 ? diferenciaDias : 0,
-
-            DiasVencido = diferenciaDias < 0 ? Math.Abs(diferenciaDias) : 0,
+            TienePagos = ultimoPago is not null,
+            TieneCuotas = cuotas.Count > 0,
+            Estado = "SinRegistro",
         };
+
+        if (ultimoPago is not null)
+        {
+            dto.UltimoPago = ultimoPago.FechaPago;
+            dto.MontoUltimoPago = ultimoPago.Monto;
+        }
+
+        DateOnly? vencimiento = null;
+
+        if (dto.TieneCuotas)
+        {
+            var pendientes = cuotas
+                .Where(c => !c.Anulada && c.Saldo > 0)
+                .OrderBy(c => c.FechaVencimiento)
+                .ToList();
+
+            dto.SaldoPendiente = pendientes.Sum(c => c.Saldo);
+            dto.SaldoVencido = pendientes.Where(c => c.FechaVencimiento < hoy).Sum(c => c.Saldo);
+
+            vencimiento = pendientes.FirstOrDefault()?.FechaVencimiento;
+            dto.Estado = "AlDia";
+        }
+        else if (ultimoPago is not null)
+        {
+            vencimiento = ultimoPago.ProximoVencimiento;
+        }
+
+        if (vencimiento is DateOnly fecha)
+        {
+            var diferenciaDias = fecha.DayNumber - hoy.DayNumber;
+
+            dto.ProximoVencimiento = fecha;
+            dto.Vencido = diferenciaDias < 0;
+            dto.VenceHoy = diferenciaDias == 0;
+            dto.DiasParaVencer = Math.Max(0, diferenciaDias);
+            dto.DiasVencido = Math.Max(0, -diferenciaDias);
+            dto.Estado =
+                dto.Vencido ? "Vencido"
+                : dto.VenceHoy ? "VenceHoy"
+                : "AlDia";
+        }
 
         return new ResultadoPago<EstadoPagoPacienteDto>
         {
             Exitoso = true,
-
             Datos = dto,
-
             TipoError = TipoErrorPago.Ninguno,
         };
     }
@@ -255,6 +239,14 @@ public class PagoPacienteService : IPagoPacienteService
         if (pago is null)
         {
             return Error<PagoPacienteDto>("Pago no encontrado.", TipoErrorPago.NoEncontrado);
+        }
+
+        if (pago.CuotaPacienteId.HasValue)
+        {
+            return Error<PagoPacienteDto>(
+                "Los pagos asociados a cuotas deben gestionarse desde el módulo de cobros.",
+                TipoErrorPago.Validacion
+            );
         }
 
         var errorValidacion = ValidarPago(dto.FechaPago, dto.ProximoVencimiento, dto.Monto);
@@ -310,13 +302,7 @@ public class PagoPacienteService : IPagoPacienteService
         // FECHA LOCAL
         // ==========================================
 
-        var zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById(
-            ConfiguracionSeguimientoSemanal.ZonaHorariaId
-        );
-
-        var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria);
-
-        var hoy = DateOnly.FromDateTime(fechaLocal);
+        var hoy = ObtenerHoy();
 
         // ==========================================
         // FECHA DE PAGO
@@ -348,6 +334,15 @@ public class PagoPacienteService : IPagoPacienteService
         return null;
     }
 
+    private static DateOnly ObtenerHoy()
+    {
+        var zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById(
+            ConfiguracionSeguimientoSemanal.ZonaHorariaId
+        );
+
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria));
+    }
+
     // ==========================================
     // MAPPER
     // ==========================================
@@ -371,6 +366,7 @@ public class PagoPacienteService : IPagoPacienteService
             Observaciones = pago.Observaciones,
 
             FechaCreacion = pago.FechaCreacion,
+            CuotaPacienteId = pago.CuotaPacienteId,
         };
     }
 

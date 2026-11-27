@@ -112,6 +112,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
     public DbSet<CatalogoInicializacion> CatalogosInicializados { get; set; }
 
+    public DbSet<CuotaPaciente> CuotasPacientes { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // MUY IMPORTANTE porque usamos Identity
@@ -143,6 +145,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
         ConfigurarCatalogoIniciacion(modelBuilder);
         ConfigurarSolicitudesCompetencias(modelBuilder);
+        ConfigurarCuotasPacientes(modelBuilder);
     }
 
     private static void ConfigurarSolicitudesCompetencias(ModelBuilder modelBuilder)
@@ -1042,6 +1045,66 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             entity.HasIndex(m => new { m.PacienteId, m.FechaCreacion });
 
             entity.HasIndex(m => new { m.NutricionistaId, m.PacienteId });
+        });
+    }
+
+    private static void ConfigurarCuotasPacientes(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<CuotaPaciente>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+
+            entity
+                .HasOne(c => c.Paciente)
+                .WithMany()
+                .HasForeignKey(c => c.PacienteId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.Property(c => c.Concepto).IsRequired().HasMaxLength(150);
+
+            entity.Property(c => c.Periodo).IsRequired();
+
+            entity.Property(c => c.Monto).HasPrecision(18, 2).IsRequired();
+
+            entity.Property(c => c.FechaVencimiento).IsRequired();
+
+            entity.Property(c => c.Observaciones).HasMaxLength(1000);
+
+            entity.Property(c => c.Anulada).HasDefaultValue(false);
+
+            entity.Property(c => c.FechaCreacion).IsRequired();
+
+            entity
+                .HasIndex(c => new { c.PacienteId, c.Periodo })
+                .IsUnique()
+                .HasDatabaseName("UX_CuotasPacientes_Paciente_Periodo");
+
+            entity.HasIndex(c => new { c.Anulada, c.FechaVencimiento });
+
+            entity.HasAlternateKey(c => new { c.Id, c.PacienteId });
+
+            entity.ToTable(
+                "CuotasPacientes",
+                tabla =>
+                {
+                    tabla.HasCheckConstraint("CK_CuotasPacientes_MontoPositivo", "\"Monto\" > 0");
+
+                    tabla.HasCheckConstraint(
+                        "CK_CuotasPacientes_Periodo",
+                        "EXTRACT(DAY FROM \"Periodo\") = 1"
+                    );
+                }
+            );
+        });
+
+        modelBuilder.Entity<PagoPaciente>(entity =>
+        {
+            entity
+                .HasOne(p => p.CuotaPaciente)
+                .WithMany(c => c.Pagos)
+                .HasForeignKey(p => new { p.CuotaPacienteId, p.PacienteId })
+                .HasPrincipalKey(c => new { c.Id, c.PacienteId })
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 
