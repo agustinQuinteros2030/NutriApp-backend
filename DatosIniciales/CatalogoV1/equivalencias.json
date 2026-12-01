@@ -1,0 +1,130 @@
+﻿{
+  "version": "1.0.0",
+  "estado": "PendienteValidacionNutricionista",
+  "importarAutomaticamente": true,
+  "grupos": [
+    {
+      "codigo": "CEREALES_CRUDOS",
+      "nombre": "Cereales y pastas crudos",
+      "criterio": "Carbohidratos",
+      "alimentosCodigos": [
+        "ARROZ_Y_PASTAS_CRUDOS__ARROZ_BLANCO_LARGO_FINO",
+        "ARROZ_Y_PASTAS_CRUDOS__ARROZ_PARBOIL",
+        "ARROZ_Y_PASTAS_CRUDOS__ARROZ_INTEGRAL_YAMANI",
+        "ARROZ_Y_PASTAS_CRUDOS__FIDEO_DE_TRIGO_CANDEAL",
+        "ARROZ_Y_PASTAS_CRUDOS__FIDEO_AL_HUEVO",
+        "ARROZ_Y_PASTAS_CRUDOS__FIDEO_INTEGRAL",
+        "ARROZ_Y_PASTAS_CRUDOS__FIDEO_DE_ARROZ_SIN_TACC",
+        "CEREALES_Y_SNACKS__AVENA_TRADICIONAL_INSTANTANEA",
+        "PSEUDOCEREALES_CRUDOS__QUINOA_LAVADA_PELADA",
+        "PSEUDOCEREALES_CRUDOS__AMARANTO",
+        "PSEUDOCEREALES_CRUDOS__TRIGO_SARRACENO_ALFORFON",
+        "PSEUDOCEREALES_CRUDOS__MIJO_PELADO",
+        "MASAS_Y_ROTISERIA_CASERA__POLENTA_HARINA_DE_MAIZ"
+      ]
+    },
+    {
+      "codigo": "PANES",
+      "nombre": "Panes",
+      "criterio": "Carbohidratos",
+      "alimentosCodigos": [
+        "HARINAS_Y_PANIFICADOS__PAN_LACTAL_BLANCO",
+        "HARINAS_Y_PANIFICADOS__PAN_LACTAL_SALVADO_NEGRO",
+        "HARINAS_Y_PANIFICADOS__PAN_LACTAL_MULTICEREAL",
+        "PANADERIA_ARTESANAL__PAN_FRANCES_MIGNON"
+      ]
+    },
+    {
+      "codigo": "LEGUMBRES_SECAS",
+      "nombre": "Legumbres secas",
+      "criterio": "Carbohidratos",
+      "alimentosCodigos": [
+        "LEGUMBRES_SECAS_Y_DERIVADOS__LENTEJAS_SECAS",
+        "LEGUMBRES_SECAS_Y_DERIVADOS__GARBANZOS_SECOS",
+        "LEGUMBRES_SECAS_Y_DERIVADOS__POROTOS_ALUBIA_SECOS",
+        "LEGUMBRES_SECAS_Y_DERIVADOS__POROTOS_NEGROS_SECOS",
+        "LEGUMBRES_SECAS_Y_DERIVADOS__POROTOS_PALLARES_SECOS",
+        "LEGUMBRES_SECAS_Y_DERIVADOS__POROTOS_ADUKI_COLORADOS_SECOS"
+      ]
+    },
+    {
+      "codigo": "PROTEINAS_MAGRAS",
+      "nombre": "Proteínas animales magras",
+      "criterio": "Proteinas",
+      "alimentosCodigos": [
+        "CARNE_VACUNA__CORTES_MAGROS",
+        "CARNE_DE_POLLO__CORTES_MAGROS",
+        "CARNE_DE_CERDO__CORTES_MAGROS",
+        "PESCADOS__CORTES_MAGROS_BLANCOS",
+        "HUEVO_Y_PALTA__CLARA_DE_HUEVO",
+        "ENLATADOS_ESCURRIDOS__ATUN_AL_NATURAL"
+      ]
+    },
+    {
+      "codigo": "GRASAS",
+      "nombre": "Fuentes de grasas",
+      "criterio": "Grasas",
+      "alimentosCodigos": [
+        "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+        "ACEITES_GRASAS_Y_DULCES__MANTECA",
+        "HUEVO_Y_PALTA__PALTA_HASS_TORRES"
+      ]
+    },
+    {
+      "codigo": "FRUTOS_SECOS",
+      "nombre": "Frutos secos",
+      "criterio": "Grasas",
+      "alimentosCodigos": [
+        "FRUTOS_SECOS__NUECES",
+        "FRUTOS_SECOS__ALMENDRAS",
+        "FRUTOS_SECOS__CASTANAS_DE_CAJU",
+        "FRUTOS_SECOS__AVELLANAS",
+        "FRUTOS_SECOS__MANI_TOSTADO"
+      ]
+    },
+    {
+      "codigo": "SEMILLAS",
+      "nombre": "Semillas",
+      "criterio": "Grasas",
+      "alimentosCodigos": [
+        "SEMILLAS__SEMILLAS_DE_CHIA",
+        "SEMILLAS__SEMILLAS_DE_LINO",
+        "SEMILLAS__SEMILLAS_DE_SESAMO",
+        "SEMILLAS__SEMILLAS_DE_GIRASOL",
+        "SEMILLAS__SEMILLAS_DE_ZAPALLO",
+        "SEMILLAS__MIX_DE_SEMILLAS"
+      ]
+    },
+    {
+      "codigo": "FRUTAS",
+      "nombre": "Frutas - perfiles representativos",
+      "criterio": "Carbohidratos",
+      "alimentosCodigos": [
+        "FRUTAS_CRUDAS__ALTAS_EN_VITAMINA_C",
+        "FRUTAS_CRUDAS__ALTAS_EN_POTASIO_DENSAS",
+        "FRUTAS_CRUDAS__ACUOSAS_BAJAS_KCAL",
+        "FRUTAS_CRUDAS__RICAS_EN_PECTINA"
+      ]
+    },
+    {
+      "codigo": "PROTEINAS_VEGETALES",
+      "nombre": "Proteínas vegetales",
+      "criterio": "Proteinas",
+      "alimentosCodigos": [
+        "UNIVERSO_VEGANO_PLANT_BASED__PROTEINA_TEXTURIZADA_SOJA_PTS",
+        "UNIVERSO_VEGANO_PLANT_BASED__TOFU_FIRME_COAGULADO_C_CALCIO",
+        "UNIVERSO_VEGANO_PLANT_BASED__SEITAN_GLUTEN_PURO_DE_TRIGO",
+        "UNIVERSO_VEGANO_PLANT_BASED__TEMPEH_SOJA_FERMENTADA"
+      ]
+    },
+    {
+      "codigo": "SUPLEMENTOS_PROTEICOS",
+      "nombre": "Suplementos proteicos",
+      "criterio": "Proteinas",
+      "alimentosCodigos": [
+        "SUPLEMENTOS_PROTEICOS_CLINICOS__WHEY_PROTEIN_CONCENTRATE_80",
+        "SUPLEMENTOS_PROTEICOS_CLINICOS__PROTEINA_VEGANA_ARVEJA_SOJA"
+      ]
+    }
+  ]
+}

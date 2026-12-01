@@ -596,6 +596,9 @@ builder.Services.AddScoped<ICompetenciaService, CompetenciaService>();
 // CATÁLOGO INICIAL DE NUTRICIONISTAS
 // ==========================================
 
+
+builder.Services.AddSingleton<CatalogoInicialProvider>();
+
 builder.Services.AddScoped<ICatalogoInicialService, CatalogoInicialService>();
 
 builder.Services.AddScoped<ICalendarioService, CalendarioService>();
@@ -605,8 +608,6 @@ builder.Services.AddScoped<ISolicitudCompetenciaService, SolicitudCompetenciaSer
 // -----------------------------
 // PAGOS Y COBROS
 // -----------------------------
-
-builder.Services.AddScoped<IPagoPacienteService, PagoPacienteService>();
 
 builder.Services.AddScoped<ICuotaPacienteService, CuotaPacienteService>();
 

@@ -1,0 +1,103 @@
+﻿{
+  "version": "1.0.0",
+  "estado": "PendienteValidacionNutricionista",
+  "observaciones": [
+    {
+      "codigo": "LACTEOS_Y_BEBIDAS_VEGETALES__BEBIDA_DE_ALMENDRAS_SIN_AZUCAR",
+      "motivo": "Bebida de almendras: posible solapamiento entre planillas; conservar separadas hasta revisión."
+    },
+    {
+      "codigo": "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+      "motivo": "La fuente declara 13 g de grasa en 13 ml de aceite; verificar porción y densidad con nutricionista, sin corregir automáticamente."
+    },
+    {
+      "codigo": "BEBIDAS_DEPORTIVAS_Y_VEGETALES__LECHE_DE_ALMENDRAS",
+      "motivo": "Bebida de almendras: posible solapamiento entre planillas; conservar separadas hasta revisión."
+    },
+    {
+      "codigo": "CARNE_VACUNA__CORTES_MAGROS",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "CARNE_VACUNA__CORTES_GRASOS",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "CARNE_VACUNA__CORTES_CON_HUESO",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "CARNE_DE_POLLO__CORTES_MAGROS",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "CARNE_DE_POLLO__CORTES_GRASOS",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "CARNE_DE_POLLO__CORTES_CON_HUESO",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "CARNE_DE_CERDO__CORTES_MAGROS",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "CARNE_DE_CERDO__CORTES_GRASOS",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "CARNE_DE_CERDO__CORTES_CON_HUESO",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "PESCADOS__CORTES_MAGROS_BLANCOS",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "PESCADOS__CORTES_GRASOS_AZULES",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "VERDURAS_CRUDAS__VEGETALES_ALMIDONADOS",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "VERDURAS_CRUDAS__HOJAS_VERDES_FOLICO_MG",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "VERDURAS_CRUDAS__CRUCIFERAS_VIT_C_K",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "VERDURAS_CRUDAS__ACUOSOS_BAJO_IG_KCAL",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "FRUTAS_CRUDAS__ALTAS_EN_VITAMINA_C",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "FRUTAS_CRUDAS__ALTAS_EN_POTASIO_DENSAS",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "FRUTAS_CRUDAS__ACUOSAS_BAJAS_KCAL",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "FRUTAS_CRUDAS__RICAS_EN_PECTINA",
+      "motivo": "Perfil representativo de varios alimentos/cortes; no desagregar ni interpretar peso bruto como neto."
+    },
+    {
+      "codigo": "UNIVERSO_VEGANO_PLANT_BASED__SEITAN_GLUTEN_PURO_DE_TRIGO",
+      "motivo": "Composición de polvo seco, no de seitán preparado."
+    }
+  ],
+  "notas": [
+    "Valores nutricionales transcritos de las planillas, no verificados clínicamente.",
+    "Los ceros originales se conservan; ausencia de vitamina C en tablas 1 a 3 se representa como null.",
+    "No importar grupos propuestos hasta aprobación profesional."
+  ]
+}

@@ -1,5 +1,8 @@
 ﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NutriApi.DTOs.Auth;
+using NutriApi.Services.CatalogoInicial;
 
 namespace NutriApi.Services.Auth;
 
@@ -11,15 +14,27 @@ public class AuthService : IAuthService
 
     private readonly ITokenService _tokenService;
 
+    private readonly IServiceScopeFactory _scopeFactory;
+
+    private readonly ILogger<AuthService> _logger;
+
     public AuthService(
         UserManager<UsuarioAplicacion> userManager,
         SignInManager<UsuarioAplicacion> signInManager,
-        ITokenService tokenService
+        ITokenService tokenService,
+        IServiceScopeFactory scopeFactory,
+        ILogger<AuthService> logger
     )
     {
         _userManager = userManager;
+
         _signInManager = signInManager;
+
         _tokenService = tokenService;
+
+        _scopeFactory = scopeFactory;
+
+        _logger = logger;
     }
 
     // =========================================
@@ -86,7 +101,15 @@ public class AuthService : IAuthService
             // Evitamos dejar un usuario
             // creado sin su rol correspondiente.
 
-            await _userManager.DeleteAsync(nutricionista);
+            var resultadoEliminacion = await _userManager.DeleteAsync(nutricionista);
+
+            if (!resultadoEliminacion.Succeeded)
+            {
+                _logger.LogError(
+                    "No se pudo revertir la creación del usuario {UsuarioId}.",
+                    nutricionista.Id
+                );
+            }
 
             return new ResultadoAuth
             {
@@ -97,6 +120,16 @@ public class AuthService : IAuthService
                 TipoError = TipoErrorAuth.ErrorInterno,
             };
         }
+
+        // ======================================
+        // INICIALIZAR CATÁLOGO NUTRICIONAL
+        // ======================================
+
+        await InicializarCatalogoSeguroAsync(nutricionista.Id);
+
+        // ======================================
+        // GENERAR JWT
+        // ======================================
 
         var token = await _tokenService.GenerarTokenAsync(nutricionista);
 
@@ -196,6 +229,15 @@ public class AuthService : IAuthService
         }
 
         // ======================================
+        // RECUPERAR INICIALIZACIÓN PENDIENTE
+        // ======================================
+
+        if (rol == Roles.Nutricionista)
+        {
+            await InicializarCatalogoSeguroAsync(usuario.Id);
+        }
+
+        // ======================================
         // GENERAR JWT
         // ======================================
 
@@ -229,6 +271,52 @@ public class AuthService : IAuthService
             },
         };
     }
+
+    // =========================================
+    // INICIALIZACIÓN SEGURA DEL CATÁLOGO
+    // =========================================
+
+    private async Task InicializarCatalogoSeguroAsync(int nutricionistaId)
+    {
+        var cronometro = System.Diagnostics.Stopwatch.StartNew();
+
+        try
+        {
+            _logger.LogInformation(
+                "Verificando catálogo del nutricionista {NutricionistaId}.",
+                nutricionistaId
+            );
+
+            await using var scope = _scopeFactory.CreateAsyncScope();
+
+            var catalogoService =
+                scope.ServiceProvider.GetRequiredService<ICatalogoInicialService>();
+
+            var resultado = await catalogoService.InicializarAsync(nutricionistaId);
+
+            _logger.LogInformation(
+                "Catálogo del nutricionista {NutricionistaId}. Estado: {Estado}. Versión: {Version}. Categorías creadas: {Categorias}. Alimentos creados: {Alimentos}. Tiempo: {TiempoMs} ms.",
+                nutricionistaId,
+                resultado.Estado,
+                resultado.Version,
+                resultado.Categorias,
+                resultado.Alimentos,
+                cronometro.ElapsedMilliseconds
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "No se pudo inicializar el catálogo del nutricionista {NutricionistaId}.",
+                nutricionistaId
+            );
+        }
+    }
+
+    // =========================================
+    // CREDENCIALES INVÁLIDAS
+    // =========================================
 
     private static ResultadoAuth CredencialesInvalidas()
     {

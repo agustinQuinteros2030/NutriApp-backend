@@ -1,0 +1,281 @@
+﻿[
+  {
+    "codigo": "ARROZ_Y_PASTAS_CRUDOS",
+    "nombre": "ARROZ Y PASTAS (Crudos)",
+    "origen": {
+      "archivo": "Tabla de composicion Quimica(2).xlsx",
+      "hoja": "dame la fila de micronutrientes",
+      "fila": 2
+    }
+  },
+  {
+    "codigo": "HARINAS_Y_PANIFICADOS",
+    "nombre": "HARINAS Y PANIFICADOS",
+    "origen": {
+      "archivo": "Tabla de composicion Quimica(2).xlsx",
+      "hoja": "dame la fila de micronutrientes",
+      "fila": 11
+    }
+  },
+  {
+    "codigo": "LACTEOS_Y_BEBIDAS_VEGETALES",
+    "nombre": "LÁCTEOS Y BEBIDAS VEGETALES",
+    "origen": {
+      "archivo": "Tabla de composicion Quimica(2).xlsx",
+      "hoja": "dame la fila de micronutrientes",
+      "fila": 20
+    }
+  },
+  {
+    "codigo": "QUESOS",
+    "nombre": "QUESOS",
+    "origen": {
+      "archivo": "Tabla de composicion Quimica(2).xlsx",
+      "hoja": "dame la fila de micronutrientes",
+      "fila": 30
+    }
+  },
+  {
+    "codigo": "FIAMBRES_MAGROS",
+    "nombre": "FIAMBRES MAGROS",
+    "origen": {
+      "archivo": "Tabla de composicion Quimica(2).xlsx",
+      "hoja": "dame la fila de micronutrientes",
+      "fila": 37
+    }
+  },
+  {
+    "codigo": "CEREALES_Y_SNACKS",
+    "nombre": "CEREALES Y SNACKS",
+    "origen": {
+      "archivo": "Tabla de composicion Quimica(2).xlsx",
+      "hoja": "dame la fila de micronutrientes",
+      "fila": 40
+    }
+  },
+  {
+    "codigo": "ENLATADOS_ESCURRIDOS",
+    "nombre": "ENLATADOS (Escurridos)",
+    "origen": {
+      "archivo": "Tabla de composicion Quimica(2).xlsx",
+      "hoja": "dame la fila de micronutrientes",
+      "fila": 44
+    }
+  },
+  {
+    "codigo": "ACEITES_GRASAS_Y_DULCES",
+    "nombre": "ACEITES, GRASAS Y DULCES",
+    "origen": {
+      "archivo": "Tabla de composicion Quimica(2).xlsx",
+      "hoja": "dame la fila de micronutrientes",
+      "fila": 50
+    }
+  },
+  {
+    "codigo": "LEGUMBRES_SECAS_Y_DERIVADOS",
+    "nombre": "LEGUMBRES SECAS Y DERIVADOS",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 2(3).xlsx",
+      "hoja": "2",
+      "fila": 2
+    }
+  },
+  {
+    "codigo": "AZUCARES_DULCES_Y_CONFITERIA",
+    "nombre": "AZÚCARES, DULCES Y CONFITERÍA",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 2(3).xlsx",
+      "hoja": "2",
+      "fila": 12
+    }
+  },
+  {
+    "codigo": "BEBIDAS_DEPORTIVAS_Y_VEGETALES",
+    "nombre": "BEBIDAS DEPORTIVAS Y VEGETALES",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 2(3).xlsx",
+      "hoja": "2",
+      "fila": 21
+    }
+  },
+  {
+    "codigo": "UNTABLES_DULCES",
+    "nombre": "UNTABLES DULCES",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 3(2).xlsx",
+      "hoja": "3",
+      "fila": 2
+    }
+  },
+  {
+    "codigo": "GALLETITAS_SALADAS",
+    "nombre": "GALLETITAS SALADAS",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 3(2).xlsx",
+      "hoja": "3",
+      "fila": 6
+    }
+  },
+  {
+    "codigo": "GALLETITAS_DULCES",
+    "nombre": "GALLETITAS DULCES",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 3(2).xlsx",
+      "hoja": "3",
+      "fila": 9
+    }
+  },
+  {
+    "codigo": "ALFAJORES_Y_GOLOSINAS",
+    "nombre": "ALFAJORES Y GOLOSINAS",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 3(2).xlsx",
+      "hoja": "3",
+      "fila": 14
+    }
+  },
+  {
+    "codigo": "CHOCOLATES",
+    "nombre": "CHOCOLATES",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 3(2).xlsx",
+      "hoja": "3",
+      "fila": 20
+    }
+  },
+  {
+    "codigo": "CARNE_VACUNA",
+    "nombre": "CARNE VACUNA",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 2
+    }
+  },
+  {
+    "codigo": "CARNE_DE_POLLO",
+    "nombre": "CARNE DE POLLO",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 6
+    }
+  },
+  {
+    "codigo": "CARNE_DE_CERDO",
+    "nombre": "CARNE DE CERDO",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 10
+    }
+  },
+  {
+    "codigo": "PESCADOS",
+    "nombre": "PESCADOS",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 14
+    }
+  },
+  {
+    "codigo": "HUEVO_Y_PALTA",
+    "nombre": "HUEVO Y PALTA",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 17
+    }
+  },
+  {
+    "codigo": "VERDURAS_CRUDAS",
+    "nombre": "VERDURAS (CRUDAS)",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 21
+    }
+  },
+  {
+    "codigo": "FRUTAS_CRUDAS",
+    "nombre": "FRUTAS (CRUDAS)",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 26
+    }
+  },
+  {
+    "codigo": "FRUTOS_SECOS",
+    "nombre": "FRUTOS SECOS",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 31
+    }
+  },
+  {
+    "codigo": "SEMILLAS",
+    "nombre": "SEMILLAS",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 37
+    }
+  },
+  {
+    "codigo": "PANADERIA_ARTESANAL",
+    "nombre": "PANADERÍA ARTESANAL",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 4(2).xlsx",
+      "hoja": "4",
+      "fila": 44
+    }
+  },
+  {
+    "codigo": "PSEUDOCEREALES_CRUDOS",
+    "nombre": "PSEUDOCEREALES (Crudos)",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 5(2).xlsx",
+      "hoja": "5",
+      "fila": 2
+    }
+  },
+  {
+    "codigo": "UNIVERSO_VEGANO_PLANT_BASED",
+    "nombre": "UNIVERSO VEGANO / PLANT-BASED",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 5(2).xlsx",
+      "hoja": "5",
+      "fila": 7
+    }
+  },
+  {
+    "codigo": "MASAS_Y_ROTISERIA_CASERA",
+    "nombre": "MASAS Y ROTISERÍA CASERA",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 5(2).xlsx",
+      "hoja": "5",
+      "fila": 17
+    }
+  },
+  {
+    "codigo": "SUPLEMENTOS_PROTEICOS_CLINICOS",
+    "nombre": "SUPLEMENTOS PROTEICOS CLÍNICOS",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 5(2).xlsx",
+      "hoja": "5",
+      "fila": 24
+    }
+  },
+  {
+    "codigo": "CONDIMENTOS_Y_SALSAS_BASE",
+    "nombre": "CONDIMENTOS Y SALSAS BASE",
+    "origen": {
+      "archivo": "Tabla de composicion quimica 5(2).xlsx",
+      "hoja": "5",
+      "fila": 27
+    }
+  }
+]
