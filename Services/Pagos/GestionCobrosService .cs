@@ -18,11 +18,10 @@ public class GestionCobrosService : IGestionCobrosService
     // ==========================================
     // DASHBOARD FINANCIERO
     // ==========================================
-
     public async Task<ResultadoPago<DashboardCobrosDto>> ObtenerDashboardAsync(
-        int nutricionistaId,
-        DateOnly? periodo = null
-    )
+    int nutricionistaId,
+    DateOnly? periodo = null
+)
     {
         var hoy = ObtenerHoy();
 
@@ -30,34 +29,63 @@ public class GestionCobrosService : IGestionCobrosService
 
         if (mes.Day != 1 || mes.Year < 2 || mes.Year > 9998)
         {
-            return Error<DashboardCobrosDto>("El período debe ser el primer día de un mes válido.");
+            return Error<DashboardCobrosDto>(
+                "El período debe ser el primer día de un mes válido."
+            );
         }
 
         var desde = mes.AddMonths(-5);
+
         var hasta = mes.AddMonths(1);
 
-        var pagos = await _context
+        // ==========================================
+        // INGRESOS AGRUPADOS EN POSTGRESQL
+        // ==========================================
+
+        var pagosAgrupados = await _context
             .PagosPacientes.AsNoTracking()
             .Where(p =>
                 p.Paciente.NutricionistaId == nutricionistaId
                 && p.FechaPago >= desde
                 && p.FechaPago < hasta
             )
-            .Select(p => new { p.FechaPago, p.Monto })
+            .GroupBy(p => new
+            {
+                Anio = p.FechaPago.Year,
+
+                Mes = p.FechaPago.Month,
+            })
+            .Select(g => new
+            {
+                g.Key.Anio,
+
+                g.Key.Mes,
+
+                TotalCobrado = g.Sum(p => p.Monto ?? 0m),
+
+                CantidadPagos = g.Count(),
+
+                PagosSinMonto = g.Count(p => !p.Monto.HasValue),
+            })
             .ToListAsync();
 
-        var ingresosPorMes = pagos
-            .GroupBy(p => new DateOnly(p.FechaPago.Year, p.FechaPago.Month, 1))
-            .ToDictionary(
-                g => g.Key,
-                g => new IngresoMensualDto
-                {
-                    Periodo = g.Key,
-                    TotalCobrado = g.Sum(p => p.Monto ?? 0m),
-                    CantidadPagos = g.Count(),
-                    PagosSinMonto = g.Count(p => !p.Monto.HasValue),
-                }
-            );
+        var ingresosPorMes = pagosAgrupados.ToDictionary(
+            p => new DateOnly(p.Anio, p.Mes, 1),
+            p => new IngresoMensualDto
+            {
+                Periodo = new DateOnly(p.Anio, p.Mes, 1),
+
+                TotalCobrado = p.TotalCobrado,
+
+                CantidadPagos = p.CantidadPagos,
+
+                PagosSinMonto = p.PagosSinMonto,
+            }
+        );
+
+        // ==========================================
+        // COMPLETAR LOS SEIS MESES
+        // ==========================================
 
         var ingresos = Enumerable
             .Range(0, 6)
@@ -65,23 +93,78 @@ public class GestionCobrosService : IGestionCobrosService
             {
                 var fecha = desde.AddMonths(i);
 
-                return ingresosPorMes.TryGetValue(fecha, out var ingreso)
+                return ingresosPorMes.TryGetValue(
+                    fecha,
+                    out var ingreso
+                )
                     ? ingreso
-                    : new IngresoMensualDto { Periodo = fecha };
+                    : new IngresoMensualDto
+                    {
+                        Periodo = fecha,
+                    };
             })
             .ToList();
 
-        var cuotas = await ConsultarCuotasAsync(nutricionistaId);
+        // ==========================================
+        // PROYECCIÓN FINANCIERA OPTIMIZADA
+        // ==========================================
 
-        var pendientes = cuotas.Where(c => c.SaldoPendiente > 0).ToList();
+        var cuotas = await _context
+            .CuotasPacientes.AsNoTracking()
+            .Where(c =>
+                !c.Anulada
+                && c.Paciente.NutricionistaId == nutricionistaId
+            )
+            .Select(c => new
+            {
+                c.PacienteId,
 
-        var vencidas = pendientes.Where(c => c.FechaVencimiento < hoy).ToList();
+                c.Periodo,
+
+                c.FechaVencimiento,
+
+                c.Monto,
+
+                Saldo = c.Monto - (
+                    c.Pagos.Sum(p => p.Monto) ?? 0m
+                ),
+            })
+            .ToListAsync();
+
+        // ==========================================
+        // CUOTAS PENDIENTES
+        // ==========================================
+
+        var pendientes = cuotas
+            .Where(c => c.Saldo > 0m)
+            .ToList();
+
+        // ==========================================
+        // CUOTAS VENCIDAS
+        // ==========================================
+
+        var vencidas = pendientes
+            .Where(c => c.FechaVencimiento < hoy)
+            .ToList();
+
+        // ==========================================
+        // PRÓXIMOS VENCIMIENTOS
+        // ==========================================
+
+        var limiteProximosVencimientos = hoy.AddDays(7);
 
         var proximas = pendientes
-            .Where(c => c.FechaVencimiento >= hoy && c.FechaVencimiento < hoy.AddDays(7))
+            .Where(c =>
+                c.FechaVencimiento >= hoy
+                && c.FechaVencimiento < limiteProximosVencimientos
+            )
             .ToList();
 
         var ingresoPeriodo = ingresos[^1];
+
+        // ==========================================
+        // RESPUESTA
+        // ==========================================
 
         return Exito(
             new DashboardCobrosDto
@@ -90,25 +173,36 @@ public class GestionCobrosService : IGestionCobrosService
 
                 FechaCorte = hoy,
 
-                TotalCobradoPeriodo = ingresoPeriodo.TotalCobrado,
+                TotalCobradoPeriodo =
+                    ingresoPeriodo.TotalCobrado,
 
-                CantidadPagosPeriodo = ingresoPeriodo.CantidadPagos,
+                CantidadPagosPeriodo =
+                    ingresoPeriodo.CantidadPagos,
 
-                PagosSinMontoPeriodo = ingresoPeriodo.PagosSinMonto,
+                PagosSinMontoPeriodo =
+                    ingresoPeriodo.PagosSinMonto,
 
-                TotalCuotasEmitidasPeriodo = cuotas.Where(c => c.Periodo == mes).Sum(c => c.Monto),
+                TotalCuotasEmitidasPeriodo = cuotas
+                    .Where(c => c.Periodo == mes)
+                    .Sum(c => c.Monto),
 
-                TotalPendiente = pendientes.Sum(c => c.SaldoPendiente),
+                TotalPendiente = pendientes
+                    .Sum(c => c.Saldo),
 
-                TotalVencido = vencidas.Sum(c => c.SaldoPendiente),
+                TotalVencido = vencidas
+                    .Sum(c => c.Saldo),
 
-                CantidadPacientesDeudores = vencidas.Select(c => c.PacienteId).Distinct().Count(),
+                CantidadPacientesDeudores = vencidas
+                    .Select(c => c.PacienteId)
+                    .Distinct()
+                    .Count(),
 
                 CantidadCuotasVencidas = vencidas.Count,
 
                 CantidadCuotasPorVencer = proximas.Count,
 
-                TotalPorVencer = proximas.Sum(c => c.SaldoPendiente),
+                TotalPorVencer = proximas
+                    .Sum(c => c.Saldo),
 
                 IngresosMensuales = ingresos,
             }

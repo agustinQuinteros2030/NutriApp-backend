@@ -94,15 +94,64 @@ public class DietaService : IDietaService
     // ==========================================
 
     public async Task<ResultadoDieta<List<DietaListadoDto>>> ObtenerTodasAsync(
-        int nutricionistaId,
-        int pacienteId
-    )
+    int nutricionistaId,
+    int pacienteId
+)
     {
-        var pacienteExiste = await _context
-            .Pacientes.AsNoTracking()
-            .AnyAsync(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId);
+        // ==========================================
+        // VALIDAR PERTENENCIA Y OBTENER DIETAS
+        // ==========================================
 
-        if (!pacienteExiste)
+        var resultado = await _context
+            .Pacientes.AsNoTracking()
+            .Where(p =>
+                p.Id == pacienteId
+                && p.NutricionistaId == nutricionistaId
+            )
+            .Select(p => new
+            {
+                Dietas = p.Dietas
+                    .OrderByDescending(d => d.Version)
+                    .Select(d => new DietaListadoDto
+                    {
+                        Id = d.Id,
+
+                        Nombre = d.Nombre,
+
+                        Version = d.Version,
+
+                        Estado = d.Estado.ToString(),
+
+                        FechaInicio = d.FechaInicio,
+
+                        FechaFin = d.FechaFin,
+
+                        FechaActivacionProgramada =
+                            d.FechaActivacionProgramada,
+
+                        CantidadComidas = d.Comidas.Count,
+
+                        FechaCreacion = d.FechaCreacion,
+
+                        ObjetivoCalorias = d.ObjetivoCalorias,
+
+                        ObjetivoProteinas = d.ObjetivoProteinas,
+
+                        ObjetivoCarbohidratos =
+                            d.ObjetivoCarbohidratos,
+
+                        ObjetivoGrasas = d.ObjetivoGrasas,
+                    })
+                    .ToList(),
+            })
+            .AsSingleQuery()
+            .SingleOrDefaultAsync();
+
+        // ==========================================
+        // PACIENTE INEXISTENTE O AJENO
+        // ==========================================
+
+        if (resultado is null)
         {
             return new ResultadoDieta<List<DietaListadoDto>>
             {
@@ -114,55 +163,15 @@ public class DietaService : IDietaService
             };
         }
 
-        /*
-         * El listado sigue siendo liviano.
-         *
-         * No cargamos todo el árbol nutricional
-         * porque solamente necesitamos
-         * información resumida de cada dieta.
-         */
-
-        var dietas = await _context
-            .Dietas.AsNoTracking()
-            .Where(d => d.PacienteId == pacienteId)
-            .OrderByDescending(d => d.Version)
-            .Select(d => new DietaListadoDto
-            {
-                Id = d.Id,
-
-                Nombre = d.Nombre,
-
-                Version = d.Version,
-
-                Estado = d.Estado.ToString(),
-
-                FechaInicio = d.FechaInicio,
-
-                FechaFin = d.FechaFin,
-
-                FechaActivacionProgramada = d.FechaActivacionProgramada,
-
-                CantidadComidas = d.Comidas.Count,
-
-                FechaCreacion = d.FechaCreacion,
-
-                // Objetivos nutricionales diarios
-
-                ObjetivoCalorias = d.ObjetivoCalorias,
-
-                ObjetivoProteinas = d.ObjetivoProteinas,
-
-                ObjetivoCarbohidratos = d.ObjetivoCarbohidratos,
-
-                ObjetivoGrasas = d.ObjetivoGrasas,
-            })
-            .ToListAsync();
+        // ==========================================
+        // RESPUESTA
+        // ==========================================
 
         return new ResultadoDieta<List<DietaListadoDto>>
         {
             Exitoso = true,
 
-            Datos = dietas,
+            Datos = resultado.Dietas,
 
             TipoError = TipoErrorDieta.Ninguno,
         };

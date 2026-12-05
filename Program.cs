@@ -38,6 +38,7 @@ using NutriApp.Data;
 using QuestPDF.Infrastructure;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
+using NutriApi.Middlewares;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -295,67 +296,104 @@ builder.Services
         {
             OnTokenValidated = async context =>
             {
-                var usuarioId =
-                    context.Principal?
-                        .FindFirst(
-                            ClaimTypes.NameIdentifier
-                        )?
-                        .Value;
+                var cancellationToken =
+                    context.HttpContext.RequestAborted;
 
-                var stampToken =
-                    context.Principal?
-                        .FindFirst("security_stamp")?
-                        .Value;
-
-                if (
-                    string.IsNullOrWhiteSpace(usuarioId)
-                    || string.IsNullOrWhiteSpace(stampToken)
-                )
+                try
                 {
-                    context.Fail("Token inválido.");
+                    var usuarioIdClaim =
+                        context.Principal?
+                            .FindFirst(ClaimTypes.NameIdentifier)?
+                            .Value;
 
-                    return;
-                }
+                    var stampToken =
+                        context.Principal?
+                            .FindFirst("security_stamp")?
+                            .Value;
 
-                var userManager =
-                    context.HttpContext.RequestServices
-                        .GetRequiredService<
-                            UserManager<UsuarioAplicacion>
-                        >();
+                    // ======================================
+                    // VALIDAR CLAIMS
+                    // ======================================
 
-                var usuario =
-                    await userManager.FindByIdAsync(
-                        usuarioId
-                    );
-
-                if (usuario is null)
-                {
-                    context.Fail("Usuario inválido.");
-
-                    return;
-                }
-
-                if (!usuario.Activo)
-                {
-                    context.Fail("Usuario desactivado.");
-
-                    return;
-                }
-
-                var stampActual =
-                    await userManager.GetSecurityStampAsync(
-                        usuario
-                    );
-
-                if (
-                    !string.Equals(
-                        stampToken,
-                        stampActual,
-                        StringComparison.Ordinal
+                    if (
+                        !int.TryParse(usuarioIdClaim, out var usuarioId)
+                        || usuarioId <= 0
+                        || string.IsNullOrWhiteSpace(stampToken)
                     )
-                )
+                    {
+                        context.Fail("Token inválido.");
+
+                        return;
+                    }
+
+                    // ======================================
+                    // CONSULTAR ESTADO ACTUAL DEL USUARIO
+                    // ======================================
+
+                    var dbContext =
+                        context.HttpContext.RequestServices
+                            .GetRequiredService<NutriAppDbContext>();
+
+                    var usuario = await dbContext
+                        .Set<UsuarioAplicacion>()
+                        .AsNoTracking()
+                        .Where(u => u.Id == usuarioId)
+                        .Select(u => new
+                        {
+                            u.Activo,
+
+                            u.SecurityStamp,
+                        })
+                        .SingleOrDefaultAsync(cancellationToken);
+
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    // ======================================
+                    // VALIDAR EXISTENCIA
+                    // ======================================
+
+                    if (usuario is null)
+                    {
+                        context.Fail("Usuario inválido.");
+
+                        return;
+                    }
+
+                    // ======================================
+                    // VALIDAR ESTADO DE LA CUENTA
+                    // ======================================
+
+                    if (!usuario.Activo)
+                    {
+                        context.Fail("Usuario desactivado.");
+
+                        return;
+                    }
+
+                    // ======================================
+                    // VALIDAR SECURITY STAMP
+                    // ======================================
+
+                    if (
+                        !string.Equals(
+                            stampToken,
+                            usuario.SecurityStamp,
+                            StringComparison.Ordinal
+                        )
+                    )
+                    {
+                        context.Fail("Token revocado.");
+
+                        return;
+                    }
+                }
+                catch (OperationCanceledException)
+                    when (cancellationToken.IsCancellationRequested)
                 {
-                    context.Fail("Token revocado.");
+                    // La solicitud HTTP fue cancelada.
+                    // No se considera una autenticación exitosa.
+
+                    context.NoResult();
 
                     return;
                 }
@@ -440,6 +478,8 @@ builder.Services
 
             client.Timeout =
                 TimeSpan.FromSeconds(15);
+
+            client.MaxResponseContentBufferSize = 65536;
         }
     )
     .ConfigurePrimaryHttpMessageHandler(() =>
@@ -874,6 +914,11 @@ if (!app.Environment.IsDevelopment())
 
     app.UseHsts();
 }
+// =====================================
+// CANCELACIÓN DE SOLICITUDES
+// =====================================
+
+app.UseMiddleware<CancelacionSolicitudMiddleware>();
 
 app.UseHttpsRedirection();
 

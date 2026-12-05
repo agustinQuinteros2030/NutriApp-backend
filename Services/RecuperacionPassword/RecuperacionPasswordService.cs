@@ -15,6 +15,11 @@ namespace NutriApi.Services.RecuperacionPassword;
 public class RecuperacionPasswordService
     : IRecuperacionPasswordService
 {
+    private const string PropositoRecuperacionAutomatica =
+    "THRESH.RecuperacionAutomatica.v1";
+
+    private const string PropositoRecuperacionManual =
+        "THRESH.RecuperacionManual.v1";
     private readonly NutriAppDbContext _context;
 
     private readonly UserManager<UsuarioAplicacion> _userManager;
@@ -114,7 +119,10 @@ public class RecuperacionPasswordService
         }
 
         var enlace =
-            await CrearEnlaceRecuperacionAsync(usuario);
+     await CrearEnlaceRecuperacionAsync(
+         usuario,
+         PropositoRecuperacionAutomatica
+     );
 
         if (enlace is null)
         {
@@ -137,7 +145,10 @@ public class RecuperacionPasswordService
 
             return;
         }
-
+        if (!await _userManager.IsEmailConfirmedAsync(usuario))
+        {
+            return;
+        }
         var resultado =
             await _emailService.EnviarAsync(
                 usuario.Email,
@@ -159,10 +170,10 @@ public class RecuperacionPasswordService
     // ==========================================
     // CREAR ENLACE DE RECUPERACIÓN
     // ==========================================
-
     private async Task<string?>
         CrearEnlaceRecuperacionAsync(
-            UsuarioAplicacion usuario
+            UsuarioAplicacion usuario,
+            string proposito
         )
     {
         var frontendUrl =
@@ -193,8 +204,11 @@ public class RecuperacionPasswordService
         }
 
         var token =
-            await _userManager
-                .GeneratePasswordResetTokenAsync(usuario);
+     await _userManager.GenerateUserTokenAsync(
+         usuario,
+         RecuperacionPasswordTokenProvider.NombreProveedor,
+         proposito
+     );
 
         var tokenCodificado =
             WebEncoders.Base64UrlEncode(
@@ -269,7 +283,10 @@ public class RecuperacionPasswordService
         }
 
         var enlaceRecuperacion =
-            await CrearEnlaceRecuperacionAsync(paciente);
+      await CrearEnlaceRecuperacionAsync(
+          paciente,
+          PropositoRecuperacionManual
+      );
 
         if (enlaceRecuperacion is null)
         {
@@ -387,10 +404,50 @@ public class RecuperacionPasswordService
         // RESET PASSWORD
         // ==========================================
 
+        // ==========================================
+        // VALIDAR RECUPERACIÓN AUTOMÁTICA
+        // ==========================================
+
+        var recuperacionAutomatica =
+            await _userManager.IsEmailConfirmedAsync(usuario)
+            && await _userManager.VerifyUserTokenAsync(
+                usuario,
+                RecuperacionPasswordTokenProvider.NombreProveedor,
+                PropositoRecuperacionAutomatica,
+                tokenIdentity
+            );
+
+        // ==========================================
+        // VALIDAR RECUPERACIÓN MANUAL
+        // ==========================================
+
+        var recuperacionManual =
+            !recuperacionAutomatica
+            && usuario is Paciente
+            && await _userManager.VerifyUserTokenAsync(
+                usuario,
+                RecuperacionPasswordTokenProvider.NombreProveedor,
+                PropositoRecuperacionManual,
+                tokenIdentity
+            );
+
+        if (!recuperacionAutomatica && !recuperacionManual)
+        {
+            return TokenInvalido();
+        }
+
+        // ==========================================
+        // RESTABLECER MEDIANTE IDENTITY
+        // ==========================================
+
+        var tokenRestablecimiento =
+            await _userManager
+                .GeneratePasswordResetTokenAsync(usuario);
+
         var resultado =
             await _userManager.ResetPasswordAsync(
                 usuario,
-                tokenIdentity,
+                tokenRestablecimiento,
                 dto.Password
             );
 

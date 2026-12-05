@@ -17,15 +17,22 @@ public class PacienteService : IPacienteService
 
     private readonly ColaConfirmacionEmail _colaConfirmacionEmail;
 
+    private readonly IServiceScopeFactory _scopeFactory;
+
     public PacienteService(
         NutriAppDbContext context,
         UserManager<UsuarioAplicacion> userManager,
-        ColaConfirmacionEmail colaConfirmacionEmail
+        ColaConfirmacionEmail colaConfirmacionEmail,
+        IServiceScopeFactory scopeFactory
     )
     {
         _context = context;
+
         _userManager = userManager;
+
         _colaConfirmacionEmail = colaConfirmacionEmail;
+
+        _scopeFactory = scopeFactory;
     }
 
     // ==========================================
@@ -33,125 +40,169 @@ public class PacienteService : IPacienteService
     // ==========================================
 
     public async Task<ResultadoPaciente<PacienteDetalleDto>>
-        CrearAsync(
-            int nutricionistaId,
-            CrearPacienteDto dto
-        )
+     CrearAsync(
+         int nutricionistaId,
+         CrearPacienteDto dto
+     )
     {
         var email = dto.Email.Trim().ToLowerInvariant();
 
-        var usuarioExistente =
-            await _userManager.FindByEmailAsync(email);
+        var strategy =
+            _context.Database.CreateExecutionStrategy();
 
-        if (usuarioExistente is not null)
+        return await strategy.ExecuteAsync(async () =>
         {
+            await using var scope =
+                _scopeFactory.CreateAsyncScope();
+
+            var context =
+                scope.ServiceProvider
+                    .GetRequiredService<NutriAppDbContext>();
+
+            var userManager =
+                scope.ServiceProvider
+                    .GetRequiredService<
+                        UserManager<UsuarioAplicacion>>();
+
+            await using var transaction =
+                await context.Database.BeginTransactionAsync();
+
+            // ==========================================
+            // VALIDAR EMAIL
+            // ==========================================
+
+            var usuarioExistente =
+                await userManager.FindByEmailAsync(email);
+
+            if (usuarioExistente is not null)
+            {
+                return new ResultadoPaciente<PacienteDetalleDto>
+                {
+                    Exitoso = false,
+
+                    Error = "Ya existe un usuario con ese email.",
+
+                    TipoError = TipoErrorPaciente.Validacion,
+                };
+            }
+
+            // ==========================================
+            // CREAR PACIENTE
+            // ==========================================
+
+            var paciente = new Paciente
+            {
+                Nombre = dto.Nombre.Trim(),
+
+                Apellido = dto.Apellido.Trim(),
+
+                Email = email,
+
+                UserName = email,
+
+                PhoneNumber = dto.Telefono?.Trim(),
+
+                FechaNacimiento = dto.FechaNacimiento,
+
+                NutricionistaId = nutricionistaId,
+
+                Activo = true,
+
+                EmailConfirmed = false,
+
+                FechaCreacion = DateTime.UtcNow,
+            };
+
+            var resultadoCreacion =
+                await userManager.CreateAsync(paciente);
+
+            if (!resultadoCreacion.Succeeded)
+            {
+                return new ResultadoPaciente<PacienteDetalleDto>
+                {
+                    Exitoso = false,
+
+                    Error = string.Join(
+                        " | ",
+                        resultadoCreacion.Errors.Select(
+                            e => e.Description
+                        )
+                    ),
+
+                    TipoError = TipoErrorPaciente.Validacion,
+                };
+            }
+
+            // ==========================================
+            // ASIGNAR ROL
+            // ==========================================
+
+            var resultadoRol =
+                await userManager.AddToRoleAsync(
+                    paciente,
+                    Roles.Paciente
+                );
+
+            if (!resultadoRol.Succeeded)
+            {
+                return new ResultadoPaciente<PacienteDetalleDto>
+                {
+                    Exitoso = false,
+
+                    Error = "No se pudo asignar el rol Paciente.",
+
+                    TipoError = TipoErrorPaciente.ErrorInterno,
+                };
+            }
+
+            // ==========================================
+            // CREAR PERFIL NUTRICIONAL
+            // ==========================================
+
+            var perfil = new PerfilPaciente
+            {
+                PacienteId = paciente.Id,
+
+                ObjetivoNutricional = dto.ObjetivoNutricional,
+
+                TipoActividad = dto.TipoActividad,
+
+                PesoInicial = dto.PesoInicial,
+
+                Altura = dto.Altura,
+
+                FechaInicio =
+                    dto.FechaInicio
+                    ?? DateOnly.FromDateTime(DateTime.UtcNow),
+
+                ActividadDescripcion =
+                    dto.ActividadDescripcion?.Trim(),
+
+                ObservacionesGenerales =
+                    dto.ObservacionesGenerales?.Trim(),
+
+                FechaCreacion = DateTime.UtcNow,
+            };
+
+            context.PerfilesPacientes.Add(perfil);
+
+            await context.SaveChangesAsync();
+
+            // ==========================================
+            // CONFIRMAR TRANSACCIÓN
+            // ==========================================
+
+            await transaction.CommitAsync();
+
             return new ResultadoPaciente<PacienteDetalleDto>
             {
-                Exitoso = false,
-                Error = "Ya existe un usuario con ese email.",
-                TipoError = TipoErrorPaciente.Validacion,
+                Exitoso = true,
+
+                TipoError = TipoErrorPaciente.Ninguno,
+
+                Datos = MapearDetalle(paciente, perfil),
             };
-        }
-
-        var paciente = new Paciente
-        {
-            Nombre = dto.Nombre.Trim(),
-            Apellido = dto.Apellido.Trim(),
-            Email = email,
-            UserName = email,
-            PhoneNumber = dto.Telefono?.Trim(),
-            FechaNacimiento = dto.FechaNacimiento,
-            NutricionistaId = nutricionistaId,
-            Activo = true,
-            FechaCreacion = DateTime.UtcNow,
-        };
-
-        // Usuario Identity sin contraseña.
-
-        var resultadoCreacion =
-            await _userManager.CreateAsync(paciente);
-
-        if (!resultadoCreacion.Succeeded)
-        {
-            return new ResultadoPaciente<PacienteDetalleDto>
-            {
-                Exitoso = false,
-
-                Error = string.Join(
-                    " | ",
-                    resultadoCreacion.Errors.Select(
-                        e => e.Description
-                    )
-                ),
-
-                TipoError = TipoErrorPaciente.Validacion,
-            };
-        }
-
-        var resultadoRol =
-            await _userManager.AddToRoleAsync(
-                paciente,
-                Roles.Paciente
-            );
-
-        if (!resultadoRol.Succeeded)
-        {
-            await _userManager.DeleteAsync(paciente);
-
-            return new ResultadoPaciente<PacienteDetalleDto>
-            {
-                Exitoso = false,
-                Error = "No se pudo asignar el rol Paciente.",
-                TipoError = TipoErrorPaciente.ErrorInterno,
-            };
-        }
-
-        var perfil = new PerfilPaciente
-        {
-            PacienteId = paciente.Id,
-
-            ObjetivoNutricional = dto.ObjetivoNutricional,
-
-            TipoActividad = dto.TipoActividad,
-
-            PesoInicial = dto.PesoInicial,
-
-            Altura = dto.Altura,
-
-            FechaInicio =
-                dto.FechaInicio
-                ?? DateOnly.FromDateTime(DateTime.UtcNow),
-
-            ActividadDescripcion =
-                dto.ActividadDescripcion?.Trim(),
-
-            ObservacionesGenerales =
-                dto.ObservacionesGenerales?.Trim(),
-
-            FechaCreacion = DateTime.UtcNow,
-        };
-
-        try
-        {
-            _context.PerfilesPacientes.Add(perfil);
-
-            await _context.SaveChangesAsync();
-        }
-        catch
-        {
-            await _userManager.DeleteAsync(paciente);
-
-            throw;
-        }
-
-        return new ResultadoPaciente<PacienteDetalleDto>
-        {
-            Exitoso = true,
-
-            TipoError = TipoErrorPaciente.Ninguno,
-
-            Datos = MapearDetalle(paciente, perfil),
-        };
+        });
     }
 
     // ==========================================
@@ -259,13 +310,12 @@ public class PacienteService : IPacienteService
     // ==========================================
     // EDITAR
     // ==========================================
-
     public async Task<ResultadoPaciente<PacienteDetalleDto>>
-        EditarAsync(
-            int nutricionistaId,
-            int pacienteId,
-            EditarPacienteDto dto
-        )
+    EditarAsync(
+        int nutricionistaId,
+        int pacienteId,
+        EditarPacienteDto dto
+    )
     {
         var paciente = await _context
             .Pacientes.Include(p => p.Perfil)
@@ -288,7 +338,7 @@ public class PacienteService : IPacienteService
         );
 
         // ==========================================
-        // MODIFICAR EMAIL
+        // VALIDAR Y PREPARAR NUEVO EMAIL
         // ==========================================
 
         if (emailModificado)
@@ -311,41 +361,11 @@ public class PacienteService : IPacienteService
                 };
             }
 
-            var resultadoEmail =
-                await _userManager.SetEmailAsync(
-                    paciente,
-                    email
-                );
+            paciente.Email = email;
 
-            if (!resultadoEmail.Succeeded)
-            {
-                return new ResultadoPaciente<PacienteDetalleDto>
-                {
-                    Exitoso = false,
+            paciente.UserName = email;
 
-                    Error = "No se pudo actualizar el email.",
-
-                    TipoError = TipoErrorPaciente.Validacion,
-                };
-            }
-
-            var resultadoUsername =
-                await _userManager.SetUserNameAsync(
-                    paciente,
-                    email
-                );
-
-            if (!resultadoUsername.Succeeded)
-            {
-                return new ResultadoPaciente<PacienteDetalleDto>
-                {
-                    Exitoso = false,
-
-                    Error = "No se pudo actualizar el usuario.",
-
-                    TipoError = TipoErrorPaciente.Validacion,
-                };
-            }
+            paciente.EmailConfirmed = false;
         }
 
         // ==========================================
@@ -369,6 +389,7 @@ public class PacienteService : IPacienteService
             paciente.Perfil = new PerfilPaciente
             {
                 PacienteId = paciente.Id,
+
                 FechaCreacion = DateTime.UtcNow,
             };
         }
@@ -397,7 +418,35 @@ public class PacienteService : IPacienteService
         paciente.Perfil.FechaActualizacion =
             DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        // ==========================================
+        // PERSISTENCIA ATÓMICA
+        // ==========================================
+
+        if (emailModificado)
+        {
+            var resultado =
+                await _userManager.UpdateSecurityStampAsync(
+                    paciente
+                );
+
+            if (!resultado.Succeeded)
+            {
+                return new ResultadoPaciente<PacienteDetalleDto>
+                {
+                    Exitoso = false,
+
+                    Error =
+                        "No se pudieron actualizar los datos "
+                        + "del paciente.",
+
+                    TipoError = TipoErrorPaciente.Validacion,
+                };
+            }
+        }
+        else
+        {
+            await _context.SaveChangesAsync();
+        }
 
         // ==========================================
         // VERIFICACIÓN AUTOMÁTICA DE NUEVO EMAIL

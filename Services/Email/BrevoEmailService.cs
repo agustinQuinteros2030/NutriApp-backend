@@ -134,7 +134,7 @@ public class BrevoEmailService : IEmailService
         {
             using var respuesta = await _httpClient.SendAsync(
                 solicitud,
-                HttpCompletionOption.ResponseHeadersRead,
+                HttpCompletionOption.ResponseContentRead,
                 cancellationToken
             );
 

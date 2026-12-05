@@ -4,7 +4,9 @@ using Microsoft.Extensions.Logging;
 using NutriApi.DTOs.Auth;
 using NutriApi.Services.CatalogoInicial;
 using NutriApi.Services.ConfirmacionEmail;
-
+using NutriApp.Data;
+using Microsoft.EntityFrameworkCore;
+using NutriApp.Data;
 namespace NutriApi.Services.Auth;
 
 public class AuthService : IAuthService
@@ -41,87 +43,175 @@ public class AuthService : IAuthService
     // =========================================
     // REGISTRO NUTRICIONISTA
     // =========================================
-
     public async Task<ResultadoAuth> RegistrarNutricionistaAsync(
-        RegistroNutricionistaDto dto
-    )
+    RegistroNutricionistaDto dto
+)
     {
         var email = dto.Email.Trim().ToLowerInvariant();
 
-        var usuarioExistente =
-            await _userManager.FindByEmailAsync(email);
+        await using var strategyScope =
+            _scopeFactory.CreateAsyncScope();
 
-        if (usuarioExistente is not null)
+        var strategyContext =
+            strategyScope.ServiceProvider
+                .GetRequiredService<NutriAppDbContext>();
+
+        var strategy =
+            strategyContext.Database.CreateExecutionStrategy();
+
+        var resultado = await strategy.ExecuteAsync(async () =>
         {
-            return new ResultadoAuth
+            await using var scope =
+                _scopeFactory.CreateAsyncScope();
+
+            var context =
+                scope.ServiceProvider
+                    .GetRequiredService<NutriAppDbContext>();
+
+            var userManager =
+                scope.ServiceProvider
+                    .GetRequiredService<
+                        UserManager<UsuarioAplicacion>>();
+
+            var tokenService =
+                scope.ServiceProvider
+                    .GetRequiredService<ITokenService>();
+
+            await using var transaction =
+                await context.Database.BeginTransactionAsync();
+
+            // ======================================
+            // VALIDAR EMAIL
+            // ======================================
+
+            var usuarioExistente =
+                await userManager.FindByEmailAsync(email);
+
+            if (usuarioExistente is not null)
             {
-                Exitoso = false,
-                Error = "Ya existe un usuario con ese email.",
-                TipoError = TipoErrorAuth.Validacion,
-            };
-        }
+                return new ResultadoAuth
+                {
+                    Exitoso = false,
 
-        var nutricionista = new Nutricionista
-        {
-            Nombre = dto.Nombre.Trim(),
-            Apellido = dto.Apellido.Trim(),
-            Email = email,
-            UserName = email,
-            PhoneNumber = dto.Telefono?.Trim(),
-            Matricula = dto.Matricula?.Trim(),
-            Activo = true,
-            FechaCreacion = DateTime.UtcNow,
-        };
+                    Error = "Ya existe un usuario con ese email.",
 
-        var resultadoCreacion =
-            await _userManager.CreateAsync(
-                nutricionista,
-                dto.Password
-            );
-
-        if (!resultadoCreacion.Succeeded)
-        {
-            var errores = string.Join(
-                " | ",
-                resultadoCreacion.Errors.Select(
-                    e => e.Description
-                )
-            );
-
-            return new ResultadoAuth
-            {
-                Exitoso = false,
-                Error = errores,
-                TipoError = TipoErrorAuth.Validacion,
-            };
-        }
-
-        var resultadoRol =
-            await _userManager.AddToRoleAsync(
-                nutricionista,
-                Roles.Nutricionista
-            );
-
-        if (!resultadoRol.Succeeded)
-        {
-            var resultadoEliminacion =
-                await _userManager.DeleteAsync(nutricionista);
-
-            if (!resultadoEliminacion.Succeeded)
-            {
-                _logger.LogError(
-                    "No se pudo revertir la creación "
-                    + "del usuario {UsuarioId}.",
-                    nutricionista.Id
-                );
+                    TipoError = TipoErrorAuth.Validacion,
+                };
             }
 
+            // ======================================
+            // CREAR NUTRICIONISTA
+            // ======================================
+
+            var nutricionista = new Nutricionista
+            {
+                Nombre = dto.Nombre.Trim(),
+
+                Apellido = dto.Apellido.Trim(),
+
+                Email = email,
+
+                UserName = email,
+
+                PhoneNumber = dto.Telefono?.Trim(),
+
+                Matricula = dto.Matricula?.Trim(),
+
+                Activo = true,
+
+                EmailConfirmed = false,
+
+                FechaCreacion = DateTime.UtcNow,
+            };
+
+            var resultadoCreacion =
+                await userManager.CreateAsync(
+                    nutricionista,
+                    dto.Password
+                );
+
+            if (!resultadoCreacion.Succeeded)
+            {
+                return new ResultadoAuth
+                {
+                    Exitoso = false,
+
+                    Error = string.Join(
+                        " | ",
+                        resultadoCreacion.Errors.Select(
+                            e => e.Description
+                        )
+                    ),
+
+                    TipoError = TipoErrorAuth.Validacion,
+                };
+            }
+
+            // ======================================
+            // ASIGNAR ROL
+            // ======================================
+
+            var resultadoRol =
+                await userManager.AddToRoleAsync(
+                    nutricionista,
+                    Roles.Nutricionista
+                );
+
+            if (!resultadoRol.Succeeded)
+            {
+                return new ResultadoAuth
+                {
+                    Exitoso = false,
+
+                    Error = "No se pudo asignar el rol al usuario.",
+
+                    TipoError = TipoErrorAuth.ErrorInterno,
+                };
+            }
+
+            // ======================================
+            // GENERAR JWT
+            // ======================================
+
+            var token =
+                await tokenService.GenerarTokenAsync(
+                    nutricionista
+                );
+
+            // ======================================
+            // CONFIRMAR TRANSACCIÓN
+            // ======================================
+
+            await transaction.CommitAsync();
+
             return new ResultadoAuth
             {
-                Exitoso = false,
-                Error = "No se pudo asignar el rol al usuario.",
-                TipoError = TipoErrorAuth.ErrorInterno,
+                Exitoso = true,
+
+                TipoError = TipoErrorAuth.Ninguno,
+
+                Datos = new AuthResponseDto
+                {
+                    UsuarioId = nutricionista.Id,
+
+                    Nombre = nutricionista.Nombre,
+
+                    Apellido = nutricionista.Apellido,
+
+                    Email = nutricionista.Email!,
+
+                    Rol = Roles.Nutricionista,
+
+                    Token = token.Token,
+
+                    ExpiraEn = token.ExpiraEn,
+                },
             };
+        });
+
+        if (!resultado.Exitoso || resultado.Datos is null)
+        {
+            return resultado;
         }
 
         // ======================================
@@ -129,42 +219,18 @@ public class AuthService : IAuthService
         // ======================================
 
         await InicializarCatalogoSeguroAsync(
-            nutricionista.Id
+            resultado.Datos.UsuarioId
         );
-
-        // ======================================
-        // GENERAR JWT
-        // ======================================
-
-        var token =
-            await _tokenService.GenerarTokenAsync(
-                nutricionista
-            );
 
         // ======================================
         // VERIFICACIÓN AUTOMÁTICA DE EMAIL
         // ======================================
 
         _colaConfirmacionEmail.Encolar(
-            nutricionista.Id
+            resultado.Datos.UsuarioId
         );
 
-        return new ResultadoAuth
-        {
-            Exitoso = true,
-            TipoError = TipoErrorAuth.Ninguno,
-
-            Datos = new AuthResponseDto
-            {
-                UsuarioId = nutricionista.Id,
-                Nombre = nutricionista.Nombre,
-                Apellido = nutricionista.Apellido,
-                Email = nutricionista.Email!,
-                Rol = Roles.Nutricionista,
-                Token = token.Token,
-                ExpiraEn = token.ExpiraEn,
-            },
-        };
+        return resultado;
     }
 
     // =========================================

@@ -30,36 +30,64 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             .Pacientes.AsNoTracking()
             .Where(p => p.NutricionistaId == nutricionistaId);
 
-        var totalPacientes = await pacientesQuery.CountAsync();
+        var resumenPacientes = await pacientesQuery
+            .GroupBy(p => 1)
+            .Select(g => new
+            {
+                Total = g.Count(),
 
-        var pacientesActivos = await pacientesQuery.CountAsync(p => p.Activo);
+                Activos = g.Count(p => p.Activo),
 
-        var pacientesInactivos = await pacientesQuery.CountAsync(p => !p.Activo);
+                Inactivos = g.Count(p => !p.Activo),
 
-        /*
-         * Los pacientes son creados inicialmente
-         * sin contraseña.
-         *
-         * Identity establece PasswordHash cuando
-         * el paciente activa la cuenta.
-         */
+                PendientesActivacion = g.Count(p =>
+                    p.Activo && p.PasswordHash == null
+                ),
+            })
+            .SingleOrDefaultAsync(); ;
 
-        var pendientesActivacion = await pacientesQuery.CountAsync(p =>
-            p.Activo && p.PasswordHash == null
-        );
+        var totalPacientes = resumenPacientes?.Total ?? 0;
+
+        var pacientesActivos = resumenPacientes?.Activos ?? 0;
+
+        var pacientesInactivos = resumenPacientes?.Inactivos ?? 0;
+
+        var pendientesActivacion =
+            resumenPacientes?.PendientesActivacion ?? 0;
+
         // ======================================
         // DIETAS
         // ======================================
 
         var dietasQuery = _context
             .Dietas.AsNoTracking()
-            .Where(d => d.Paciente.NutricionistaId == nutricionistaId);
+            .Where(d =>
+                d.Paciente.NutricionistaId == nutricionistaId
+            );
 
-        var dietasBorrador = await dietasQuery.CountAsync(d => d.Estado == EstadoDieta.Borrador);
+        var resumenDietas = await dietasQuery
+            .GroupBy(d => 1)
+            .Select(g => new
+            {
+                Borradores = g.Count(d =>
+                    d.Estado == EstadoDieta.Borrador
+                ),
 
-        var dietasActivas = await dietasQuery.CountAsync(d => d.Estado == EstadoDieta.Activa);
+                Activas = g.Count(d =>
+                    d.Estado == EstadoDieta.Activa
+                ),
 
-        var dietasArchivadas = await dietasQuery.CountAsync(d => d.Estado == EstadoDieta.Archivada);
+                Archivadas = g.Count(d =>
+                    d.Estado == EstadoDieta.Archivada
+                ),
+            })
+            .SingleOrDefaultAsync();
+
+        var dietasBorrador = resumenDietas?.Borradores ?? 0;
+
+        var dietasActivas = resumenDietas?.Activas ?? 0;
+
+        var dietasArchivadas = resumenDietas?.Archivadas ?? 0;
 
         // ======================================
         // SEGUIMIENTOS PENDIENTES
@@ -81,7 +109,8 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
                 && s.FechaRevisionNutricionista == null
             );
 
-        var cantidadSeguimientosPendientes = await seguimientosPendientesQuery.CountAsync();
+        var cantidadSeguimientosPendientes =
+            await seguimientosPendientesQuery.CountAsync();
 
         /*
          * Para la lista del dashboard mostramos
@@ -99,7 +128,8 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
 
                 PacienteId = s.PacienteId,
 
-                NombrePaciente = s.Paciente.Nombre + " " + s.Paciente.Apellido,
+                NombrePaciente =
+                    s.Paciente.Nombre + " " + s.Paciente.Apellido,
 
                 FechaInicioSemana = s.FechaInicioSemana,
 
@@ -115,7 +145,10 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
 
         var ultimosPagos = await _context
             .PagosPacientes.AsNoTracking()
-            .Where(p => p.Paciente.NutricionistaId == nutricionistaId && p.Paciente.Activo)
+            .Where(p =>
+                p.Paciente.NutricionistaId == nutricionistaId
+                && p.Paciente.Activo
+            )
             .GroupBy(p => p.PacienteId)
             .Select(grupo =>
                 grupo
@@ -124,8 +157,12 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
                     .Select(p => new
                     {
                         p.PacienteId,
-                        NombrePaciente = p.Paciente.Nombre + " " + p.Paciente.Apellido,
+
+                        NombrePaciente =
+                            p.Paciente.Nombre + " " + p.Paciente.Apellido,
+
                         UltimoPago = p.FechaPago,
+
                         p.ProximoVencimiento,
                     })
                     .First()
@@ -134,20 +171,32 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
 
         var cuotas = await _context
             .CuotasPacientes.AsNoTracking()
-            .Where(c => c.Paciente.NutricionistaId == nutricionistaId && c.Paciente.Activo)
+            .Where(c =>
+                c.Paciente.NutricionistaId == nutricionistaId
+                && c.Paciente.Activo
+            )
             .Select(c => new
             {
                 c.PacienteId,
-                NombrePaciente = c.Paciente.Nombre + " " + c.Paciente.Apellido,
+
+                NombrePaciente =
+                    c.Paciente.Nombre + " " + c.Paciente.Apellido,
+
                 c.Anulada,
+
                 c.FechaVencimiento,
+
                 Saldo = c.Monto - (c.Pagos.Sum(p => p.Monto) ?? 0m),
             })
             .ToListAsync();
 
         // Incluso una cuota anulada identifica al paciente como usuario
         // del nuevo sistema: no se recuperan vencimientos históricos.
-        var pacientesConCuotas = cuotas.Select(c => c.PacienteId).ToHashSet();
+
+        var pacientesConCuotas = cuotas
+            .Select(c => c.PacienteId)
+            .ToHashSet();
+
         var ultimoPagoPorPaciente = ultimosPagos.ToDictionary(
             p => p.PacienteId,
             p => (DateOnly?)p.UltimoPago
@@ -158,8 +207,11 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             .Select(p => new
             {
                 p.PacienteId,
+
                 p.NombrePaciente,
+
                 UltimoPago = (DateOnly?)p.UltimoPago,
+
                 p.ProximoVencimiento,
             });
 
@@ -168,18 +220,26 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             .GroupBy(c => c.PacienteId)
             .Select(grupo =>
             {
-                var primera = grupo.OrderBy(c => c.FechaVencimiento).First();
+                var primera = grupo
+                    .OrderBy(c => c.FechaVencimiento)
+                    .First();
 
                 return new
                 {
                     primera.PacienteId,
+
                     primera.NombrePaciente,
-                    UltimoPago = ultimoPagoPorPaciente.GetValueOrDefault(primera.PacienteId),
+
+                    UltimoPago = ultimoPagoPorPaciente
+                        .GetValueOrDefault(primera.PacienteId),
+
                     ProximoVencimiento = primera.FechaVencimiento,
                 };
             });
 
-        var cobrosActuales = cobrosHistoricos.Concat(cobrosPorCuotas).ToList();
+        var cobrosActuales = cobrosHistoricos
+            .Concat(cobrosPorCuotas)
+            .ToList();
 
         // ======================================
         // COBROS VENCIDOS
@@ -212,7 +272,8 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
 
                 ProximoVencimiento = p.ProximoVencimiento,
 
-                DiasVencido = hoy.DayNumber - p.ProximoVencimiento.DayNumber,
+                DiasVencido =
+                    hoy.DayNumber - p.ProximoVencimiento.DayNumber,
             })
             .ToList();
 
@@ -232,7 +293,8 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
 
         var cobrosProximosTodos = cobrosActuales
             .Where(p =>
-                p.ProximoVencimiento >= hoy && p.ProximoVencimiento < limiteProximosVencimientos
+                p.ProximoVencimiento >= hoy
+                && p.ProximoVencimiento < limiteProximosVencimientos
             )
             .OrderBy(p => p.ProximoVencimiento)
             .ThenBy(p => p.PacienteId)
@@ -252,7 +314,8 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
 
                 ProximoVencimiento = p.ProximoVencimiento,
 
-                DiasParaVencimiento = p.ProximoVencimiento.DayNumber - hoy.DayNumber,
+                DiasParaVencimiento =
+                    p.ProximoVencimiento.DayNumber - hoy.DayNumber,
             })
             .ToList();
 
@@ -311,7 +374,8 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             // SEGUIMIENTOS
             // ------------------------------
 
-            SeguimientosPendientesRevision = cantidadSeguimientosPendientes,
+            SeguimientosPendientesRevision =
+                cantidadSeguimientosPendientes,
 
             SeguimientosPendientes = seguimientosPendientes,
 
@@ -334,7 +398,6 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             PacientesRecientes = pacientesRecientes,
         };
     }
-
     // ==========================================
     // FECHA LOCAL
     // ==========================================
