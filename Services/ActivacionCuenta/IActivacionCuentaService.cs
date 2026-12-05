@@ -12,7 +12,6 @@ public interface IActivacionCuentaService
             int pacienteId
         );
 
-
     Task<
         ResultadoActivacionCuenta<
             ActivacionCuentaGeneradaDto>>
@@ -21,10 +20,17 @@ public interface IActivacionCuentaService
             int pacienteId
         );
 
-
     Task<
         ResultadoActivacionCuenta<bool>>
         ActivarCuentaAsync(
             ActivarCuentaDto dto
+        );
+
+    Task<
+        ResultadoActivacionCuenta<bool>>
+        EnviarActivacionEmailAsync(
+            int nutricionistaId,
+            int pacienteId,
+            CancellationToken cancellationToken = default
         );
 }

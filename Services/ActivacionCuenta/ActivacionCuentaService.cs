@@ -5,42 +5,60 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NutriApi.Configuracion;
 using NutriApi.DTOs.ActivacionCuenta;
+using NutriApi.Services.Email;
+using NutriApi.Services.ConfirmacionEmail;
 using NutriApp.Data;
 using NutriApp.Models.Usuarios;
 
 namespace NutriApi.Services.ActivacionCuenta;
 
-public class ActivacionCuentaService : IActivacionCuentaService
+public class ActivacionCuentaService
+    : IActivacionCuentaService
 {
+    private const string PropositoActivacion =
+        "THRESH.ActivacionCuenta.v1";
+
     private readonly NutriAppDbContext _context;
 
     private readonly UserManager<UsuarioAplicacion> _userManager;
 
     private readonly AplicacionOpciones _aplicacionOpciones;
 
+    private readonly IEmailService _emailService;
+
+    private readonly ColaConfirmacionEmail _colaConfirmacionEmail;
+
     public ActivacionCuentaService(
         NutriAppDbContext context,
         UserManager<UsuarioAplicacion> userManager,
-        IOptions<AplicacionOpciones> aplicacionOpciones
+        IOptions<AplicacionOpciones> aplicacionOpciones,
+        IEmailService emailService,
+        ColaConfirmacionEmail colaConfirmacionEmail
     )
     {
         _context = context;
-
         _userManager = userManager;
-
         _aplicacionOpciones = aplicacionOpciones.Value;
+        _emailService = emailService;
+        _colaConfirmacionEmail = colaConfirmacionEmail;
     }
 
     // ==========================================
     // ESTADO DE ACTIVACIÓN
     // ==========================================
 
-    public async Task<ResultadoActivacionCuenta<EstadoActivacionCuentaDto>> ObtenerEstadoAsync(
-        int nutricionistaId,
-        int pacienteId
-    )
+    public async Task<
+        ResultadoActivacionCuenta<EstadoActivacionCuentaDto>>
+        ObtenerEstadoAsync(
+            int nutricionistaId,
+            int pacienteId
+        )
     {
-        var paciente = await ObtenerPacientePropioAsync(nutricionistaId, pacienteId);
+        var paciente =
+            await ObtenerPacientePropioAsync(
+                nutricionistaId,
+                pacienteId
+            );
 
         if (paciente is null)
         {
@@ -50,39 +68,35 @@ public class ActivacionCuentaService : IActivacionCuentaService
             );
         }
 
-        var cuentaActivada = await _userManager.HasPasswordAsync(paciente);
+        var cuentaActivada =
+            await _userManager.HasPasswordAsync(paciente);
 
-        return new ResultadoActivacionCuenta<EstadoActivacionCuentaDto>
-        {
-            Exitoso = true,
-
-            Datos = new EstadoActivacionCuentaDto
+        return Exito(
+            new EstadoActivacionCuentaDto
             {
                 PacienteId = paciente.Id,
-
                 Email = paciente.Email ?? string.Empty,
-
-                CuentaActivada = cuentaActivada,
-            },
-
-            TipoError = TipoErrorActivacionCuenta.Ninguno,
-        };
+                CuentaActivada = cuentaActivada
+            }
+        );
     }
 
     // ==========================================
     // GENERAR ACTIVACIÓN
-    // NUTRICIONISTA
     // ==========================================
 
     public async Task<
-        ResultadoActivacionCuenta<ActivacionCuentaGeneradaDto>
-    > GenerarActivacionAsync(int nutricionistaId, int pacienteId)
+        ResultadoActivacionCuenta<ActivacionCuentaGeneradaDto>>
+        GenerarActivacionAsync(
+            int nutricionistaId,
+            int pacienteId
+        )
     {
-        var paciente = await ObtenerPacientePropioAsync(nutricionistaId, pacienteId);
-
-        // ======================================
-        // PACIENTE
-        // ======================================
+        var paciente =
+            await ObtenerPacientePropioAsync(
+                nutricionistaId,
+                pacienteId
+            );
 
         if (paciente is null)
         {
@@ -92,10 +106,6 @@ public class ActivacionCuentaService : IActivacionCuentaService
             );
         }
 
-        // ======================================
-        // CUENTA ACTIVA
-        // ======================================
-
         if (!paciente.Activo)
         {
             return Error<ActivacionCuentaGeneradaDto>(
@@ -104,11 +114,8 @@ public class ActivacionCuentaService : IActivacionCuentaService
             );
         }
 
-        // ======================================
-        // CUENTA YA ACTIVADA
-        // ======================================
-
-        var cuentaActivada = await _userManager.HasPasswordAsync(paciente);
+        var cuentaActivada =
+            await _userManager.HasPasswordAsync(paciente);
 
         if (cuentaActivada)
         {
@@ -118,10 +125,6 @@ public class ActivacionCuentaService : IActivacionCuentaService
             );
         }
 
-        // ======================================
-        // EMAIL
-        // ======================================
-
         if (string.IsNullOrWhiteSpace(paciente.Email))
         {
             return Error<ActivacionCuentaGeneradaDto>(
@@ -130,63 +133,155 @@ public class ActivacionCuentaService : IActivacionCuentaService
             );
         }
 
-        // ======================================
-        // FRONTEND URL
-        // ======================================
+        // ==========================================
+        // VALIDAR URL DEL FRONTEND
+        // ==========================================
 
-        if (string.IsNullOrWhiteSpace(_aplicacionOpciones.FrontendUrl))
+        var frontendUrl =
+            _aplicacionOpciones.FrontendUrl
+                .Trim()
+                .TrimEnd('/');
+
+        if (
+            !Uri.TryCreate(
+                frontendUrl,
+                UriKind.Absolute,
+                out var uri
+            )
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || (
+                uri.Scheme != Uri.UriSchemeHttps
+                && !(
+                    uri.Scheme == Uri.UriSchemeHttp
+                    && uri.IsLoopback
+                )
+            )
+        )
         {
             return Error<ActivacionCuentaGeneradaDto>(
-                "No se encuentra configurada la URL del frontend.",
+                "No se encuentra configurada una URL "
+                    + "válida del frontend.",
                 TipoErrorActivacionCuenta.ErrorInterno
             );
         }
 
-        // ======================================
-        // TOKEN IDENTITY
-        // ======================================
+        // ==========================================
+        // TOKEN ESPECÍFICO DE ACTIVACIÓN
+        // ==========================================
 
-        var tokenIdentity = await _userManager.GeneratePasswordResetTokenAsync(paciente);
+        var tokenIdentity =
+            await _userManager.GenerateUserTokenAsync(
+                paciente,
+                TokenOptions.DefaultProvider,
+                PropositoActivacion
+            );
 
-        var tokenCodificado = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(tokenIdentity));
+        var tokenCodificado =
+            WebEncoders.Base64UrlEncode(
+                Encoding.UTF8.GetBytes(tokenIdentity)
+            );
 
-        // ======================================
-        // ENLACE DE ACTIVACIÓN
-        // ======================================
+        var emailCodificado =
+            Uri.EscapeDataString(paciente.Email);
 
-        var frontendUrl = _aplicacionOpciones.FrontendUrl.Trim().TrimEnd('/');
-
-        var emailCodificado = Uri.EscapeDataString(paciente.Email);
-
-        var tokenUrl = Uri.EscapeDataString(tokenCodificado);
+        var tokenUrl =
+            Uri.EscapeDataString(tokenCodificado);
 
         var enlaceActivacion =
-            $"{frontendUrl}/activar-cuenta" + $"?email={emailCodificado}" + $"&token={tokenUrl}";
+            $"{frontendUrl}/activar-cuenta"
+            + $"?email={emailCodificado}"
+            + $"&token={tokenUrl}";
 
-        // ======================================
-        // RESPUESTA
-        // ======================================
-
-        return new ResultadoActivacionCuenta<ActivacionCuentaGeneradaDto>
-        {
-            Exitoso = true,
-
-            Datos = new ActivacionCuentaGeneradaDto
+        return Exito(
+            new ActivacionCuentaGeneradaDto
             {
                 PacienteId = paciente.Id,
 
                 Email = paciente.Email,
 
-                Telefono = string.IsNullOrWhiteSpace(paciente.PhoneNumber)
+                Telefono =
+                    string.IsNullOrWhiteSpace(
+                        paciente.PhoneNumber
+                    )
                     ? null
                     : paciente.PhoneNumber.Trim(),
 
                 CuentaActivada = false,
 
-                EnlaceActivacion = enlaceActivacion,
-            },
+                EnlaceActivacion = enlaceActivacion
+            }
+        );
+    }
 
-            TipoError = TipoErrorActivacionCuenta.Ninguno,
+    // ==========================================
+    // ENVIAR ACTIVACIÓN POR EMAIL
+    // ==========================================
+
+    public async Task<ResultadoActivacionCuenta<bool>>
+        EnviarActivacionEmailAsync(
+            int nutricionistaId,
+            int pacienteId,
+            CancellationToken cancellationToken = default
+        )
+    {
+        var activacion =
+            await GenerarActivacionAsync(
+                nutricionistaId,
+                pacienteId
+            );
+
+        if (
+            !activacion.Exitoso
+            || activacion.Datos is null
+        )
+        {
+            return Error<bool>(
+                activacion.Error
+                    ?? "No se pudo generar el enlace de activación.",
+                activacion.TipoError
+            );
+        }
+
+        var datos = activacion.Datos;
+
+        var contenidoHtml =
+            PlantillasEmail.ActivacionCuenta(
+                datos.EnlaceActivacion
+            );
+
+        var resultadoEmail =
+            await _emailService.EnviarAsync(
+                datos.Email,
+                "Activá tu cuenta en THRESH",
+                contenidoHtml,
+                cancellationToken
+            );
+
+        return resultadoEmail switch
+        {
+            ResultadoEnvioEmail.Aceptado =>
+                Exito(true),
+
+            ResultadoEnvioEmail.NoConfigurado =>
+                Error<bool>(
+                    "El servicio de correo no está disponible.",
+                    TipoErrorActivacionCuenta.ServicioEmail
+                ),
+
+            ResultadoEnvioEmail.Rechazado =>
+                Error<bool>(
+                    "No se pudo enviar el correo de activación. "
+                        + "Podés compartir el enlace manualmente.",
+                    TipoErrorActivacionCuenta.ServicioEmail
+                ),
+
+            _ => Error<bool>(
+                "No se pudo confirmar el envío del correo. "
+                    + "Es posible que el paciente lo haya recibido.",
+                TipoErrorActivacionCuenta.ServicioEmail
+            )
         };
     }
 
@@ -194,18 +289,17 @@ public class ActivacionCuentaService : IActivacionCuentaService
     // ACTIVAR CUENTA
     // ==========================================
 
-    public async Task<ResultadoActivacionCuenta<bool>> ActivarCuentaAsync(ActivarCuentaDto dto)
+    public async Task<ResultadoActivacionCuenta<bool>>
+        ActivarCuentaAsync(
+            ActivarCuentaDto dto
+        )
     {
-        // ======================================
-        // VALIDAR DATOS
-        // ======================================
-
-        if (string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Token))
+        if (
+            string.IsNullOrWhiteSpace(dto.Email)
+            || string.IsNullOrWhiteSpace(dto.Token)
+        )
         {
-            return Error<bool>(
-                "El enlace de activación no es válido o ha expirado.",
-                TipoErrorActivacionCuenta.TokenInvalido
-            );
+            return TokenInvalido();
         }
 
         if (string.IsNullOrWhiteSpace(dto.Password))
@@ -224,141 +318,164 @@ public class ActivacionCuentaService : IActivacionCuentaService
             );
         }
 
-        // ======================================
-        // USUARIO
-        // ======================================
-
-        var usuario = await _userManager.FindByEmailAsync(dto.Email.Trim().ToLowerInvariant());
+        var usuario =
+            await _userManager.FindByEmailAsync(
+                dto.Email.Trim().ToLowerInvariant()
+            );
 
         if (usuario is not Paciente paciente)
         {
-            return Error<bool>(
-                "El enlace de activación no es válido o ha expirado.",
-                TipoErrorActivacionCuenta.TokenInvalido
-            );
+            return TokenInvalido();
         }
-
-        // ======================================
-        // CUENTA ACTIVA
-        // ======================================
 
         if (!paciente.Activo)
         {
-            return Error<bool>(
-                "El enlace de activación no es válido o ha expirado.",
-                TipoErrorActivacionCuenta.TokenInvalido
-            );
+            return TokenInvalido();
         }
 
-        // ======================================
-        // CUENTA YA ACTIVADA
-        // ======================================
-
-        var cuentaActivada = await _userManager.HasPasswordAsync(paciente);
+        var cuentaActivada =
+            await _userManager.HasPasswordAsync(paciente);
 
         if (cuentaActivada)
         {
-            return Error<bool>(
-                "El enlace de activación no es válido o ha expirado.",
-                TipoErrorActivacionCuenta.TokenInvalido
-            );
+            return TokenInvalido();
         }
 
-        // ======================================
+        // ==========================================
         // DECODIFICAR TOKEN
-        // ======================================
+        // ==========================================
 
         string tokenIdentity;
 
         try
         {
-            var bytes = WebEncoders.Base64UrlDecode(dto.Token.Trim());
+            var bytes =
+                WebEncoders.Base64UrlDecode(
+                    dto.Token.Trim()
+                );
 
-            tokenIdentity = Encoding.UTF8.GetString(bytes);
+            tokenIdentity =
+                Encoding.UTF8.GetString(bytes);
         }
         catch (FormatException)
         {
-            return Error<bool>(
-                "El enlace de activación no es válido o ha expirado.",
-                TipoErrorActivacionCuenta.TokenInvalido
-            );
+            return TokenInvalido();
         }
 
-        // ======================================
-        // ESTABLECER PRIMERA CONTRASEÑA
-        // ======================================
+        // ==========================================
+        // VALIDAR PROPÓSITO DE ACTIVACIÓN
+        // ==========================================
 
-        var resultado = await _userManager.ResetPasswordAsync(
-            paciente,
-            tokenIdentity,
-            dto.Password
-        );
+        var tokenValido =
+            await _userManager.VerifyUserTokenAsync(
+                paciente,
+                TokenOptions.DefaultProvider,
+                PropositoActivacion,
+                tokenIdentity
+            );
+
+        if (!tokenValido)
+        {
+            return TokenInvalido();
+        }
+
+        // ==========================================
+        // ESTABLECER PRIMERA CONTRASEÑA
+        // ==========================================
+
+        var resultado =
+            await _userManager.AddPasswordAsync(
+                paciente,
+                dto.Password
+            );
 
         if (!resultado.Succeeded)
         {
-            var tokenIncorrecto = resultado.Errors.Any(e =>
-                e.Code.Contains("Token", StringComparison.OrdinalIgnoreCase)
-            );
-
-            if (tokenIncorrecto)
-            {
-                return Error<bool>(
-                    "El enlace de activación no es válido o ha expirado.",
-                    TipoErrorActivacionCuenta.TokenInvalido
-                );
-            }
-
-            var errores = resultado.Errors.Select(e => e.Description).Distinct().ToList();
+            var errores =
+                resultado.Errors
+                    .Select(e => e.Description)
+                    .Distinct()
+                    .ToList();
 
             var mensaje =
                 errores.Count > 0
                     ? string.Join(" ", errores)
                     : "No se pudo establecer la contraseña.";
 
-            return Error<bool>(mensaje, TipoErrorActivacionCuenta.Validacion);
+            return Error<bool>(
+                mensaje,
+                TipoErrorActivacionCuenta.Validacion
+            );
         }
 
-        // ======================================
-        // RESPUESTA
-        // ======================================
+        // ==========================================
+        // VERIFICACIÓN AUTOMÁTICA DE EMAIL
+        // ==========================================
 
-        return new ResultadoActivacionCuenta<bool>
-        {
-            Exitoso = true,
+        _colaConfirmacionEmail.Encolar(
+            paciente.Id
+        );
 
-            Datos = true,
-
-            TipoError = TipoErrorActivacionCuenta.Ninguno,
-        };
+        return Exito(true);
     }
 
     // ==========================================
     // OWNERSHIP
     // ==========================================
 
-    private async Task<Paciente?> ObtenerPacientePropioAsync(int nutricionistaId, int pacienteId)
+    private async Task<Paciente?>
+        ObtenerPacientePropioAsync(
+            int nutricionistaId,
+            int pacienteId
+        )
     {
-        return await _context.Pacientes.FirstOrDefaultAsync(p =>
-            p.Id == pacienteId && p.NutricionistaId == nutricionistaId
+        return await _context.Pacientes
+            .FirstOrDefaultAsync(p =>
+                p.Id == pacienteId
+                && p.NutricionistaId == nutricionistaId
+            );
+    }
+
+    // ==========================================
+    // TOKEN INVÁLIDO
+    // ==========================================
+
+    private static ResultadoActivacionCuenta<bool>
+        TokenInvalido()
+    {
+        return Error<bool>(
+            "El enlace de activación no es válido "
+                + "o ha expirado.",
+            TipoErrorActivacionCuenta.TokenInvalido
         );
     }
 
     // ==========================================
-    // ERROR
+    // RESPUESTAS
     // ==========================================
 
-    private static ResultadoActivacionCuenta<T> Error<T>(
-        string mensaje,
-        TipoErrorActivacionCuenta tipo
-    )
+    private static ResultadoActivacionCuenta<T>
+        Exito<T>(T datos)
+    {
+        return new ResultadoActivacionCuenta<T>
+        {
+            Exitoso = true,
+            Datos = datos,
+            TipoError = TipoErrorActivacionCuenta.Ninguno
+        };
+    }
+
+    private static ResultadoActivacionCuenta<T>
+        Error<T>(
+            string mensaje,
+            TipoErrorActivacionCuenta tipo
+        )
     {
         return new ResultadoActivacionCuenta<T>
         {
             Exitoso = false,
-
             Error = mensaje,
-
-            TipoError = tipo,
+            TipoError = tipo
         };
     }
 }

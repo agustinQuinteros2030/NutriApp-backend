@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NutriApi.DTOs.Auth;
 using NutriApi.Services.CatalogoInicial;
+using NutriApi.Services.ConfirmacionEmail;
 
 namespace NutriApi.Services.Auth;
 
@@ -18,43 +19,44 @@ public class AuthService : IAuthService
 
     private readonly ILogger<AuthService> _logger;
 
+    private readonly ColaConfirmacionEmail _colaConfirmacionEmail;
+
     public AuthService(
         UserManager<UsuarioAplicacion> userManager,
         SignInManager<UsuarioAplicacion> signInManager,
         ITokenService tokenService,
         IServiceScopeFactory scopeFactory,
-        ILogger<AuthService> logger
+        ILogger<AuthService> logger,
+        ColaConfirmacionEmail colaConfirmacionEmail
     )
     {
         _userManager = userManager;
-
         _signInManager = signInManager;
-
         _tokenService = tokenService;
-
         _scopeFactory = scopeFactory;
-
         _logger = logger;
+        _colaConfirmacionEmail = colaConfirmacionEmail;
     }
 
     // =========================================
     // REGISTRO NUTRICIONISTA
     // =========================================
 
-    public async Task<ResultadoAuth> RegistrarNutricionistaAsync(RegistroNutricionistaDto dto)
+    public async Task<ResultadoAuth> RegistrarNutricionistaAsync(
+        RegistroNutricionistaDto dto
+    )
     {
         var email = dto.Email.Trim().ToLowerInvariant();
 
-        var usuarioExistente = await _userManager.FindByEmailAsync(email);
+        var usuarioExistente =
+            await _userManager.FindByEmailAsync(email);
 
         if (usuarioExistente is not null)
         {
             return new ResultadoAuth
             {
                 Exitoso = false,
-
                 Error = "Ya existe un usuario con ese email.",
-
                 TipoError = TipoErrorAuth.Validacion,
             };
         }
@@ -62,51 +64,54 @@ public class AuthService : IAuthService
         var nutricionista = new Nutricionista
         {
             Nombre = dto.Nombre.Trim(),
-
             Apellido = dto.Apellido.Trim(),
-
             Email = email,
-
             UserName = email,
-
             PhoneNumber = dto.Telefono?.Trim(),
-
             Matricula = dto.Matricula?.Trim(),
-
             Activo = true,
-
             FechaCreacion = DateTime.UtcNow,
         };
 
-        var resultadoCreacion = await _userManager.CreateAsync(nutricionista, dto.Password);
+        var resultadoCreacion =
+            await _userManager.CreateAsync(
+                nutricionista,
+                dto.Password
+            );
 
         if (!resultadoCreacion.Succeeded)
         {
-            var errores = string.Join(" | ", resultadoCreacion.Errors.Select(e => e.Description));
+            var errores = string.Join(
+                " | ",
+                resultadoCreacion.Errors.Select(
+                    e => e.Description
+                )
+            );
 
             return new ResultadoAuth
             {
                 Exitoso = false,
-
                 Error = errores,
-
                 TipoError = TipoErrorAuth.Validacion,
             };
         }
 
-        var resultadoRol = await _userManager.AddToRoleAsync(nutricionista, Roles.Nutricionista);
+        var resultadoRol =
+            await _userManager.AddToRoleAsync(
+                nutricionista,
+                Roles.Nutricionista
+            );
 
         if (!resultadoRol.Succeeded)
         {
-            // Evitamos dejar un usuario
-            // creado sin su rol correspondiente.
-
-            var resultadoEliminacion = await _userManager.DeleteAsync(nutricionista);
+            var resultadoEliminacion =
+                await _userManager.DeleteAsync(nutricionista);
 
             if (!resultadoEliminacion.Succeeded)
             {
                 _logger.LogError(
-                    "No se pudo revertir la creación del usuario {UsuarioId}.",
+                    "No se pudo revertir la creación "
+                    + "del usuario {UsuarioId}.",
                     nutricionista.Id
                 );
             }
@@ -114,9 +119,7 @@ public class AuthService : IAuthService
             return new ResultadoAuth
             {
                 Exitoso = false,
-
                 Error = "No se pudo asignar el rol al usuario.",
-
                 TipoError = TipoErrorAuth.ErrorInterno,
             };
         }
@@ -125,34 +128,40 @@ public class AuthService : IAuthService
         // INICIALIZAR CATÁLOGO NUTRICIONAL
         // ======================================
 
-        await InicializarCatalogoSeguroAsync(nutricionista.Id);
+        await InicializarCatalogoSeguroAsync(
+            nutricionista.Id
+        );
 
         // ======================================
         // GENERAR JWT
         // ======================================
 
-        var token = await _tokenService.GenerarTokenAsync(nutricionista);
+        var token =
+            await _tokenService.GenerarTokenAsync(
+                nutricionista
+            );
+
+        // ======================================
+        // VERIFICACIÓN AUTOMÁTICA DE EMAIL
+        // ======================================
+
+        _colaConfirmacionEmail.Encolar(
+            nutricionista.Id
+        );
 
         return new ResultadoAuth
         {
             Exitoso = true,
-
             TipoError = TipoErrorAuth.Ninguno,
 
             Datos = new AuthResponseDto
             {
                 UsuarioId = nutricionista.Id,
-
                 Nombre = nutricionista.Nombre,
-
                 Apellido = nutricionista.Apellido,
-
                 Email = nutricionista.Email!,
-
                 Rol = Roles.Nutricionista,
-
                 Token = token.Token,
-
                 ExpiraEn = token.ExpiraEn,
             },
         };
@@ -162,15 +171,14 @@ public class AuthService : IAuthService
     // LOGIN
     // =========================================
 
-    public async Task<ResultadoAuth> LoginAsync(LoginDto dto)
+    public async Task<ResultadoAuth> LoginAsync(
+        LoginDto dto
+    )
     {
         var email = dto.Email.Trim().ToLowerInvariant();
 
-        var usuario = await _userManager.FindByEmailAsync(email);
-
-        // ======================================
-        // VALIDAR USUARIO
-        // ======================================
+        var usuario =
+            await _userManager.FindByEmailAsync(email);
 
         if (usuario is null)
         {
@@ -181,11 +189,12 @@ public class AuthService : IAuthService
         // VALIDAR CONTRASEÑA Y BLOQUEO
         // ======================================
 
-        var resultadoPassword = await _signInManager.CheckPasswordSignInAsync(
-            usuario,
-            dto.Password,
-            lockoutOnFailure: true
-        );
+        var resultadoPassword =
+            await _signInManager.CheckPasswordSignInAsync(
+                usuario,
+                dto.Password,
+                lockoutOnFailure: true
+            );
 
         if (!resultadoPassword.Succeeded)
         {
@@ -212,7 +221,8 @@ public class AuthService : IAuthService
         // OBTENER ROLES
         // ======================================
 
-        var roles = await _userManager.GetRolesAsync(usuario);
+        var roles =
+            await _userManager.GetRolesAsync(usuario);
 
         var rol = roles.FirstOrDefault();
 
@@ -234,39 +244,31 @@ public class AuthService : IAuthService
 
         if (rol == Roles.Nutricionista)
         {
-            await InicializarCatalogoSeguroAsync(usuario.Id);
+            await InicializarCatalogoSeguroAsync(
+                usuario.Id
+            );
         }
 
         // ======================================
         // GENERAR JWT
         // ======================================
 
-        var token = await _tokenService.GenerarTokenAsync(usuario);
-
-        // ======================================
-        // RESPUESTA
-        // ======================================
+        var token =
+            await _tokenService.GenerarTokenAsync(usuario);
 
         return new ResultadoAuth
         {
             Exitoso = true,
-
             TipoError = TipoErrorAuth.Ninguno,
 
             Datos = new AuthResponseDto
             {
                 UsuarioId = usuario.Id,
-
                 Nombre = usuario.Nombre,
-
                 Apellido = usuario.Apellido,
-
                 Email = usuario.Email!,
-
                 Rol = rol,
-
                 Token = token.Token,
-
                 ExpiraEn = token.ExpiraEn,
             },
         };
@@ -276,26 +278,39 @@ public class AuthService : IAuthService
     // INICIALIZACIÓN SEGURA DEL CATÁLOGO
     // =========================================
 
-    private async Task InicializarCatalogoSeguroAsync(int nutricionistaId)
+    private async Task InicializarCatalogoSeguroAsync(
+        int nutricionistaId
+    )
     {
-        var cronometro = System.Diagnostics.Stopwatch.StartNew();
+        var cronometro =
+            System.Diagnostics.Stopwatch.StartNew();
 
         try
         {
             _logger.LogInformation(
-                "Verificando catálogo del nutricionista {NutricionistaId}.",
+                "Verificando catálogo del nutricionista "
+                + "{NutricionistaId}.",
                 nutricionistaId
             );
 
-            await using var scope = _scopeFactory.CreateAsyncScope();
+            await using var scope =
+                _scopeFactory.CreateAsyncScope();
 
             var catalogoService =
-                scope.ServiceProvider.GetRequiredService<ICatalogoInicialService>();
+                scope.ServiceProvider
+                    .GetRequiredService<ICatalogoInicialService>();
 
-            var resultado = await catalogoService.InicializarAsync(nutricionistaId);
+            var resultado =
+                await catalogoService.InicializarAsync(
+                    nutricionistaId
+                );
 
             _logger.LogInformation(
-                "Catálogo del nutricionista {NutricionistaId}. Estado: {Estado}. Versión: {Version}. Categorías creadas: {Categorias}. Alimentos creados: {Alimentos}. Tiempo: {TiempoMs} ms.",
+                "Catálogo del nutricionista {NutricionistaId}. "
+                + "Estado: {Estado}. Versión: {Version}. "
+                + "Categorías creadas: {Categorias}. "
+                + "Alimentos creados: {Alimentos}. "
+                + "Tiempo: {TiempoMs} ms.",
                 nutricionistaId,
                 resultado.Estado,
                 resultado.Version,
@@ -308,7 +323,8 @@ public class AuthService : IAuthService
         {
             _logger.LogError(
                 ex,
-                "No se pudo inicializar el catálogo del nutricionista {NutricionistaId}.",
+                "No se pudo inicializar el catálogo "
+                + "del nutricionista {NutricionistaId}.",
                 nutricionistaId
             );
         }

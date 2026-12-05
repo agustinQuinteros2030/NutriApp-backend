@@ -9,12 +9,18 @@ namespace NutriApi.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class RecuperacionPasswordController : ControllerBase
+[ResponseCache(
+    NoStore = true,
+    Location = ResponseCacheLocation.None
+)]
+public class RecuperacionPasswordController
+    : ControllerBase
 {
     private readonly IRecuperacionPasswordService _service;
 
-    public RecuperacionPasswordController(IRecuperacionPasswordService service)
+    public RecuperacionPasswordController(
+        IRecuperacionPasswordService service
+    )
     {
         _service = service;
     }
@@ -24,44 +30,48 @@ public class RecuperacionPasswordController : ControllerBase
     // PÚBLICO
     // ==========================================
 
-    /*
-     * Este endpoint se conserva para no romper
-     * clientes/frontend existentes.
-     *
-     * Ya no envía emails.
-     *
-     * Mantiene respuesta genérica para evitar
-     * enumeración de usuarios.
-     */
-
     [AllowAnonymous]
     [EnableRateLimiting("AuthSensitive")]
     [HttpPost("solicitar-recuperacion")]
-    public async Task<IActionResult> SolicitarRecuperacion(
-        [FromBody] SolicitarRecuperacionPasswordDto dto
-    )
+    public async Task<IActionResult>
+        SolicitarRecuperacion(
+            [FromBody] SolicitarRecuperacionPasswordDto dto
+        )
     {
-        var resultado = await _service.SolicitarAsync(dto.Email);
+        var resultado =
+            await _service.SolicitarAsync(dto.Email);
 
         if (!resultado.Exitoso)
         {
             return resultado.TipoError switch
             {
-                TipoErrorRecuperacionPassword.Validacion => BadRequest(
-                    new { error = resultado.Error }
-                ),
+                TipoErrorRecuperacionPassword.Validacion =>
+                    BadRequest(
+                        new
+                        {
+                            error = resultado.Error
+                        }
+                    ),
 
                 _ => StatusCode(
                     StatusCodes.Status500InternalServerError,
-                    new { error = "Ocurrió un error interno." }
-                ),
+                    new
+                    {
+                        error = "Ocurrió un error interno."
+                    }
+                )
             };
         }
 
         return Ok(
             new MensajeRecuperacionPasswordDto
             {
-                Mensaje = "La recuperación de contraseña debe solicitarse a tu nutricionista.",
+                Mensaje =
+                    "Si existe una cuenta habilitada asociada "
+                    + "a ese correo electrónico, recibirás "
+                    + "las instrucciones para recuperar "
+                    + "tu contraseña. Recordá revisar "
+                    + "la carpeta de spam."
             }
         );
     }
@@ -72,8 +82,11 @@ public class RecuperacionPasswordController : ControllerBase
     // ==========================================
 
     [Authorize(Roles = Roles.Nutricionista)]
-    [HttpPost("~/api/pacientes/{pacienteId:int}/recuperacion-password")]
-    public async Task<IActionResult> GenerarRecuperacionPaciente(int pacienteId)
+    [HttpPost(
+        "~/api/pacientes/{pacienteId:int}/recuperacion-password"
+    )]
+    public async Task<IActionResult>
+        GenerarRecuperacionPaciente(int pacienteId)
     {
         var nutricionistaId = ObtenerUsuarioId();
 
@@ -82,7 +95,11 @@ public class RecuperacionPasswordController : ControllerBase
             return Unauthorized();
         }
 
-        var resultado = await _service.GenerarParaPacienteAsync(nutricionistaId.Value, pacienteId);
+        var resultado =
+            await _service.GenerarParaPacienteAsync(
+                nutricionistaId.Value,
+                pacienteId
+            );
 
         if (resultado.Exitoso)
         {
@@ -91,14 +108,29 @@ public class RecuperacionPasswordController : ControllerBase
 
         return resultado.TipoError switch
         {
-            TipoErrorRecuperacionPassword.NoEncontrado => NotFound(new { error = resultado.Error }),
+            TipoErrorRecuperacionPassword.NoEncontrado =>
+                NotFound(
+                    new
+                    {
+                        error = resultado.Error
+                    }
+                ),
 
-            TipoErrorRecuperacionPassword.Validacion => BadRequest(new { error = resultado.Error }),
+            TipoErrorRecuperacionPassword.Validacion =>
+                BadRequest(
+                    new
+                    {
+                        error = resultado.Error
+                    }
+                ),
 
             _ => StatusCode(
                 StatusCodes.Status500InternalServerError,
-                new { error = resultado.Error ?? "Ocurrió un error interno." }
-            ),
+                new
+                {
+                    error = "Ocurrió un error interno."
+                }
+            )
         };
     }
 
@@ -110,32 +142,50 @@ public class RecuperacionPasswordController : ControllerBase
     [AllowAnonymous]
     [EnableRateLimiting("AuthSensitive")]
     [HttpPost("restablecer-password")]
-    public async Task<IActionResult> RestablecerPassword([FromBody] RestablecerPasswordDto dto)
+    public async Task<IActionResult>
+        RestablecerPassword(
+            [FromBody] RestablecerPasswordDto dto
+        )
     {
-        var resultado = await _service.RestablecerAsync(dto);
+        var resultado =
+            await _service.RestablecerAsync(dto);
 
         if (resultado.Exitoso)
         {
             return Ok(
                 new MensajeRecuperacionPasswordDto
                 {
-                    Mensaje = "La contraseña fue actualizada correctamente.",
+                    Mensaje =
+                        "La contraseña fue actualizada correctamente."
                 }
             );
         }
 
         return resultado.TipoError switch
         {
-            TipoErrorRecuperacionPassword.TokenInvalido => BadRequest(
-                new { error = resultado.Error }
-            ),
+            TipoErrorRecuperacionPassword.TokenInvalido =>
+                BadRequest(
+                    new
+                    {
+                        error = resultado.Error
+                    }
+                ),
 
-            TipoErrorRecuperacionPassword.Validacion => BadRequest(new { error = resultado.Error }),
+            TipoErrorRecuperacionPassword.Validacion =>
+                BadRequest(
+                    new
+                    {
+                        error = resultado.Error
+                    }
+                ),
 
             _ => StatusCode(
                 StatusCodes.Status500InternalServerError,
-                new { error = "Ocurrió un error interno." }
-            ),
+                new
+                {
+                    error = "Ocurrió un error interno."
+                }
+            )
         };
     }
 
@@ -145,9 +195,15 @@ public class RecuperacionPasswordController : ControllerBase
 
     private int? ObtenerUsuarioId()
     {
-        var claim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var claim =
+            User.FindFirstValue(
+                ClaimTypes.NameIdentifier
+            );
 
-        if (!int.TryParse(claim, out var id))
+        if (
+            !int.TryParse(claim, out var id)
+            || id <= 0
+        )
         {
             return null;
         }

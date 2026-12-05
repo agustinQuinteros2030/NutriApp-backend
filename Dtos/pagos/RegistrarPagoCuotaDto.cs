@@ -2,6 +2,7 @@
 
 public class RegistrarPagoCuotaDto
 {
+    public Guid ClaveIdempotencia { get; set; }
     public decimal Monto { get; set; }
 
     public DateOnly FechaPago { get; set; }

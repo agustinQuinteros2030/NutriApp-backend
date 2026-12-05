@@ -7,6 +7,7 @@ using NutriApp.Models.Catalogo;
 using NutriApp.Models.Competencias;
 using NutriApp.Models.ControlSeguimiento;
 using NutriApp.Models.Dietas;
+using NutriApp.Models.Email;
 using NutriApp.Models.Mensajes;
 using NutriApp.Models.Notificaciones;
 using NutriApp.Models.Pacientes;
@@ -114,6 +115,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
     public DbSet<CuotaPaciente> CuotasPacientes { get; set; }
 
+    public DbSet<RecordatorioCuota> RecordatoriosCuotas { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // MUY IMPORTANTE porque usamos Identity
@@ -146,6 +149,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         ConfigurarCatalogoIniciacion(modelBuilder);
         ConfigurarSolicitudesCompetencias(modelBuilder);
         ConfigurarCuotasPacientes(modelBuilder);
+        ConfigurarRecordatoriosCuotas(modelBuilder);
+        ConfigurarConsumosEmailDiarios(modelBuilder);
     }
 
     private static void ConfigurarSolicitudesCompetencias(ModelBuilder modelBuilder)
@@ -946,6 +951,34 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         });
     }
 
+
+    private static void ConfigurarConsumosEmailDiarios(
+    ModelBuilder modelBuilder
+)
+    {
+        modelBuilder.Entity<ConsumoEmailDiario>(entity =>
+        {
+            entity.HasKey(c => c.FechaUtc);
+
+            entity.Property(c => c.CantidadIntentos)
+                .IsRequired();
+
+            entity.Property(c => c.FechaActualizacionUtc)
+                .IsRequired();
+
+            entity.ToTable(
+                "ConsumosEmailDiarios",
+                tabla =>
+                {
+                    tabla.HasCheckConstraint(
+                        "CK_ConsumosEmailDiarios_CantidadIntentos",
+                        "\"CantidadIntentos\" >= 0"
+                    );
+                }
+            );
+        });
+    }
+
     // ==========================================================
     // CONTROL DE SEGUIMIENTO
     // ==========================================================
@@ -1048,6 +1081,60 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         });
     }
 
+
+    private static void ConfigurarRecordatoriosCuotas(
+    ModelBuilder modelBuilder
+)
+    {
+        modelBuilder.Entity<RecordatorioCuota>(entity =>
+        {
+            entity.ToTable("RecordatoriosCuotas");
+
+            entity.HasKey(r => new
+            {
+                r.CuotaPacienteId,
+                r.FechaVencimiento
+            });
+
+            entity
+                .HasOne(r => r.CuotaPaciente)
+                .WithMany()
+                .HasForeignKey(r => r.CuotaPacienteId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.Property(r => r.Estado)
+                .IsRequired()
+                .HasMaxLength(30);
+
+            entity.Property(r => r.FechaReservaUtc)
+                .IsRequired();
+
+            entity.HasIndex(r => r.FechaReservaUtc);
+
+            entity.ToTable(
+                "RecordatoriosCuotas",
+                tabla =>
+                {
+                    tabla.HasCheckConstraint(
+                        "CK_RecordatoriosCuotas_Estado",
+                        """
+                    "Estado" IN (
+                        'Reservado',
+                        'Aceptado',
+                        'Rechazado',
+                        'Incierto',
+                        'Omitido',
+                        'NoConfigurado'
+                    )
+                    """
+                    );
+                }
+            );
+        });
+    }
+
+
+
     private static void ConfigurarCuotasPacientes(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<CuotaPaciente>(entity =>
@@ -1102,9 +1189,33 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             entity
                 .HasOne(p => p.CuotaPaciente)
                 .WithMany(c => c.Pagos)
-                .HasForeignKey(p => new { p.CuotaPacienteId, p.PacienteId })
-                .HasPrincipalKey(c => new { c.Id, c.PacienteId })
+                .HasForeignKey(p => new
+                {
+                    p.CuotaPacienteId,
+                    p.PacienteId
+                })
+                .HasPrincipalKey(c => new
+                {
+                    c.Id,
+                    c.PacienteId
+                })
                 .OnDelete(DeleteBehavior.Restrict);
+
+            // ==========================================
+            // IDEMPOTENCIA DE PAGOS
+            // ==========================================
+
+            entity
+                .HasIndex(p => new
+                {
+                    p.PacienteId,
+                    p.ClaveIdempotencia
+                })
+                .IsUnique()
+                .HasDatabaseName(
+                    "UX_PagosPacientes_Paciente_ClaveIdempotencia"
+                )
+                .HasFilter("\"ClaveIdempotencia\" IS NOT NULL");
         });
     }
 

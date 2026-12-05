@@ -62,6 +62,37 @@ public class ActivacionCuentaController : ControllerBase
     }
 
     // ==========================================
+    // ENVIAR ACTIVACIÓN POR EMAIL
+    // NUTRICIONISTA
+    // ==========================================
+
+    [Authorize(Roles = Roles.Nutricionista)]
+    [EnableRateLimiting("AuthSensitive")]
+    [HttpPost("pacientes/{pacienteId:int}/activacion/email")]
+    public async Task<IActionResult> EnviarActivacionEmail(
+        int pacienteId,
+        CancellationToken cancellationToken
+    )
+    {
+        var nutricionistaId = ObtenerUsuarioId();
+
+        if (!nutricionistaId.HasValue)
+        {
+            return Unauthorized();
+        }
+
+        var resultado =
+            await _service.EnviarActivacionEmailAsync(
+                nutricionistaId.Value,
+                pacienteId,
+                cancellationToken
+            );
+
+        return Responder(resultado);
+    }
+
+
+    // ==========================================
     // ACTIVAR CUENTA
     // PÚBLICO
     // ==========================================
@@ -96,7 +127,9 @@ public class ActivacionCuentaController : ControllerBase
     // RESPUESTA
     // ==========================================
 
-    private IActionResult Responder<T>(ResultadoActivacionCuenta<T> resultado)
+    private IActionResult Responder<T>(
+     ResultadoActivacionCuenta<T> resultado
+ )
     {
         if (resultado.Exitoso)
         {
@@ -105,16 +138,41 @@ public class ActivacionCuentaController : ControllerBase
 
         return resultado.TipoError switch
         {
-            TipoErrorActivacionCuenta.NoEncontrado => NotFound(new { error = resultado.Error }),
+            TipoErrorActivacionCuenta.NoEncontrado =>
+                NotFound(new
+                {
+                    error = resultado.Error
+                }),
 
-            TipoErrorActivacionCuenta.Validacion => BadRequest(new { error = resultado.Error }),
+            TipoErrorActivacionCuenta.Validacion =>
+                BadRequest(new
+                {
+                    error = resultado.Error
+                }),
 
-            TipoErrorActivacionCuenta.TokenInvalido => BadRequest(new { error = resultado.Error }),
+            TipoErrorActivacionCuenta.TokenInvalido =>
+                BadRequest(new
+                {
+                    error = resultado.Error
+                }),
 
-            _ => StatusCode(
-                StatusCodes.Status500InternalServerError,
-                new { error = resultado.Error ?? "Ocurrió un error interno." }
-            ),
+            TipoErrorActivacionCuenta.ServicioEmail =>
+                StatusCode(
+                    StatusCodes.Status503ServiceUnavailable,
+                    new
+                    {
+                        error = resultado.Error
+                    }
+                ),
+
+            _ =>
+                StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new
+                    {
+                        error = "Ocurrió un error interno."
+                    }
+                )
         };
     }
 }

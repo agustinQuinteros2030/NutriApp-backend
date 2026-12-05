@@ -22,6 +22,8 @@ public class PagoPaciente
 
     public int? CuotaPacienteId { get; set; }
 
+    public Guid? ClaveIdempotencia { get; set; }
+
     public CuotaPaciente? CuotaPaciente { get; set; }
 
     // Navegación

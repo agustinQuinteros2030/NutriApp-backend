@@ -1,5 +1,3 @@
-using System.Security.Claims;
-using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -15,9 +13,11 @@ using NutriApi.Services.Auth;
 using NutriApi.Services.Calendario;
 using NutriApi.Services.CatalogoInicial;
 using NutriApi.Services.Competencias;
+using NutriApi.Services.ConfirmacionEmail;
 using NutriApi.Services.ControlSeguimiento;
 using NutriApi.Services.Dashboard;
 using NutriApi.Services.Dietas;
+using NutriApi.Services.Email;
 using NutriApi.Services.Equivalencias;
 using NutriApi.Services.Mensajes;
 using NutriApi.Services.MiPerfil;
@@ -36,28 +36,32 @@ using NutriApi.Services.SustitucionesNutricionales;
 using NutriApi.Services.Turnos;
 using NutriApp.Data;
 using QuestPDF.Infrastructure;
+using System.Security.Claims;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
 QuestPDF.Settings.License = LicenseType.Community;
 
 // =====================================
-// CONFIGURACIÓN DE EMAIL
+// CONFIGURACIÓN
 // =====================================
 
-builder.Services.Configure<EmailOpciones>(builder.Configuration.GetSection(EmailOpciones.Seccion));
+builder.Services.Configure<EmailOpciones>(
+    builder.Configuration.GetSection(
+        EmailOpciones.Seccion
+    )
+);
 
-// =====================================
-// CONTROLLERS
-// =====================================
+builder.Services.Configure<AplicacionOpciones>(
+    builder.Configuration.GetSection(
+        AplicacionOpciones.Seccion
+    )
+);
 
 builder.Services.AddControllers();
 
 builder.Services.AddProblemDetails();
-
-// =====================================
-// OPEN API
-// =====================================
 
 builder.Services.AddOpenApi();
 
@@ -65,110 +69,110 @@ builder.Services.AddOpenApi();
 // BASE DE DATOS - SUPABASE
 // =====================================
 
-// =====================================
-// BASE DE DATOS - SUPABASE
-// =====================================
-
 var connectionString =
-    builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("No se encontró DefaultConnection.");
+    builder.Configuration.GetConnectionString(
+        "DefaultConnection"
+    )
+    ?? throw new InvalidOperationException(
+        "No se encontró DefaultConnection."
+    );
 
-// =====================================
-// CONFIGURACIÓN DEL POOL NPGSQL
-// =====================================
+var connectionBuilder =
+    new NpgsqlConnectionStringBuilder(
+        connectionString
+    )
+    {
+        Pooling = true,
 
-var connectionBuilder = new NpgsqlConnectionStringBuilder(connectionString)
-{
-    // Reutilizar conexiones.
-    Pooling = true,
+        MaxPoolSize = 5,
 
-    // Límite inicial conservador para desarrollo.
-    MaxPoolSize = 5,
+        MinPoolSize = 0,
 
-    // No mantener conexiones mínimas obligatorias.
-    MinPoolSize = 0,
-
-    // Liberar conexiones inactivas después de 30 segundos.
-    ConnectionIdleLifetime = 30,
-};
+        ConnectionIdleLifetime = 30
+    };
 
 // =====================================
 // ENTITY FRAMEWORK CORE
 // =====================================
 
-builder.Services.AddDbContext<NutriAppDbContext>(options =>
-{
-    options.UseNpgsql(
-        connectionBuilder.ConnectionString,
-        npgsqlOptions =>
-        {
-            npgsqlOptions.EnableRetryOnFailure(
-                maxRetryCount: 5,
-                maxRetryDelay: TimeSpan.FromSeconds(5),
-                errorCodesToAdd: null
-            );
-        }
-    );
-});
+builder.Services.AddDbContext<NutriAppDbContext>(
+    options =>
+    {
+        options.UseNpgsql(
+            connectionBuilder.ConnectionString,
+            npgsqlOptions =>
+            {
+                npgsqlOptions.EnableRetryOnFailure(
+                    maxRetryCount: 5,
+                    maxRetryDelay: TimeSpan.FromSeconds(5),
+                    errorCodesToAdd: null
+                );
+            }
+        );
+    }
+);
 
 // =====================================
 // IDENTITY
 // =====================================
 
-builder
-    .Services.AddIdentity<UsuarioAplicacion, IdentityRole<int>>(options =>
-    {
-        // -----------------------------
-        // USUARIO
-        // -----------------------------
+builder.Services
+    .AddIdentity<UsuarioAplicacion, IdentityRole<int>>(
+        options =>
+        {
+            options.User.RequireUniqueEmail = true;
 
-        options.User.RequireUniqueEmail = true;
+            // PASSWORD
 
-        // -----------------------------
-        // PASSWORD
-        // -----------------------------
+            options.Password.RequiredLength = 8;
 
-        options.Password.RequiredLength = 8;
+            options.Password.RequireDigit = true;
 
-        options.Password.RequireDigit = true;
+            options.Password.RequireLowercase = true;
 
-        options.Password.RequireLowercase = true;
+            options.Password.RequireUppercase = true;
 
-        options.Password.RequireUppercase = true;
+            options.Password.RequireNonAlphanumeric = false;
 
-        options.Password.RequireNonAlphanumeric = false;
+            // BLOQUEO DE CUENTA
 
-        // -----------------------------
-        // BLOQUEO DE CUENTA
-        // -----------------------------
+            options.Lockout.AllowedForNewUsers = true;
 
-        options.Lockout.AllowedForNewUsers = true;
+            options.Lockout.MaxFailedAccessAttempts = 5;
 
-        options.Lockout.MaxFailedAccessAttempts = 5;
+            options.Lockout.DefaultLockoutTimeSpan =
+                TimeSpan.FromMinutes(15);
 
-        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-    })
+            // PROVEEDOR DE RECUPERACIÓN
+
+            options.Tokens.PasswordResetTokenProvider =
+                RecuperacionPasswordTokenProvider.NombreProveedor;
+        }
+    )
     .AddEntityFrameworkStores<NutriAppDbContext>()
-    .AddDefaultTokenProviders();
+    .AddDefaultTokenProviders()
+    .AddTokenProvider<RecuperacionPasswordTokenProvider>(
+        RecuperacionPasswordTokenProvider.NombreProveedor
+    );
 
 // =====================================
 // TOKENS DE IDENTITY
 // =====================================
-//
-// Aplica a los tokens generados mediante
-// los providers por defecto de Identity.
-//
-// Actualmente:
-// - activación de cuenta
-// - recuperación de contraseña
-//
-// Ambos utilizan password reset tokens.
-// =====================================
 
-builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
-{
-    options.TokenLifespan = TimeSpan.FromHours(24);
-});
+// Proveedor predeterminado: activación de cuenta.
+
+builder.Services.Configure<DataProtectionTokenProviderOptions>(
+    options =>
+    {
+        options.TokenLifespan = TimeSpan.FromHours(24);
+    }
+);
+
+// Proveedor personalizado: recuperación de contraseña.
+
+builder.Services.AddOptions<
+    RecuperacionPasswordTokenOptions
+>();
 
 // =====================================
 // JWT
@@ -176,31 +180,46 @@ builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
 
 var jwtKey =
     builder.Configuration["Jwt:Key"]
-    ?? throw new InvalidOperationException("No se encontró Jwt:Key.");
+    ?? throw new InvalidOperationException(
+        "No se encontró Jwt:Key."
+    );
 
 var jwtIssuer =
     builder.Configuration["Jwt:Issuer"]
-    ?? throw new InvalidOperationException("No se encontró Jwt:Issuer.");
+    ?? throw new InvalidOperationException(
+        "No se encontró Jwt:Issuer."
+    );
 
 var jwtAudience =
     builder.Configuration["Jwt:Audience"]
-    ?? throw new InvalidOperationException("No se encontró Jwt:Audience.");
+    ?? throw new InvalidOperationException(
+        "No se encontró Jwt:Audience."
+    );
 
-var jwtExpirationMinutes = builder.Configuration.GetValue<int?>("Jwt:ExpirationMinutes") ?? 60;
+var jwtExpirationMinutes =
+    builder.Configuration.GetValue<int?>(
+        "Jwt:ExpirationMinutes"
+    ) ?? 60;
 
 if (string.IsNullOrWhiteSpace(jwtIssuer))
 {
-    throw new InvalidOperationException("Jwt:Issuer no puede estar vacío.");
+    throw new InvalidOperationException(
+        "Jwt:Issuer no puede estar vacío."
+    );
 }
 
 if (string.IsNullOrWhiteSpace(jwtAudience))
 {
-    throw new InvalidOperationException("Jwt:Audience no puede estar vacío.");
+    throw new InvalidOperationException(
+        "Jwt:Audience no puede estar vacío."
+    );
 }
 
 if (jwtExpirationMinutes <= 0)
 {
-    throw new InvalidOperationException("Jwt:ExpirationMinutes debe ser mayor a cero.");
+    throw new InvalidOperationException(
+        "Jwt:ExpirationMinutes debe ser mayor a cero."
+    );
 }
 
 byte[] jwtKeyBytes;
@@ -211,94 +230,103 @@ try
 }
 catch (FormatException)
 {
-    throw new InvalidOperationException("Jwt:Key debe tener un formato Base64 válido.");
+    throw new InvalidOperationException(
+        "Jwt:Key debe tener un formato Base64 válido."
+    );
 }
 
 if (jwtKeyBytes.Length < 32)
 {
-    throw new InvalidOperationException("Jwt:Key debe contener al menos 256 bits.");
+    throw new InvalidOperationException(
+        "Jwt:Key debe contener al menos 256 bits."
+    );
 }
 
-builder
-    .Services.AddAuthentication(options =>
+// =====================================
+// AUTENTICACIÓN JWT
+// =====================================
+
+builder.Services
+    .AddAuthentication(options =>
     {
-        options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+        options.DefaultAuthenticateScheme =
+            JwtBearerDefaults.AuthenticationScheme;
 
-        options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+        options.DefaultChallengeScheme =
+            JwtBearerDefaults.AuthenticationScheme;
 
-        options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
+        options.DefaultScheme =
+            JwtBearerDefaults.AuthenticationScheme;
     })
     .AddJwtBearer(options =>
     {
-        // =====================================
-        // VALIDACIÓN NORMAL DEL JWT
-        // =====================================
+        options.TokenValidationParameters =
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
 
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
+                ValidateAudience = true,
 
-            ValidateAudience = true,
+                ValidateLifetime = true,
 
-            ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
 
-            ValidateIssuerSigningKey = true,
+                RequireSignedTokens = true,
 
-            RequireSignedTokens = true,
+                RequireExpirationTime = true,
 
-            RequireExpirationTime = true,
+                ValidIssuer = jwtIssuer,
 
-            ValidIssuer = jwtIssuer,
+                ValidAudience = jwtAudience,
 
-            ValidAudience = jwtAudience,
+                IssuerSigningKey =
+                    new SymmetricSecurityKey(jwtKeyBytes),
 
-            IssuerSigningKey = new SymmetricSecurityKey(jwtKeyBytes),
+                ValidAlgorithms =
+                    new[]
+                    {
+                        SecurityAlgorithms.HmacSha256
+                    },
 
-            ValidAlgorithms = new[] { SecurityAlgorithms.HmacSha256 },
-
-            ClockSkew = TimeSpan.Zero,
-        };
-
-        // =====================================
-        // VALIDACIÓN DEL USUARIO
-        // =====================================
+                ClockSkew = TimeSpan.Zero
+            };
 
         options.Events = new JwtBearerEvents
         {
             OnTokenValidated = async context =>
             {
-                // -------------------------
-                // USER ID DEL TOKEN
-                // -------------------------
+                var usuarioId =
+                    context.Principal?
+                        .FindFirst(
+                            ClaimTypes.NameIdentifier
+                        )?
+                        .Value;
 
-                var usuarioId = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+                var stampToken =
+                    context.Principal?
+                        .FindFirst("security_stamp")?
+                        .Value;
 
-                // -------------------------
-                // SECURITY STAMP DEL TOKEN
-                // -------------------------
-
-                var stampToken = context.Principal?.FindFirst("security_stamp")?.Value;
-
-                if (string.IsNullOrWhiteSpace(usuarioId) || string.IsNullOrWhiteSpace(stampToken))
+                if (
+                    string.IsNullOrWhiteSpace(usuarioId)
+                    || string.IsNullOrWhiteSpace(stampToken)
+                )
                 {
                     context.Fail("Token inválido.");
 
                     return;
                 }
 
-                // -------------------------
-                // USER MANAGER
-                // -------------------------
+                var userManager =
+                    context.HttpContext.RequestServices
+                        .GetRequiredService<
+                            UserManager<UsuarioAplicacion>
+                        >();
 
-                var userManager = context.HttpContext.RequestServices.GetRequiredService<
-                    UserManager<UsuarioAplicacion>
-                >();
-
-                // -------------------------
-                // USUARIO ACTUAL
-                // -------------------------
-
-                var usuario = await userManager.FindByIdAsync(usuarioId);
+                var usuario =
+                    await userManager.FindByIdAsync(
+                        usuarioId
+                    );
 
                 if (usuario is null)
                 {
@@ -307,16 +335,6 @@ builder
                     return;
                 }
 
-                // -------------------------
-                // USUARIO DESACTIVADO
-                // -------------------------
-
-                /*
-                 * Esto hace que desactivar
-                 * una cuenta invalide también
-                 * los JWT existentes.
-                 */
-
                 if (!usuario.Activo)
                 {
                     context.Fail("Usuario desactivado.");
@@ -324,33 +342,24 @@ builder
                     return;
                 }
 
-                // -------------------------
-                // SECURITY STAMP ACTUAL
-                // -------------------------
+                var stampActual =
+                    await userManager.GetSecurityStampAsync(
+                        usuario
+                    );
 
-                var stampActual = await userManager.GetSecurityStampAsync(usuario);
-
-                /*
-                 * JWT:
-                 * security_stamp = ABC
-                 *
-                 * Identity actual:
-                 * security_stamp = XYZ
-                 *
-                 * Si no coinciden, hubo un
-                 * cambio de seguridad.
-                 *
-                 * Ejemplo:
-                 * cambio/reset de contraseña.
-                 */
-
-                if (!string.Equals(stampToken, stampActual, StringComparison.Ordinal))
+                if (
+                    !string.Equals(
+                        stampToken,
+                        stampActual,
+                        StringComparison.Ordinal
+                    )
+                )
                 {
                     context.Fail("Token revocado.");
 
                     return;
                 }
-            },
+            }
         };
     });
 
@@ -360,47 +369,29 @@ builder
 
 builder.Services.AddAuthorization(options =>
 {
-    /*
-     * Todos los endpoints requieren un
-     * usuario autenticado por defecto.
-     *
-     * Solamente quedan públicos aquellos
-     * marcados explícitamente con
-     * [AllowAnonymous].
-     */
-
-    options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+    options.FallbackPolicy =
+        new AuthorizationPolicyBuilder()
+            .RequireAuthenticatedUser()
+            .Build();
 });
 
 // =====================================
 // RATE LIMITING
 // =====================================
-//
-// Esta política NO se aplica globalmente.
-//
-// Solamente se aplica a endpoints que tengan:
-//
-// [EnableRateLimiting("AuthSensitive")]
-//
-// Ejemplo:
-// - login
-// - solicitar recuperación
-// - restablecer contraseña
-// - activar cuenta
-//
-// Límite actual:
-// 5 requests / minuto / IP
-// =====================================
 
 builder.Services.AddRateLimiter(options =>
 {
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.RejectionStatusCode =
+        StatusCodes.Status429TooManyRequests;
 
     options.AddPolicy(
         "AuthSensitive",
         httpContext =>
         {
-            var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            var ip =
+                httpContext.Connection.RemoteIpAddress?
+                    .ToString()
+                ?? "unknown";
 
             return RateLimitPartition.GetFixedWindowLimiter(
                 partitionKey: ip,
@@ -412,9 +403,10 @@ builder.Services.AddRateLimiter(options =>
 
                     QueueLimit = 0,
 
-                    QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                    QueueProcessingOrder =
+                        QueueProcessingOrder.OldestFirst,
 
-                    AutoReplenishment = true,
+                    AutoReplenishment = true
                 }
             );
         }
@@ -422,209 +414,378 @@ builder.Services.AddRateLimiter(options =>
 });
 
 // =====================================
-// SERVICIOS
+// AUTENTICACIÓN
 // =====================================
 
-// -----------------------------
-// AUTENTICACIÓN
-// -----------------------------
+builder.Services.AddScoped<
+    ITokenService,
+    TokenService
+>();
 
-builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<
+    IAuthService,
+    AuthService
+>();
 
-builder.Services.AddScoped<IAuthService, AuthService>();
+// =====================================
+// EMAIL - BREVO
+// =====================================
 
-// -----------------------------
-// EMAIL
-// -----------------------------
+builder.Services
+    .AddHttpClient<IEmailService, BrevoEmailService>(
+        client =>
+        {
+            client.BaseAddress =
+                new Uri("https://api.brevo.com/");
 
-// -----------------------------
+            client.Timeout =
+                TimeSpan.FromSeconds(15);
+        }
+    )
+    .ConfigurePrimaryHttpMessageHandler(() =>
+        new HttpClientHandler
+        {
+            AllowAutoRedirect = false
+        }
+    )
+    .RedactLoggedHeaders(
+        new[] { "api-key" }
+    );
+
+// =====================================
 // PACIENTES
-// -----------------------------
+// =====================================
 
-builder.Services.AddScoped<IPacienteService, PacienteService>();
+builder.Services.AddScoped<
+    IPacienteService,
+    PacienteService
+>();
 
-// -----------------------------
-// CATEGORÍAS DE ALIMENTOS
-// -----------------------------
+// =====================================
+// CATEGORÍAS Y ALIMENTOS
+// =====================================
 
-builder.Services.AddScoped<ICategoriaAlimentoService, CategoriaAlimentoService>();
+builder.Services.AddScoped<
+    ICategoriaAlimentoService,
+    CategoriaAlimentoService
+>();
 
-// -----------------------------
-// ALIMENTOS
-// -----------------------------
+builder.Services.AddScoped<
+    IAlimentoService,
+    AlimentoService
+>();
 
-builder.Services.AddScoped<IAlimentoService, AlimentoService>();
+builder.Services.AddScoped<
+    IEquivalenciaService,
+    EquivalenciaService
+>();
 
-// -----------------------------
-// EQUIVALENCIAS
-// -----------------------------
-
-builder.Services.AddScoped<IEquivalenciaService, EquivalenciaService>();
-
-// -----------------------------
+// =====================================
 // DIETAS
-// -----------------------------
+// =====================================
 
-builder.Services.AddScoped<IDietaService, DietaService>();
+builder.Services.AddScoped<
+    IDietaService,
+    DietaService
+>();
 
-// -----------------------------
-// COMIDAS
-// -----------------------------
+builder.Services.AddScoped<
+    IComidaService,
+    ComidaService
+>();
 
-builder.Services.AddScoped<IComidaService, ComidaService>();
+builder.Services.AddScoped<
+    IOpcionComidaService,
+    OpcionComidaService
+>();
 
-// -----------------------------
-// OPCIONES / ITEMS
-// -----------------------------
+builder.Services.AddScoped<
+    IAlternativaItemComidaService,
+    AlternativaItemComidaService
+>();
 
-builder.Services.AddScoped<IOpcionComidaService, OpcionComidaService>();
+builder.Services.AddScoped<
+    IComplementoDietaService,
+    ComplementoDietaService
+>();
 
-// -----------------------------
-// ALTERNATIVAS
-// -----------------------------
+// =====================================
+// NOTAS
+// =====================================
 
-builder.Services.AddScoped<IAlternativaItemComidaService, AlternativaItemComidaService>();
+builder.Services.AddScoped<
+    INotaPacienteService,
+    NotaPacienteService
+>();
 
-// -----------------------------
-// NOTAS DE PACIENTES
-// -----------------------------
-
-builder.Services.AddScoped<INotaPacienteService, NotaPacienteService>();
-
-// -----------------------------
-// COMPLEMENTOS DE DIETA
-// -----------------------------
-
-builder.Services.AddScoped<IComplementoDietaService, ComplementoDietaService>();
-
-// -----------------------------
+// =====================================
 // PAGOS
-// -----------------------------
+// =====================================
 
-builder.Services.AddScoped<IPagoPacienteService, PagoPacienteService>();
+builder.Services.AddScoped<
+    IPagoPacienteService,
+    PagoPacienteService
+>();
 
-// -----------------------------
+// =====================================
 // PLAN DEL PACIENTE
-// -----------------------------
+// =====================================
 
-builder.Services.AddScoped<IPlanPacienteService, PlanPacienteService>();
+builder.Services.AddScoped<
+    IPlanPacienteService,
+    PlanPacienteService
+>();
 
-// -----------------------------
+// =====================================
 // ACTIVACIÓN DE CUENTA
-// -----------------------------
+// =====================================
 
-builder.Services.AddScoped<IActivacionCuentaService, ActivacionCuentaService>();
+builder.Services.AddScoped<
+    IActivacionCuentaService,
+    ActivacionCuentaService
+>();
 
-// -----------------------------
+// =====================================
 // PERFIL DEL PACIENTE
-// -----------------------------
+// =====================================
 
-builder.Services.AddScoped<IPerfilPacienteService, PerfilPacienteService>();
+builder.Services.AddScoped<
+    IPerfilPacienteService,
+    PerfilPacienteService
+>();
 
-// -----------------------------
-// REGISTRO DIARIO DEL PACIENTE
-// -----------------------------
+// =====================================
+// REGISTRO DIARIO
+// =====================================
 
-builder.Services.AddScoped<IRegistroDiarioService, RegistroDiarioService>();
+builder.Services.AddScoped<
+    IRegistroDiarioService,
+    RegistroDiarioService
+>();
 
-// -----------------------------
+// =====================================
 // SEGUIMIENTO SEMANAL
-// -----------------------------
+// =====================================
 
-builder.Services.AddScoped<ISeguimientoSemanalService, SeguimientoSemanalService>();
+builder.Services.AddScoped<
+    ISeguimientoSemanalService,
+    SeguimientoSemanalService
+>();
 
-// -----------------------------
-// RECUPERACIÓN DE PASSWORD
-// -----------------------------
+// =====================================
+// RECUPERACIÓN DE CONTRASEÑA
+// =====================================
 
-builder.Services.AddScoped<IRecuperacionPasswordService, RecuperacionPasswordService>();
+builder.Services.AddScoped<
+    IRecuperacionPasswordService,
+    RecuperacionPasswordService
+>();
 
-// -----------------------------
-// CONFIGURACIÓN DE APLICACIÓN
-// -----------------------------
+builder.Services.AddSingleton<
+    ColaRecuperacionPassword
+>();
 
-builder.Services.Configure<AplicacionOpciones>(
-    builder.Configuration.GetSection(AplicacionOpciones.Seccion)
+builder.Services.AddHostedService<
+    RecuperacionPasswordWorker
+>();
+
+// =====================================
+// DASHBOARD
+// =====================================
+
+builder.Services.AddScoped<
+    IDashboardNutricionistaService,
+    DashboardNutricionistaService
+>();
+
+// =====================================
+// NOTIFICACIONES
+// =====================================
+
+builder.Services.AddScoped<
+    INotificacionService,
+    NotificacionService
+>();
+
+// =====================================
+// TURNOS
+// =====================================
+
+builder.Services.AddScoped<
+    ITurnoService,
+    TurnoService
+>();
+
+// =====================================
+// PDF
+// =====================================
+
+builder.Services.AddScoped<
+    IDietaPdfService,
+    DietaPdfService
+>();
+
+// =====================================
+// PLANTILLAS DE DIETAS
+// =====================================
+
+builder.Services.AddScoped<
+    IPlantillaDietaService,
+    PlantillaDietaService
+>();
+
+// =====================================
+// CONTROL DE SEGUIMIENTO
+// =====================================
+
+builder.Services.AddScoped<
+    IControlSeguimientoService,
+    ControlSeguimientoService
+>();
+
+builder.Services.AddScoped<
+    IMensajePacienteService,
+    MensajePacienteService
+>();
+
+// =====================================
+// ACTIVACIÓN PROGRAMADA DE DIETAS
+// =====================================
+
+builder.Services.AddHostedService<
+    ActivacionProgramadaDietasWorker
+>();
+
+// =====================================
+// SUSTITUCIONES NUTRICIONALES
+// =====================================
+
+builder.Services.AddScoped<
+    ISustitucionNutricionalService,
+    SustitucionNutricionalService
+>();
+
+builder.Services.AddScoped<
+    IAplicarSustitucionService,
+    AplicarSustitucionService
+>();
+
+// =====================================
+// COMPETENCIAS
+// =====================================
+
+builder.Services.AddScoped<
+    ICompetenciaService,
+    CompetenciaService
+>();
+
+builder.Services.AddScoped<
+    ISolicitudCompetenciaService,
+    SolicitudCompetenciaService
+>();
+
+// =====================================
+// CATÁLOGO INICIAL
+// =====================================
+
+builder.Services.AddSingleton<
+    CatalogoInicialProvider
+>();
+
+builder.Services.AddScoped<
+    ICatalogoInicialService,
+    CatalogoInicialService
+>();
+
+// =====================================
+// CALENDARIO
+// =====================================
+
+builder.Services.AddScoped<
+    ICalendarioService,
+    CalendarioService
+>();
+
+// =====================================
+// PAGOS Y COBROS
+// =====================================
+
+builder.Services.AddScoped<
+    ICuotaPacienteService,
+    CuotaPacienteService
+>();
+
+builder.Services.AddScoped<
+    IGestionCobrosService,
+    GestionCobrosService
+>();
+
+builder.Services.AddScoped<
+    IAvisoCobroPacienteService,
+    AvisoCobroPacienteService
+>();
+
+
+// ==========================================
+// RECORDATORIOS AUTOMÁTICOS DE CUOTAS
+// ==========================================
+
+builder.Services.Configure<
+    RecordatoriosCuotasOpciones
+>(
+    builder.Configuration.GetSection(
+        RecordatoriosCuotasOpciones.Seccion
+    )
 );
 
-// -----------------------------
-// DASHBOARD NUTRICIONISTA
-// -----------------------------
+builder.Services.AddScoped<
+    RecordatorioCuotaService
+>();
 
-builder.Services.AddScoped<IDashboardNutricionistaService, DashboardNutricionistaService>();
-
-// -----------------------------
-// NOTIFICACIONES
-// -----------------------------
-
-builder.Services.AddScoped<INotificacionService, NotificacionService>();
-
-// -----------------------------
-// TURNOS
-// -----------------------------
-
-builder.Services.AddScoped<ITurnoService, TurnoService>();
-
-// -----------------------------
-// DIETAPDF
-//
-builder.Services.AddScoped<IDietaPdfService, DietaPdfService>();
-
-// -----------------------------
-// PLANTILLAS DE DIETA
-// -----------------------------
-
-builder.Services.AddScoped<IPlantillaDietaService, PlantillaDietaService>();
-
-// -----------------------------
-// CONTROL DE SEGUIMIENTO
-// -----------------------------
-
-builder.Services.AddScoped<IControlSeguimientoService, ControlSeguimientoService>();
-
-builder.Services.AddScoped<IMensajePacienteService, MensajePacienteService>();
-
-builder.Services.AddHostedService<ActivacionProgramadaDietasWorker>();
-
-builder.Services.AddScoped<ISustitucionNutricionalService, SustitucionNutricionalService>();
-
-builder.Services.AddScoped<IAplicarSustitucionService, AplicarSustitucionService>();
-
-builder.Services.AddScoped<ICompetenciaService, CompetenciaService>();
+builder.Services.AddHostedService<
+    RecordatorioCuotaWorker
+>();
 
 // ==========================================
-// CATÁLOGO INICIAL DE NUTRICIONISTAS
+// CONFIRMACIÓN DE EMAIL
 // ==========================================
 
+builder.Services.AddScoped<
+    IConfirmacionEmailService,
+    ConfirmacionEmailService
+>();
 
-builder.Services.AddSingleton<CatalogoInicialProvider>();
+builder.Services.AddSingleton<
+    LimitadorConfirmacionEmail
+>();
 
-builder.Services.AddScoped<ICatalogoInicialService, CatalogoInicialService>();
+builder.Services.AddSingleton<
+    ColaConfirmacionEmail
+>();
 
-builder.Services.AddScoped<ICalendarioService, CalendarioService>();
+builder.Services.AddHostedService<
+    ConfirmacionEmailWorker
+>();
 
-builder.Services.AddScoped<ISolicitudCompetenciaService, SolicitudCompetenciaService>();
-
-// -----------------------------
-// PAGOS Y COBROS
-// -----------------------------
-
-builder.Services.AddScoped<ICuotaPacienteService, CuotaPacienteService>();
-
-builder.Services.AddScoped<IGestionCobrosService, GestionCobrosService>();
-builder.Services.AddScoped<IAvisoCobroPacienteService, AvisoCobroPacienteService>();
+builder.Services.AddSingleton<
+    PresupuestoEmailService
+>();
 
 // =====================================
 // CORS
 // =====================================
 
 var allowedOrigins =
-    builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+    builder.Configuration
+        .GetSection("Cors:AllowedOrigins")
+        .Get<string[]>()
     ?? Array.Empty<string>();
 
 if (allowedOrigins.Length == 0)
 {
-    throw new InvalidOperationException("No se configuraron orígenes permitidos para CORS.");
+    throw new InvalidOperationException(
+        "No se configuraron orígenes permitidos para CORS."
+    );
 }
 
 builder.Services.AddCors(options =>
@@ -633,7 +794,10 @@ builder.Services.AddCors(options =>
         "Frontend",
         policy =>
         {
-            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod();
+            policy
+                .WithOrigins(allowedOrigins)
+                .AllowAnyHeader()
+                .AllowAnyMethod();
         }
     );
 });
@@ -650,21 +814,17 @@ var app = builder.Build();
 
 try
 {
-    await InicializadorRoles.InicializarAsync(app.Services);
+    await InicializadorRoles.InicializarAsync(
+        app.Services
+    );
 }
 catch (Exception ex)
 {
-    Console.WriteLine("No se pudieron inicializar los roles.");
+    Console.WriteLine(
+        "No se pudieron inicializar los roles."
+    );
 
     Console.WriteLine(ex.ToString());
-
-    /*
-     * En desarrollo permitimos continuar para
-     * poder diagnosticar el problema.
-     *
-     * En producción no queremos que la API
-     * arranque sin sus roles básicos.
-     */
 
     if (!app.Environment.IsDevelopment())
     {
@@ -674,18 +834,22 @@ catch (Exception ex)
 
 // =====================================
 // USUARIOS DE PRUEBA
-// SOLO DESARROLLO
 // =====================================
 
 if (app.Environment.IsDevelopment())
 {
     try
     {
-        await InicializadorUsuariosPrueba.InicializarAsync(app.Services, app.Configuration);
+        await InicializadorUsuariosPrueba.InicializarAsync(
+            app.Services,
+            app.Configuration
+        );
     }
     catch (Exception ex)
     {
-        Console.WriteLine("No se pudieron inicializar los usuarios de prueba.");
+        Console.WriteLine(
+            "No se pudieron inicializar los usuarios de prueba."
+        );
 
         Console.WriteLine(ex.ToString());
     }
@@ -693,7 +857,6 @@ if (app.Environment.IsDevelopment())
 
 // =====================================
 // OPEN API
-// SOLO DESARROLLO
 // =====================================
 
 if (app.Environment.IsDevelopment())
@@ -707,60 +870,22 @@ if (app.Environment.IsDevelopment())
 
 if (!app.Environment.IsDevelopment())
 {
-    /*
-     * Evita devolver excepciones internas
-     * directamente al cliente.
-     */
-
     app.UseExceptionHandler();
-
-    /*
-     * Fuerza políticas HSTS para navegadores
-     * en entornos que no sean Development.
-     */
 
     app.UseHsts();
 }
 
-// -----------------------------
-// HTTPS
-// -----------------------------
-
 app.UseHttpsRedirection();
-
-// -----------------------------
-// ROUTING
-// -----------------------------
 
 app.UseRouting();
 
-// -----------------------------
-// CORS
-// -----------------------------
-
 app.UseCors("Frontend");
-
-// -----------------------------
-// RATE LIMITING
-// -----------------------------
 
 app.UseRateLimiter();
 
-// -----------------------------
-// AUTENTICACIÓN
-// -----------------------------
-
 app.UseAuthentication();
 
-// -----------------------------
-// AUTORIZACIÓN
-// -----------------------------
-
 app.UseAuthorization();
-
-// -----------------------------
-// CONTROLLERS
-// -----------------------------
 
 app.MapControllers();
 

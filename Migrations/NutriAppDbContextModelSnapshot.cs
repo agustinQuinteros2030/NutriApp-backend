@@ -850,6 +850,25 @@ namespace NutriApi.Migrations
                     b.ToTable("SuplementacionesDietas");
                 });
 
+            modelBuilder.Entity("NutriApp.Models.Email.ConsumoEmailDiario", b =>
+                {
+                    b.Property<DateOnly>("FechaUtc")
+                        .HasColumnType("date");
+
+                    b.Property<int>("CantidadIntentos")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FechaActualizacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("FechaUtc");
+
+                    b.ToTable("ConsumosEmailDiarios", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ConsumosEmailDiarios_CantidadIntentos", "\"CantidadIntentos\" >= 0");
+                        });
+                });
+
             modelBuilder.Entity("NutriApp.Models.Mensajes.MensajePaciente", b =>
                 {
                     b.Property<int>("Id")
@@ -1097,6 +1116,9 @@ namespace NutriApi.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<Guid?>("ClaveIdempotencia")
+                        .HasColumnType("uuid");
+
                     b.Property<int?>("CuotaPacienteId")
                         .HasColumnType("integer");
 
@@ -1126,9 +1148,43 @@ namespace NutriApi.Migrations
 
                     b.HasIndex("CuotaPacienteId", "PacienteId");
 
+                    b.HasIndex("PacienteId", "ClaveIdempotencia")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PagosPacientes_Paciente_ClaveIdempotencia")
+                        .HasFilter("\"ClaveIdempotencia\" IS NOT NULL");
+
                     b.HasIndex("PacienteId", "ProximoVencimiento");
 
                     b.ToTable("PagosPacientes");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Pagos.RecordatorioCuota", b =>
+                {
+                    b.Property<int>("CuotaPacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("FechaVencimiento")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<DateTime?>("FechaProcesamientoUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaReservaUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("CuotaPacienteId", "FechaVencimiento");
+
+                    b.HasIndex("FechaReservaUtc");
+
+                    b.ToTable("RecordatoriosCuotas", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_RecordatoriosCuotas_Estado", "\"Estado\" IN (\r\n    'Reservado',\r\n    'Aceptado',\r\n    'Rechazado',\r\n    'Incierto',\r\n    'Omitido',\r\n    'NoConfigurado'\r\n)");
+                        });
                 });
 
             modelBuilder.Entity("NutriApp.Models.PlantillasDietas.PlantillaDieta", b =>
@@ -1844,6 +1900,17 @@ namespace NutriApi.Migrations
                     b.Navigation("CuotaPaciente");
 
                     b.Navigation("Paciente");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Pagos.RecordatorioCuota", b =>
+                {
+                    b.HasOne("NutriApp.Models.Pagos.CuotaPaciente", "CuotaPaciente")
+                        .WithMany()
+                        .HasForeignKey("CuotaPacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CuotaPaciente");
                 });
 
             modelBuilder.Entity("NutriApp.Models.PlantillasDietas.PlantillaDieta", b =>

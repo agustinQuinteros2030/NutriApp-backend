@@ -11,6 +11,10 @@ public interface IRecuperacionPasswordService
             string email
         );
 
+    Task ProcesarSolicitudEmailAsync(
+        string email,
+        CancellationToken cancellationToken
+    );
 
     Task<
         ResultadoRecuperacionPassword<
@@ -19,7 +23,6 @@ public interface IRecuperacionPasswordService
             int nutricionistaId,
             int pacienteId
         );
-
 
     Task<
         ResultadoRecuperacionPassword<bool>>

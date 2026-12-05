@@ -389,18 +389,21 @@ public class CuotaPacienteService : ICuotaPacienteService
     // ==========================================
 
     public Task<ResultadoPago<CuotaPacienteDto>> RegistrarPagoAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int cuotaId,
-        RegistrarPagoCuotaDto dto
-    )
+    int nutricionistaId,
+    int pacienteId,
+    int cuotaId,
+    RegistrarPagoCuotaDto dto
+)
     {
         return ConcurrenciaCobrosPaciente.EjecutarAsync(
             _context,
             pacienteId,
             async () =>
             {
-                var cuota = await CuotasPropias(nutricionistaId, pacienteId)
+                var cuota = await CuotasPropias(
+                        nutricionistaId,
+                        pacienteId
+                    )
                     .FirstOrDefaultAsync(c => c.Id == cuotaId);
 
                 if (cuota is null)
@@ -411,10 +414,14 @@ public class CuotaPacienteService : ICuotaPacienteService
                     );
                 }
 
-                if (cuota.Anulada)
+                // ==========================================
+                // VALIDAR CLAVE DE IDEMPOTENCIA
+                // ==========================================
+
+                if (dto.ClaveIdempotencia == Guid.Empty)
                 {
                     return Error<CuotaPacienteDto>(
-                        "No se pueden registrar pagos en una cuota anulada.",
+                        "La clave de idempotencia es obligatoria.",
                         TipoErrorPago.Validacion
                     );
                 }
@@ -425,14 +432,69 @@ public class CuotaPacienteService : ICuotaPacienteService
 
                 if (error is not null)
                 {
-                    return Error<CuotaPacienteDto>(error, TipoErrorPago.Validacion);
+                    return Error<CuotaPacienteDto>(
+                        error,
+                        TipoErrorPago.Validacion
+                    );
+                }
+
+                var metodoPago = Limpiar(dto.MetodoPago);
+
+                var observaciones = Limpiar(dto.Observaciones);
+
+                // ==========================================
+                // VERIFICAR OPERACIÓN EXISTENTE
+                // ==========================================
+
+                var pagoExistente = await _context
+                    .PagosPacientes
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(p =>
+                        p.PacienteId == pacienteId
+                        && p.Paciente.NutricionistaId == nutricionistaId
+                        && p.ClaveIdempotencia == dto.ClaveIdempotencia
+                    );
+
+                if (pagoExistente is not null)
+                {
+                    var coincide =
+                        pagoExistente.CuotaPacienteId == cuotaId
+                        && pagoExistente.Monto == dto.Monto
+                        && pagoExistente.FechaPago == dto.FechaPago
+                        && pagoExistente.MetodoPago == metodoPago
+                        && pagoExistente.Observaciones == observaciones;
+
+                    if (!coincide)
+                    {
+                        return Error<CuotaPacienteDto>(
+                            "La clave de idempotencia ya fue utilizada "
+                                + "para una operación diferente.",
+                            TipoErrorPago.Validacion
+                        );
+                    }
+
+                    return Exito(MapearCuota(cuota, hoy));
+                }
+
+                // ==========================================
+                // VALIDAR ESTADO DE LA CUOTA
+                // ==========================================
+
+                if (cuota.Anulada)
+                {
+                    return Error<CuotaPacienteDto>(
+                        "No se pueden registrar pagos en una cuota anulada.",
+                        TipoErrorPago.Validacion
+                    );
                 }
 
                 // ==========================================
                 // SALDO ACTUAL
                 // ==========================================
 
-                var montoAbonado = cuota.Pagos.Sum(p => p.Monto ?? 0m);
+                var montoAbonado = cuota.Pagos.Sum(
+                    p => p.Monto ?? 0m
+                );
 
                 var saldoPendiente = cuota.Monto - montoAbonado;
 
@@ -464,15 +526,17 @@ public class CuotaPacienteService : ICuotaPacienteService
 
                     CuotaPaciente = cuota,
 
+                    ClaveIdempotencia = dto.ClaveIdempotencia,
+
                     Monto = dto.Monto,
 
                     FechaPago = dto.FechaPago,
 
                     ProximoVencimiento = cuota.FechaVencimiento,
 
-                    MetodoPago = Limpiar(dto.MetodoPago),
+                    MetodoPago = metodoPago,
 
-                    Observaciones = Limpiar(dto.Observaciones),
+                    Observaciones = observaciones,
 
                     FechaCreacion = DateTime.UtcNow,
                 };
