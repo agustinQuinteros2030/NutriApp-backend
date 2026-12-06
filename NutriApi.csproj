@@ -5,6 +5,7 @@
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<UserSecretsId>8a581f95-459f-4032-9c1b-52f9b96c1376</UserSecretsId>
+		<DefaultItemExcludes>$(DefaultItemExcludes);NutriApi.Tests/**</DefaultItemExcludes>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -26,6 +27,12 @@
 		<Content Update="DatosIniciales/**/*.json">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 			<CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Update="appsettings.Development.json">
+			<CopyToPublishDirectory>Never</CopyToPublishDirectory>
 		</Content>
 	</ItemGroup>
 

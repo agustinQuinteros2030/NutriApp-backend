@@ -6,3 +6,25 @@ obj/
 *.suo
 
 appsettings.Development.json
+
+# Configuraciones privadas
+appsettings.Development.json
+appsettings.Production.json
+appsettings.Local.json
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Certificados y claves privadas
+*.pfx
+*.p12
+*.key
+*.pem
+
+# Secretos locales
+secrets.json
+
+# Publicación local de auditoría
+publish-audit/

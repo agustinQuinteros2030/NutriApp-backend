@@ -913,7 +913,20 @@ catch (Exception ex)
         "No se pudieron inicializar los roles."
     );
 
-    Console.WriteLine(ex.ToString());
+    if (app.Environment.IsDevelopment())
+    {
+        app.Logger.LogError(
+            ex,
+            "Error durante la inicialización."
+        );
+    }
+    else
+    {
+        app.Logger.LogError(
+            "Error durante la inicialización. Tipo: {Tipo}",
+            ex.GetType().Name
+        );
+    }
 
     if (!app.Environment.IsDevelopment())
     {
@@ -940,7 +953,20 @@ if (app.Environment.IsDevelopment())
             "No se pudieron inicializar los usuarios de prueba."
         );
 
-        Console.WriteLine(ex.ToString());
+        if (app.Environment.IsDevelopment())
+        {
+            app.Logger.LogError(
+                ex,
+                "Error durante la inicialización."
+            );
+        }
+        else
+        {
+            app.Logger.LogError(
+                "Error durante la inicialización. Tipo: {Tipo}",
+                ex.GetType().Name
+            );
+        }
     }
 }
 
@@ -984,3 +1010,8 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+public partial class Program
+{
+
+}
