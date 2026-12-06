@@ -69,7 +69,9 @@ public interface IDietaService
         int dietaId
     );
 
-    Task<int> ProcesarActivacionesProgramadasAsync();
+    Task<int> ProcesarActivacionesProgramadasAsync(
+     CancellationToken cancellationToken = default
+ );
 
     Task<ResultadoDieta<DietaDetalleDto>> ActualizarObjetivosNutricionalesAsync(
         int nutricionistaId,

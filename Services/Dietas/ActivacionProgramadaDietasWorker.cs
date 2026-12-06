@@ -12,33 +12,71 @@ public class ActivacionProgramadaDietasWorker : BackgroundService
     )
     {
         _scopeFactory = scopeFactory;
-
         _logger = logger;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(
+        CancellationToken stoppingToken
+    )
     {
-        while (!stoppingToken.IsCancellationRequested)
+        _logger.LogInformation(
+            "Worker de activación programada de dietas iniciado."
+        );
+
+        try
         {
-            try
+            while (!stoppingToken.IsCancellationRequested)
             {
-                using var scope = _scopeFactory.CreateScope();
-
-                var dietaService = scope.ServiceProvider.GetRequiredService<IDietaService>();
-
-                var cantidad = await dietaService.ProcesarActivacionesProgramadasAsync();
-
-                if (cantidad > 0)
+                try
                 {
-                    _logger.LogInformation("Se activaron {Cantidad} dietas programadas.", cantidad);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error procesando activaciones programadas.");
-            }
+                    await using var scope =
+                        _scopeFactory.CreateAsyncScope();
 
-            await Task.Delay(TimeSpan.FromMinutes(15), stoppingToken);
+                    var dietaService = scope.ServiceProvider
+                        .GetRequiredService<IDietaService>();
+
+                    var cantidad = await dietaService
+                        .ProcesarActivacionesProgramadasAsync(
+                            stoppingToken
+                        );
+
+                    if (cantidad > 0)
+                    {
+                        _logger.LogInformation(
+                            "Se activaron {Cantidad} dietas programadas.",
+                            cantidad
+                        );
+                    }
+                }
+                catch (OperationCanceledException)
+                    when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Error procesando activaciones programadas."
+                    );
+                }
+
+                await Task.Delay(
+                    TimeSpan.FromMinutes(15),
+                    stoppingToken
+                );
+            }
+        }
+        catch (OperationCanceledException)
+            when (stoppingToken.IsCancellationRequested)
+        {
+            // Apagado normal del servicio.
+        }
+        finally
+        {
+            _logger.LogInformation(
+                "Worker de activación programada de dietas detenido."
+            );
         }
     }
 }

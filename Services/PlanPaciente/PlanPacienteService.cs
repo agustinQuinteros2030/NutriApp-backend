@@ -23,27 +23,28 @@ public class PlanPacienteService : IPlanPacienteService
 
     public async Task<MiPlanDto?> ObtenerMiPlanAsync(int pacienteId)
     {
-        /*
-         * El paciente NO manda un dietaId.
-         *
-         * Buscamos exclusivamente su dieta activa.
-         */
-
         var dieta = await _context
             .Dietas.AsNoTracking()
-            .Where(d => d.PacienteId == pacienteId && d.Estado == EstadoDieta.Activa)
+            .Where(d =>
+                d.PacienteId == pacienteId
+                && d.Estado == EstadoDieta.Activa
+            )
             .OrderByDescending(d => d.Version)
+            .ThenByDescending(d => d.Id)
+
             // HIDRATACIÓN
             .Include(d => d.Hidratacion)
+
             // SUPLEMENTACIÓN
             .Include(d => d.Suplementacion)
-                .ThenInclude(s => s.Items)
+
             // ALIMENTOS
             .Include(d => d.Comidas)
                 .ThenInclude(c => c.Secciones)
                     .ThenInclude(s => s.Opciones)
                         .ThenInclude(o => o.Items)
                             .ThenInclude(i => i.Alimento)
+
             // ALTERNATIVA -> ALIMENTO
             .Include(d => d.Comidas)
                 .ThenInclude(c => c.Secciones)
@@ -51,6 +52,7 @@ public class PlanPacienteService : IPlanPacienteService
                         .ThenInclude(o => o.Items)
                             .ThenInclude(i => i.Alternativas)
                                 .ThenInclude(a => a.Alimento)
+
             // ALTERNATIVA -> GRUPO
             .Include(d => d.Comidas)
                 .ThenInclude(c => c.Secciones)
@@ -58,7 +60,8 @@ public class PlanPacienteService : IPlanPacienteService
                         .ThenInclude(o => o.Items)
                             .ThenInclude(i => i.Alternativas)
                                 .ThenInclude(a => a.GrupoEquivalencia)
-            .AsSplitQuery()
+
+            .AsSingleQuery()
             .FirstOrDefaultAsync();
 
         if (dieta is null)
@@ -66,13 +69,36 @@ public class PlanPacienteService : IPlanPacienteService
             return null;
         }
 
+        // ==========================================
+        // SUPLEMENTACIÓN
+        // ==========================================
+
         /*
-         * Para calcular las alternativas necesitamos
-         * las equivalencias de origen y destino.
-         *
-         * Las traemos todas juntas para evitar
-         * hacer consultas dentro de cada foreach.
+         * Recuperamos los items de suplementación
+         * en una consulta independiente para evitar
+         * multiplicar las filas del árbol nutricional.
          */
+
+        if (dieta.Suplementacion is not null)
+        {
+            var suplementacionId = dieta.Suplementacion.Id;
+
+            dieta.Suplementacion.Items = await _context
+                .Set<ItemSuplementacion>()
+                .AsNoTracking()
+                .Where(i =>
+                    i.SuplementacionDietaId == suplementacionId
+                    && i.SuplementacionDieta.Dieta.PacienteId == pacienteId
+                    && i.SuplementacionDieta.DietaId == dieta.Id
+                )
+                .OrderBy(i => i.Orden)
+                .ThenBy(i => i.Id)
+                .ToListAsync();
+        }
+
+        // ==========================================
+        // ITEMS DEL PLAN
+        // ==========================================
 
         var todosLosItems = dieta
             .Comidas.SelectMany(c => c.Secciones)
@@ -80,18 +106,37 @@ public class PlanPacienteService : IPlanPacienteService
             .SelectMany(o => o.Items)
             .ToList();
 
+        // ==========================================
+        // ALTERNATIVAS ACTIVAS
+        // ==========================================
+
         var alternativasActivas = todosLosItems
             .SelectMany(i => i.Alternativas)
             .Where(a => a.Activa)
             .ToList();
 
-        var gruposIds = alternativasActivas.Select(a => a.GrupoEquivalenciaId).Distinct().ToList();
+        // ==========================================
+        // GRUPOS DE EQUIVALENCIAS
+        // ==========================================
+
+        var gruposIds = alternativasActivas
+            .Select(a => a.GrupoEquivalenciaId)
+            .Distinct()
+            .ToList();
+
+        // ==========================================
+        // ALIMENTOS INVOLUCRADOS
+        // ==========================================
 
         var alimentosIds = todosLosItems
             .Select(i => i.AlimentoId)
             .Concat(alternativasActivas.Select(a => a.AlimentoId))
             .Distinct()
             .ToList();
+
+        // ==========================================
+        // EQUIVALENCIAS
+        // ==========================================
 
         var equivalencias =
             gruposIds.Count == 0
@@ -112,11 +157,24 @@ public class PlanPacienteService : IPlanPacienteService
     // MAPEAR PLAN COMPLETO
     // ==========================================
 
-    private static MiPlanDto MapearPlan(Dieta dieta, List<EquivalenciaAlimento> equivalencias)
+    private static MiPlanDto MapearPlan(
+        Dieta dieta,
+        List<EquivalenciaAlimento> equivalencias
+    )
     {
-        var seccionesTotales = dieta.Comidas.SelectMany(c => c.Secciones).ToList();
+        var equivalenciasActivas = equivalencias
+            .Where(e => e.Activa)
+            .Select(e => (e.GrupoEquivalenciaId, e.AlimentoId))
+            .ToHashSet();
 
-        var resultadoTotales = CalculadoraTotalesNutricionales.CalcularSecciones(seccionesTotales);
+        var seccionesTotales = dieta.Comidas
+            .SelectMany(c => c.Secciones)
+            .ToList();
+
+        var resultadoTotales =
+            CalculadoraTotalesNutricionales.CalcularSecciones(
+                seccionesTotales
+            );
 
         return new MiPlanDto
         {
@@ -141,7 +199,7 @@ public class PlanPacienteService : IPlanPacienteService
             Comidas = dieta
                 .Comidas.OrderBy(c => c.Orden)
                 .ThenBy(c => c.Id)
-                .Select(c => MapearComida(c, equivalencias))
+                .Select(c => MapearComida(c, equivalenciasActivas))
                 .ToList(),
 
             Hidratacion = dieta.Hidratacion is null
@@ -167,10 +225,13 @@ public class PlanPacienteService : IPlanPacienteService
 
     private static MiPlanComidaDto MapearComida(
         Comida comida,
-        List<EquivalenciaAlimento> equivalencias
+        HashSet<(int GrupoEquivalenciaId, int AlimentoId)> equivalencias
     )
     {
-        var resultadoTotales = CalculadoraTotalesNutricionales.CalcularSecciones(comida.Secciones);
+        var resultadoTotales =
+            CalculadoraTotalesNutricionales.CalcularSecciones(
+                comida.Secciones
+            );
 
         return new MiPlanComidaDto
         {
@@ -200,7 +261,7 @@ public class PlanPacienteService : IPlanPacienteService
 
     private static MiPlanSeccionDto MapearSeccion(
         SeccionComida seccion,
-        List<EquivalenciaAlimento> equivalencias
+        HashSet<(int GrupoEquivalenciaId, int AlimentoId)> equivalencias
     )
     {
         return new MiPlanSeccionDto
@@ -229,10 +290,13 @@ public class PlanPacienteService : IPlanPacienteService
 
     private static MiPlanOpcionDto MapearOpcion(
         OpcionSeccionComida opcion,
-        List<EquivalenciaAlimento> equivalencias
+        HashSet<(int GrupoEquivalenciaId, int AlimentoId)> equivalencias
     )
     {
-        var resultadoTotales = CalculadoraTotalesNutricionales.CalcularOpcion(opcion.Items);
+        var resultadoTotales =
+            CalculadoraTotalesNutricionales.CalcularOpcion(
+                opcion.Items
+            );
 
         return new MiPlanOpcionDto
         {
@@ -262,7 +326,7 @@ public class PlanPacienteService : IPlanPacienteService
 
     private static MiPlanItemDto MapearItem(
         ItemOpcionComida item,
-        List<EquivalenciaAlimento> equivalencias
+        HashSet<(int GrupoEquivalenciaId, int AlimentoId)> equivalencias
     )
     {
         return new MiPlanItemDto
@@ -283,7 +347,11 @@ public class PlanPacienteService : IPlanPacienteService
 
             Nutricion = item.Alimento is null
                 ? null
-                : CalcularNutricion(item.Cantidad, item.UnidadMedida, item.Alimento),
+                : CalcularNutricion(
+                    item.Cantidad,
+                    item.UnidadMedida,
+                    item.Alimento
+                ),
 
             Alternativas = MapearAlternativas(item, equivalencias),
         };
@@ -295,7 +363,7 @@ public class PlanPacienteService : IPlanPacienteService
 
     private static List<MiPlanAlternativaDto> MapearAlternativas(
         ItemOpcionComida item,
-        List<EquivalenciaAlimento> equivalencias
+        HashSet<(int GrupoEquivalenciaId, int AlimentoId)> equivalencias
     )
     {
         var resultado = new List<MiPlanAlternativaDto>();
@@ -310,17 +378,9 @@ public class PlanPacienteService : IPlanPacienteService
         }
 
         /*
-         * Para hacer el cálculo nutricional automático,
-         * la cantidad del item debe estar expresada
-         * usando la unidad base del alimento.
-         *
-         * Ejemplo:
-         *
-         * Arroz:
-         * UnidadBase = Gramos
-         *
-         * 100 gramos -> OK
-         * 2 porciones -> no podemos inferir gramos.
+         * Para realizar el cálculo nutricional automático,
+         * la cantidad debe estar expresada utilizando
+         * la unidad base del alimento.
          */
 
         if (item.UnidadMedida != item.Alimento.UnidadBase)
@@ -343,7 +403,10 @@ public class PlanPacienteService : IPlanPacienteService
             // GRUPO
             // ======================================
 
-            if (alternativa.GrupoEquivalencia is null || !alternativa.GrupoEquivalencia.Activo)
+            if (
+                alternativa.GrupoEquivalencia is null
+                || !alternativa.GrupoEquivalencia.Activo
+            )
             {
                 continue;
             }
@@ -359,31 +422,29 @@ public class PlanPacienteService : IPlanPacienteService
             // VALIDAR MEMBRESÍA DEL ORIGEN
             // ======================================
 
-            var origen = equivalencias.FirstOrDefault(e =>
-                e.GrupoEquivalenciaId == alternativa.GrupoEquivalenciaId
-                && e.AlimentoId == item.AlimentoId
-                && e.Activa
-            );
+            var origenValido = equivalencias.Contains((
+                alternativa.GrupoEquivalenciaId,
+                item.AlimentoId
+            ));
 
             // ======================================
             // VALIDAR MEMBRESÍA DEL DESTINO
             // ======================================
 
-            var destino = equivalencias.FirstOrDefault(e =>
-                e.GrupoEquivalenciaId == alternativa.GrupoEquivalenciaId
-                && e.AlimentoId == alternativa.AlimentoId
-                && e.Activa
-            );
+            var destinoValido = equivalencias.Contains((
+                alternativa.GrupoEquivalenciaId,
+                alternativa.AlimentoId
+            ));
 
             /*
-             * EquivalenciaAlimento ahora solamente
-             * representa pertenencia al grupo.
+             * EquivalenciaAlimento representa
+             * la pertenencia al grupo.
              *
              * Si alguno dejó de pertenecer,
              * no mostramos la alternativa.
              */
 
-            if (origen is null || destino is null)
+            if (!origenValido || !destinoValido)
             {
                 continue;
             }
@@ -392,7 +453,10 @@ public class PlanPacienteService : IPlanPacienteService
             // VALIDAR CANTIDADES BASE
             // ======================================
 
-            if (item.Alimento.CantidadBase <= 0 || alternativa.Alimento.CantidadBase <= 0)
+            if (
+                item.Alimento.CantidadBase <= 0
+                || alternativa.Alimento.CantidadBase <= 0
+            )
             {
                 continue;
             }
@@ -429,21 +493,17 @@ public class PlanPacienteService : IPlanPacienteService
             // CALCULAR EQUIVALENCIA AUTOMÁTICA
             // ======================================
 
-            var cantidadCalculada = CalculadoraEquivalencias.CalcularCantidadDestino(
-                item.Cantidad,
-                item.Alimento,
-                alternativa.Alimento,
-                grupo.Criterio
-            );
+            var cantidadCalculada =
+                CalculadoraEquivalencias.CalcularCantidadDestino(
+                    item.Cantidad,
+                    item.Alimento,
+                    alternativa.Alimento,
+                    grupo.Criterio
+                );
 
             // ======================================
             // CALCULAR NUTRICIÓN
             // ======================================
-
-            /*
-             * La cantidad calculada queda expresada
-             * en la UnidadBase del alimento destino.
-             */
 
             var nutricion = CalcularNutricion(
                 cantidadCalculada,
@@ -477,7 +537,9 @@ public class PlanPacienteService : IPlanPacienteService
             );
         }
 
-        return resultado.OrderBy(a => a.Alimento).ToList();
+        return resultado
+            .OrderBy(a => a.Alimento)
+            .ToList();
     }
 
     // ==========================================
@@ -548,7 +610,8 @@ public class PlanPacienteService : IPlanPacienteService
 
             ItemsSinCalculo = resultado.ItemsSinCalculo,
 
-            SeccionesSinOpcionPredeterminada = resultado.SeccionesSinOpcionPredeterminada,
+            SeccionesSinOpcionPredeterminada =
+                resultado.SeccionesSinOpcionPredeterminada,
 
             EsCompleto = resultado.EsCompleto,
         };
@@ -558,11 +621,14 @@ public class PlanPacienteService : IPlanPacienteService
     // SUPLEMENTACIÓN
     // ==========================================
 
-    private static MiPlanSuplementacionDto MapearSuplementacion(SuplementacionDieta suplementacion)
+    private static MiPlanSuplementacionDto MapearSuplementacion(
+        SuplementacionDieta suplementacion
+    )
     {
         return new MiPlanSuplementacionDto
         {
-            ObservacionesGenerales = suplementacion.ObservacionesGenerales,
+            ObservacionesGenerales =
+                suplementacion.ObservacionesGenerales,
 
             Items = suplementacion
                 .Items.OrderBy(i => i.Orden)
@@ -587,6 +653,10 @@ public class PlanPacienteService : IPlanPacienteService
         };
     }
 
+    // ==========================================
+    // OBTENER PLAN POR DIETA
+    // ==========================================
+
     public async Task<MiPlanDto?> ObtenerPlanPorDietaAsync(
         int nutricionistaId,
         int pacienteId,
@@ -600,17 +670,21 @@ public class PlanPacienteService : IPlanPacienteService
                 && d.PacienteId == pacienteId
                 && d.Paciente.NutricionistaId == nutricionistaId
             )
+
             // HIDRATACIÓN
             .Include(d => d.Hidratacion)
+
             // SUPLEMENTACIÓN
             .Include(d => d.Suplementacion)
                 .ThenInclude(s => s.Items)
+
             // ITEMS + ALIMENTOS
             .Include(d => d.Comidas)
                 .ThenInclude(c => c.Secciones)
                     .ThenInclude(s => s.Opciones)
                         .ThenInclude(o => o.Items)
                             .ThenInclude(i => i.Alimento)
+
             // ALTERNATIVAS + ALIMENTO
             .Include(d => d.Comidas)
                 .ThenInclude(c => c.Secciones)
@@ -618,6 +692,7 @@ public class PlanPacienteService : IPlanPacienteService
                         .ThenInclude(o => o.Items)
                             .ThenInclude(i => i.Alternativas)
                                 .ThenInclude(a => a.Alimento)
+
             // ALTERNATIVAS + GRUPO
             .Include(d => d.Comidas)
                 .ThenInclude(c => c.Secciones)
@@ -625,6 +700,7 @@ public class PlanPacienteService : IPlanPacienteService
                         .ThenInclude(o => o.Items)
                             .ThenInclude(i => i.Alternativas)
                                 .ThenInclude(a => a.GrupoEquivalencia)
+
             .AsSplitQuery()
             .FirstOrDefaultAsync();
 
@@ -644,7 +720,10 @@ public class PlanPacienteService : IPlanPacienteService
             .Where(a => a.Activa)
             .ToList();
 
-        var gruposIds = alternativasActivas.Select(a => a.GrupoEquivalenciaId).Distinct().ToList();
+        var gruposIds = alternativasActivas
+            .Select(a => a.GrupoEquivalenciaId)
+            .Distinct()
+            .ToList();
 
         var alimentosIds = todosLosItems
             .Select(i => i.AlimentoId)

@@ -177,56 +177,54 @@ public class DietaService : IDietaService
         };
     }
 
-    public async Task<ResultadoDieta<DietaDetalleDto>> ActualizarObjetivosNutricionalesAsync(
+    public Task<ResultadoDieta<DietaDetalleDto>>
+    ActualizarObjetivosNutricionalesAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
         ActualizarObjetivosNutricionalesDto dto
     )
     {
-        var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
-            d.Id == dietaId
-            && d.PacienteId == pacienteId
-            && d.Paciente.NutricionistaId == nutricionistaId
+        return ModificarDatosDietaAsync(
+            nutricionistaId,
+            pacienteId,
+            dietaId,
+            "No se pueden modificar los objetivos de una dieta archivada.",
+            dieta =>
+            {
+                var valores = new decimal?[]
+                {
+                dto.ObjetivoCalorias,
+                dto.ObjetivoProteinas,
+                dto.ObjetivoCarbohidratos,
+                dto.ObjetivoGrasas,
+                };
+
+                if (
+                    valores.Any(valor =>
+                        valor.HasValue
+                        && (
+                            valor.Value < 0m
+                            || valor.Value > 99999999.99m
+                        )
+                    )
+                )
+                {
+                    return "Los objetivos deben estar entre "
+                        + "0 y 99999999.99.";
+                }
+
+                dieta.ObjetivoCalorias = dto.ObjetivoCalorias;
+
+                dieta.ObjetivoProteinas = dto.ObjetivoProteinas;
+
+                dieta.ObjetivoCarbohidratos = dto.ObjetivoCarbohidratos;
+
+                dieta.ObjetivoGrasas = dto.ObjetivoGrasas;
+
+                return null;
+            }
         );
-
-        if (dieta is null)
-        {
-            return DietaNoEncontrada();
-        }
-
-        if (dieta.Estado == EstadoDieta.Archivada)
-        {
-            return ErrorValidacion("No se pueden modificar los objetivos de una dieta archivada.");
-        }
-
-        // Validar los límites definidos para decimal(10,2).
-
-        var valores = new decimal?[]
-        {
-            dto.ObjetivoCalorias,
-            dto.ObjetivoProteinas,
-            dto.ObjetivoCarbohidratos,
-            dto.ObjetivoGrasas,
-        };
-
-        if (
-            valores.Any(valor => valor.HasValue && (valor.Value < 0m || valor.Value > 99999999.99m))
-        )
-        {
-            return ErrorValidacion("Los objetivos deben estar entre 0 y 99999999.99.");
-        }
-
-        dieta.ObjetivoCalorias = dto.ObjetivoCalorias;
-        dieta.ObjetivoProteinas = dto.ObjetivoProteinas;
-        dieta.ObjetivoCarbohidratos = dto.ObjetivoCarbohidratos;
-        dieta.ObjetivoGrasas = dto.ObjetivoGrasas;
-
-        dieta.FechaActualizacion = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-
-        return await ObtenerPorIdAsync(nutricionistaId, pacienteId, dietaId);
     }
 
     // ==========================================
@@ -285,63 +283,43 @@ public class DietaService : IDietaService
     // EDITAR
     // ==========================================
 
-    public async Task<ResultadoDieta<DietaDetalleDto>> EditarAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int dietaId,
-        EditarDietaDto dto
-    )
+    public Task<ResultadoDieta<DietaDetalleDto>> EditarAsync(
+    int nutricionistaId,
+    int pacienteId,
+    int dietaId,
+    EditarDietaDto dto
+)
     {
-        var dieta = await _context
-            .Dietas.Include(d => d.Comidas)
-                .ThenInclude(c => c.Secciones)
-                    .ThenInclude(s => s.Opciones)
-                        .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alimento)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(d =>
-                d.Id == dietaId
-                && d.PacienteId == pacienteId
-                && d.Paciente.NutricionistaId == nutricionistaId
-            );
+        return ModificarDatosDietaAsync(
+            nutricionistaId,
+            pacienteId,
+            dietaId,
+            "No se puede editar una dieta archivada.",
+            dieta =>
+            {
+                if (
+                    dto.FechaFin.HasValue
+                    && dto.FechaFin.Value < dto.FechaInicio
+                )
+                {
+                    return "La fecha de fin no puede ser anterior "
+                        + "a la fecha de inicio.";
+                }
 
-        if (dieta is null)
-        {
-            return DietaNoEncontrada();
-        }
+                dieta.Nombre = dto.Nombre.Trim();
 
-        if (dieta.Estado == EstadoDieta.Archivada)
-        {
-            return ErrorValidacion("No se puede editar una dieta archivada.");
-        }
+                dieta.Descripcion = dto.Descripcion?.Trim();
 
-        if (dto.FechaFin.HasValue && dto.FechaFin.Value < dto.FechaInicio)
-        {
-            return ErrorValidacion("La fecha de fin no puede ser anterior a la fecha de inicio.");
-        }
+                dieta.FechaInicio = dto.FechaInicio;
 
-        dieta.Nombre = dto.Nombre.Trim();
+                dieta.FechaFin = dto.FechaFin;
 
-        dieta.Descripcion = dto.Descripcion?.Trim();
+                dieta.ObservacionesGenerales =
+                    dto.ObservacionesGenerales?.Trim();
 
-        dieta.FechaInicio = dto.FechaInicio;
-
-        dieta.FechaFin = dto.FechaFin;
-
-        dieta.ObservacionesGenerales = dto.ObservacionesGenerales?.Trim();
-
-        dieta.FechaActualizacion = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-
-        return new ResultadoDieta<DietaDetalleDto>
-        {
-            Exitoso = true,
-
-            Datos = MapearDetalle(dieta, dieta.Comidas.Count),
-
-            TipoError = TipoErrorDieta.Ninguno,
-        };
+                return null;
+            }
+        );
     }
 
     public Task<ResultadoDieta<DietaDetalleDto>> DuplicarAsync(
@@ -392,22 +370,25 @@ public class DietaService : IDietaService
             }
         }
 
-        var origen = await _context
-            .Dietas.AsNoTracking()
-            .Include(d => d.Comidas)
-                .ThenInclude(c => c.Secciones)
-                    .ThenInclude(s => s.Opciones)
-                        .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alternativas)
-            .Include(d => d.Hidratacion)
-            .Include(d => d.Suplementacion)
-                .ThenInclude(s => s.Items)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(d =>
-                d.Id == dietaId
-                && d.PacienteId == pacienteOrigenId
-                && d.Paciente.NutricionistaId == nutricionistaId
-            );
+        var origen = await ConcurrenciaDietaPaciente.LeerInstantaneaAsync(
+      _context,
+      () => _context
+          .Dietas.AsNoTracking()
+          .Include(d => d.Comidas)
+              .ThenInclude(c => c.Secciones)
+                  .ThenInclude(s => s.Opciones)
+                      .ThenInclude(o => o.Items)
+                          .ThenInclude(i => i.Alternativas)
+          .Include(d => d.Hidratacion)
+          .Include(d => d.Suplementacion)
+              .ThenInclude(s => s.Items)
+          .AsSplitQuery()
+          .FirstOrDefaultAsync(d =>
+              d.Id == dietaId
+              && d.PacienteId == pacienteOrigenId
+              && d.Paciente.NutricionistaId == nutricionistaId
+          )
+  );
 
         if (origen is null)
         {
@@ -588,57 +569,89 @@ public class DietaService : IDietaService
     // ==========================================
 
     public async Task<ResultadoDieta<DietaDetalleDto>> ProgramarActivacionAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int dietaId,
-        ProgramarActivacionDietaDto dto
-    )
+     int nutricionistaId,
+     int pacienteId,
+     int dietaId,
+     ProgramarActivacionDietaDto dto
+ )
     {
-        var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
-            d.Id == dietaId
-            && d.PacienteId == pacienteId
-            && d.Paciente.NutricionistaId == nutricionistaId
+        var estrategia = _context.Database.CreateExecutionStrategy();
+
+        var error = await estrategia.ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+
+            await using var transaccion =
+                await _context.Database.BeginTransactionAsync();
+
+            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
+                _context,
+                pacienteId
+            );
+
+            var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
+                d.Id == dietaId
+                && d.PacienteId == pacienteId
+                && d.Paciente.NutricionistaId == nutricionistaId
+            );
+
+            if (dieta is null)
+            {
+                return DietaNoEncontrada();
+            }
+
+            if (dieta.Estado != EstadoDieta.Borrador)
+            {
+                return ErrorValidacion(
+                    "Solo se puede programar la activación de una dieta en estado borrador."
+                );
+            }
+
+            var hoy = ObtenerFechaLocalActual();
+
+            if (dto.FechaActivacion <= hoy)
+            {
+                return ErrorValidacion(
+                    "La fecha de activación programada debe ser posterior a hoy."
+                );
+            }
+
+            var existeOtraProgramada = await _context
+                .Dietas.AsNoTracking()
+                .AnyAsync(d =>
+                    d.PacienteId == pacienteId
+                    && d.Id != dietaId
+                    && d.Estado == EstadoDieta.Borrador
+                    && d.FechaActivacionProgramada.HasValue
+                );
+
+            if (existeOtraProgramada)
+            {
+                return ErrorValidacion(
+                    "El paciente ya tiene otra dieta con activación programada."
+                );
+            }
+
+            dieta.FechaActivacionProgramada = dto.FechaActivacion;
+            dieta.FechaActualizacion = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+
+            await transaccion.CommitAsync();
+
+            return (ResultadoDieta<DietaDetalleDto>?)null;
+        });
+
+        if (error is not null)
+        {
+            return error;
+        }
+
+        return await ObtenerPorIdAsync(
+            nutricionistaId,
+            pacienteId,
+            dietaId
         );
-
-        if (dieta is null)
-        {
-            return DietaNoEncontrada();
-        }
-
-        if (dieta.Estado != EstadoDieta.Borrador)
-        {
-            return ErrorValidacion(
-                "Solo se puede programar la activación de una dieta en estado borrador."
-            );
-        }
-
-        var hoy = ObtenerFechaLocalActual();
-
-        if (dto.FechaActivacion <= hoy)
-        {
-            return ErrorValidacion("La fecha de activación programada debe ser posterior a hoy.");
-        }
-
-        var existeOtraProgramada = await _context
-            .Dietas.AsNoTracking()
-            .AnyAsync(d =>
-                d.PacienteId == pacienteId
-                && d.Id != dietaId
-                && d.Estado == EstadoDieta.Borrador
-                && d.FechaActivacionProgramada.HasValue
-            );
-
-        if (existeOtraProgramada)
-        {
-            return ErrorValidacion("El paciente ya tiene otra dieta con activación programada.");
-        }
-
-        dieta.FechaActivacionProgramada = dto.FechaActivacion;
-        dieta.FechaActualizacion = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-
-        return await ObtenerPorIdAsync(nutricionistaId, pacienteId, dietaId);
     }
 
     // ==========================================
@@ -646,40 +659,72 @@ public class DietaService : IDietaService
     // ==========================================
 
     public async Task<ResultadoDieta<DietaDetalleDto>> CancelarActivacionProgramadaAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int dietaId
-    )
+       int nutricionistaId,
+       int pacienteId,
+       int dietaId
+   )
     {
-        var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
-            d.Id == dietaId
-            && d.PacienteId == pacienteId
-            && d.Paciente.NutricionistaId == nutricionistaId
+        var estrategia = _context.Database.CreateExecutionStrategy();
+
+        var error = await estrategia.ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+
+            await using var transaccion =
+                await _context.Database.BeginTransactionAsync();
+
+            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
+                _context,
+                pacienteId
+            );
+
+            var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
+                d.Id == dietaId
+                && d.PacienteId == pacienteId
+                && d.Paciente.NutricionistaId == nutricionistaId
+            );
+
+            if (dieta is null)
+            {
+                return DietaNoEncontrada();
+            }
+
+            if (!dieta.FechaActivacionProgramada.HasValue)
+            {
+                return ErrorValidacion(
+                    "La dieta no tiene una activación programada."
+                );
+            }
+
+            dieta.FechaActivacionProgramada = null;
+            dieta.FechaActualizacion = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+
+            await transaccion.CommitAsync();
+
+            return (ResultadoDieta<DietaDetalleDto>?)null;
+        });
+
+        if (error is not null)
+        {
+            return error;
+        }
+
+        return await ObtenerPorIdAsync(
+            nutricionistaId,
+            pacienteId,
+            dietaId
         );
-
-        if (dieta is null)
-        {
-            return DietaNoEncontrada();
-        }
-
-        if (!dieta.FechaActivacionProgramada.HasValue)
-        {
-            return ErrorValidacion("La dieta no tiene una activación programada.");
-        }
-
-        dieta.FechaActivacionProgramada = null;
-        dieta.FechaActualizacion = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-
-        return await ObtenerPorIdAsync(nutricionistaId, pacienteId, dietaId);
     }
 
     // ==========================================
     // PROCESAR ACTIVACIONES PROGRAMADAS
     // ==========================================
 
-    public async Task<int> ProcesarActivacionesProgramadasAsync()
+    public async Task<int> ProcesarActivacionesProgramadasAsync(
+     CancellationToken cancellationToken = default
+ )
     {
         var hoy = ObtenerFechaLocalActual();
 
@@ -692,18 +737,25 @@ public class DietaService : IDietaService
             )
             .OrderBy(d => d.FechaActivacionProgramada)
             .ThenBy(d => d.Id)
-            .Select(d => new { d.Id, d.PacienteId })
-            .ToListAsync();
+            .Select(d => new
+            {
+                d.Id,
+                d.PacienteId
+            })
+            .ToListAsync(cancellationToken);
 
         var activadas = 0;
 
         foreach (var pendiente in pendientes)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (
                 await ActivarDietaInternamenteAsync(
                     pendiente.PacienteId,
                     pendiente.Id,
-                    fechaLimiteProgramada: hoy
+                    fechaLimiteProgramada: hoy,
+                    cancellationToken: cancellationToken
                 )
             )
             {
@@ -770,52 +822,79 @@ public class DietaService : IDietaService
     // ==========================================
 
     public async Task<ResultadoDieta<DietaDetalleDto>> ArchivarAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int dietaId
-    )
+     int nutricionistaId,
+     int pacienteId,
+     int dietaId
+ )
     {
-        var dieta = await _context
-            .Dietas.Include(d => d.Comidas)
-                .ThenInclude(c => c.Secciones)
-                    .ThenInclude(s => s.Opciones)
-                        .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alimento)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(d =>
+        var estrategia = _context.Database.CreateExecutionStrategy();
+
+        var error = await estrategia.ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+
+            await using var transaccion =
+                await _context.Database.BeginTransactionAsync();
+
+            var pacientePertenece = await _context
+                .Pacientes.AsNoTracking()
+                .AnyAsync(p =>
+                    p.Id == pacienteId
+                    && p.NutricionistaId == nutricionistaId
+                );
+
+            if (!pacientePertenece)
+            {
+                return DietaNoEncontrada();
+            }
+
+            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
+                _context,
+                pacienteId
+            );
+
+            var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
                 d.Id == dietaId
                 && d.PacienteId == pacienteId
                 && d.Paciente.NutricionistaId == nutricionistaId
             );
 
-        if (dieta is null)
+            if (dieta is null)
+            {
+                return DietaNoEncontrada();
+            }
+
+            if (dieta.Estado == EstadoDieta.Archivada)
+            {
+                return ErrorValidacion(
+                    "La dieta ya se encuentra archivada."
+                );
+            }
+
+            var ahora = DateTime.UtcNow;
+
+            dieta.Estado = EstadoDieta.Archivada;
+            dieta.FechaActivacionProgramada = null;
+            dieta.FechaFin ??= DateOnly.FromDateTime(ahora);
+            dieta.FechaActualizacion = ahora;
+
+            await _context.SaveChangesAsync();
+
+            await transaccion.CommitAsync();
+
+            return (ResultadoDieta<DietaDetalleDto>?)null;
+        });
+
+        if (error is not null)
         {
-            return DietaNoEncontrada();
+            return error;
         }
 
-        if (dieta.Estado == EstadoDieta.Archivada)
-        {
-            return ErrorValidacion("La dieta ya se encuentra archivada.");
-        }
-
-        dieta.Estado = EstadoDieta.Archivada;
-
-        dieta.FechaActivacionProgramada = null;
-
-        dieta.FechaFin ??= DateOnly.FromDateTime(DateTime.UtcNow);
-
-        dieta.FechaActualizacion = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-
-        return new ResultadoDieta<DietaDetalleDto>
-        {
-            Exitoso = true,
-
-            Datos = MapearDetalle(dieta, dieta.Comidas.Count),
-
-            TipoError = TipoErrorDieta.Ninguno,
-        };
+        return await ObtenerPorIdAsync(
+            nutricionistaId,
+            pacienteId,
+            dietaId
+        );
     }
 
     // ==========================================
@@ -823,61 +902,84 @@ public class DietaService : IDietaService
     // ==========================================
 
     public async Task<ResultadoDieta<bool>> EliminarAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int dietaId
-    )
+    int nutricionistaId,
+    int pacienteId,
+    int dietaId
+)
     {
-        var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
-            d.Id == dietaId
-            && d.PacienteId == pacienteId
-            && d.Paciente.NutricionistaId == nutricionistaId
-        );
+        var estrategia = _context.Database.CreateExecutionStrategy();
 
-        if (dieta is null)
+        return await estrategia.ExecuteAsync(async () =>
         {
+            _context.ChangeTracker.Clear();
+
+            await using var transaccion =
+                await _context.Database.BeginTransactionAsync();
+
+            var pacientePertenece = await _context
+                .Pacientes.AsNoTracking()
+                .AnyAsync(p =>
+                    p.Id == pacienteId
+                    && p.NutricionistaId == nutricionistaId
+                );
+
+            if (!pacientePertenece)
+            {
+                return new ResultadoDieta<bool>
+                {
+                    Exitoso = false,
+                    Error = "Dieta no encontrada.",
+                    TipoError = TipoErrorDieta.NoEncontrado,
+                };
+            }
+
+            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
+                _context,
+                pacienteId
+            );
+
+            var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
+                d.Id == dietaId
+                && d.PacienteId == pacienteId
+                && d.Paciente.NutricionistaId == nutricionistaId
+            );
+
+            if (dieta is null)
+            {
+                return new ResultadoDieta<bool>
+                {
+                    Exitoso = false,
+                    Error = "Dieta no encontrada.",
+                    TipoError = TipoErrorDieta.NoEncontrado,
+                };
+            }
+
+            if (dieta.Estado != EstadoDieta.Borrador)
+            {
+                return new ResultadoDieta<bool>
+                {
+                    Exitoso = false,
+
+                    Error =
+                        "Solo se pueden eliminar dietas en estado borrador.",
+
+                    TipoError = TipoErrorDieta.Validacion,
+                };
+            }
+
+            _context.Dietas.Remove(dieta);
+
+            await _context.SaveChangesAsync();
+
+            await transaccion.CommitAsync();
+
             return new ResultadoDieta<bool>
             {
-                Exitoso = false,
-
-                Error = "Dieta no encontrada.",
-
-                TipoError = TipoErrorDieta.NoEncontrado,
+                Exitoso = true,
+                Datos = true,
+                TipoError = TipoErrorDieta.Ninguno,
             };
-        }
-
-        /*
-         * Solamente permitimos eliminar
-         * dietas que todavía están en borrador.
-         *
-         * Una dieta activa o archivada forma
-         * parte del historial del paciente.
-         */
-
-        if (dieta.Estado != EstadoDieta.Borrador)
-        {
-            return new ResultadoDieta<bool>
-            {
-                Exitoso = false,
-
-                Error = "Solo se pueden eliminar dietas en estado borrador.",
-
-                TipoError = TipoErrorDieta.Validacion,
-            };
-        }
-
-        _context.Dietas.Remove(dieta);
-
-        await _context.SaveChangesAsync();
-
-        return new ResultadoDieta<bool>
-        {
-            Exitoso = true,
-
-            Datos = true,
-
-            TipoError = TipoErrorDieta.Ninguno,
-        };
+        });
     }
 
     // ==========================================
@@ -931,77 +1033,96 @@ public class DietaService : IDietaService
     }
 
     private async Task<bool> ActivarDietaInternamenteAsync(
-        int pacienteId,
-        int dietaId,
-        DateOnly? fechaLimiteProgramada = null,
-        int? nutricionistaId = null
-    )
+    int pacienteId,
+    int dietaId,
+    DateOnly? fechaLimiteProgramada = null,
+    int? nutricionistaId = null,
+    CancellationToken cancellationToken = default
+)
     {
         var estrategia = _context.Database.CreateExecutionStrategy();
 
-        return await estrategia.ExecuteAsync(async () =>
-        {
-            _context.ChangeTracker.Clear();
+        return await estrategia.ExecuteAsync(
+            async token =>
+            {
+                token.ThrowIfCancellationRequested();
 
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
+                _context.ChangeTracker.Clear();
 
-            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(_context, pacienteId);
+                await using var transaccion =
+                    await _context.Database.BeginTransactionAsync(token);
 
-            var destino = await _context.Dietas.FirstOrDefaultAsync(d =>
-                d.Id == dietaId
-                && d.PacienteId == pacienteId
-                && d.Estado == EstadoDieta.Borrador
-                && (
-                    !nutricionistaId.HasValue || d.Paciente.NutricionistaId == nutricionistaId.Value
+                await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
+                    _context,
+                    pacienteId,
+                    token
+                );
+
+                var destino = await _context.Dietas.FirstOrDefaultAsync(
+                    d =>
+                        d.Id == dietaId
+                        && d.PacienteId == pacienteId
+                        && d.Estado == EstadoDieta.Borrador
+                        && (
+                            !nutricionistaId.HasValue
+                            || d.Paciente.NutricionistaId
+                                == nutricionistaId.Value
+                        ),
+                    token
+                );
+
+                if (destino is null)
+                {
+                    return false;
+                }
+
+                if (
+                    fechaLimiteProgramada.HasValue
+                    && (
+                        !destino.FechaActivacionProgramada.HasValue
+                        || destino.FechaActivacionProgramada.Value
+                            > fechaLimiteProgramada.Value
+                    )
                 )
-            );
+                {
+                    return false;
+                }
 
-            if (destino is null)
-            {
-                return false;
-            }
+                var anteriores = await _context
+                    .Dietas.Where(d =>
+                        d.PacienteId == pacienteId
+                        && d.Id != dietaId
+                        && d.Estado == EstadoDieta.Activa
+                    )
+                    .ToListAsync(token);
 
-            if (
-                fechaLimiteProgramada.HasValue
-                && (
-                    !destino.FechaActivacionProgramada.HasValue
-                    || destino.FechaActivacionProgramada.Value > fechaLimiteProgramada.Value
-                )
-            )
-            {
-                return false;
-            }
+                var ahora = DateTime.UtcNow;
+                var hoy = ObtenerFechaLocalActual();
 
-            var anteriores = await _context
-                .Dietas.Where(d =>
-                    d.PacienteId == pacienteId && d.Id != dietaId && d.Estado == EstadoDieta.Activa
-                )
-                .ToListAsync();
+                foreach (var anterior in anteriores)
+                {
+                    anterior.Estado = EstadoDieta.Archivada;
+                    anterior.FechaFin ??= hoy;
+                    anterior.FechaActualizacion = ahora;
+                }
 
-            var ahora = DateTime.UtcNow;
-            var hoy = ObtenerFechaLocalActual();
+                if (anteriores.Count > 0)
+                {
+                    await _context.SaveChangesAsync(token);
+                }
 
-            foreach (var anterior in anteriores)
-            {
-                anterior.Estado = EstadoDieta.Archivada;
-                anterior.FechaFin ??= hoy;
-                anterior.FechaActualizacion = ahora;
-            }
+                destino.Estado = EstadoDieta.Activa;
+                destino.FechaActivacionProgramada = null;
+                destino.FechaActualizacion = ahora;
 
-            if (anteriores.Count > 0)
-            {
-                await _context.SaveChangesAsync();
-            }
+                await _context.SaveChangesAsync(token);
 
-            destino.Estado = EstadoDieta.Activa;
-            destino.FechaActivacionProgramada = null;
-            destino.FechaActualizacion = ahora;
+                await transaccion.CommitAsync(token);
 
-            await _context.SaveChangesAsync();
-            await transaccion.CommitAsync();
-
-            return true;
-        });
+                return true;
+            },
+            cancellationToken
+        );
     }
 
     // ==========================================
@@ -1306,6 +1427,84 @@ public class DietaService : IDietaService
 
             TipoError = TipoErrorDieta.NoEncontrado,
         };
+    }
+
+    private async Task<ResultadoDieta<DietaDetalleDto>> ModificarDatosDietaAsync(
+    int nutricionistaId,
+    int pacienteId,
+    int dietaId,
+    string mensajeArchivada,
+    Func<Dieta, string?> modificar
+)
+    {
+        var estrategia = _context.Database.CreateExecutionStrategy();
+
+        var error = await estrategia.ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+
+            var pacientePertenece = await _context
+                .Pacientes.AsNoTracking()
+                .AnyAsync(p =>
+                    p.Id == pacienteId
+                    && p.NutricionistaId == nutricionistaId
+                );
+
+            if (!pacientePertenece)
+            {
+                return DietaNoEncontrada();
+            }
+
+            await using var transaccion =
+                await _context.Database.BeginTransactionAsync();
+
+            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
+                _context,
+                pacienteId
+            );
+
+            var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
+                d.Id == dietaId
+                && d.PacienteId == pacienteId
+                && d.Paciente.NutricionistaId == nutricionistaId
+            );
+
+            if (dieta is null)
+            {
+                return DietaNoEncontrada();
+            }
+
+            if (dieta.Estado == EstadoDieta.Archivada)
+            {
+                return ErrorValidacion(mensajeArchivada);
+            }
+
+            var errorValidacion = modificar(dieta);
+
+            if (errorValidacion is not null)
+            {
+                return ErrorValidacion(errorValidacion);
+            }
+
+            dieta.FechaActualizacion = DateTime.UtcNow;
+
+            await _context.SaveChangesAsync();
+
+            await transaccion.CommitAsync();
+
+            return (ResultadoDieta<DietaDetalleDto>?)null;
+        });
+
+        if (error is not null)
+        {
+            return error;
+        }
+
+        return await ObtenerPorIdAsync(
+            nutricionistaId,
+            pacienteId,
+            dietaId
+        );
     }
 
     private static ResultadoDieta<DietaDetalleDto> ErrorValidacion(string mensaje)

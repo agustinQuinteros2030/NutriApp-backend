@@ -422,31 +422,30 @@ public class PacienteService : IPacienteService
         // PERSISTENCIA ATÓMICA
         // ==========================================
 
-        if (emailModificado)
-        {
-            var resultado =
-                await _userManager.UpdateSecurityStampAsync(
-                    paciente
-                );
+        var resultado = emailModificado
+            ? await _userManager.UpdateSecurityStampAsync(paciente)
+            : await _userManager.UpdateAsync(paciente);
 
-            if (!resultado.Succeeded)
+        if (!resultado.Succeeded)
+        {
+            var conflictoConcurrencia = resultado.Errors.Any(e =>
+                e.Code == "ConcurrencyFailure"
+            );
+
+            return new ResultadoPaciente<PacienteDetalleDto>
             {
-                return new ResultadoPaciente<PacienteDetalleDto>
-                {
-                    Exitoso = false,
+                Exitoso = false,
 
-                    Error =
-                        "No se pudieron actualizar los datos "
-                        + "del paciente.",
+                Error = conflictoConcurrencia
+                    ? "Los datos del paciente fueron modificados por otra "
+                        + "operación. Actualizá los datos e intentá nuevamente."
+                    : "No se pudieron actualizar los datos del paciente.",
 
-                    TipoError = TipoErrorPaciente.Validacion,
-                };
-            }
+                TipoError = TipoErrorPaciente.Validacion,
+            };
         }
-        else
-        {
-            await _context.SaveChangesAsync();
-        }
+
+
 
         // ==========================================
         // VERIFICACIÓN AUTOMÁTICA DE NUEVO EMAIL

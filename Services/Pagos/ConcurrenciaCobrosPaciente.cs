@@ -9,17 +9,33 @@ internal static class ConcurrenciaCobrosPaciente
 
     public static async Task<T> EjecutarAsync<T>(
         NutriAppDbContext context,
+        int nutricionistaId,
         int pacienteId,
+        Func<T> pacienteNoEncontrado,
         Func<Task<T>> operacion
     )
     {
-        var estrategia = context.Database.CreateExecutionStrategy();
+        var estrategia =
+            context.Database.CreateExecutionStrategy();
 
         return await estrategia.ExecuteAsync(async () =>
         {
             context.ChangeTracker.Clear();
 
-            await using var transaccion = await context.Database.BeginTransactionAsync();
+            var pacientePertenece = await context
+                .Pacientes.AsNoTracking()
+                .AnyAsync(p =>
+                    p.Id == pacienteId
+                    && p.NutricionistaId == nutricionistaId
+                );
+
+            if (!pacientePertenece)
+            {
+                return pacienteNoEncontrado();
+            }
+
+            await using var transaccion =
+                await context.Database.BeginTransactionAsync();
 
             await context.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT pg_advisory_xact_lock({EspacioBloqueosCobros}, {pacienteId})"

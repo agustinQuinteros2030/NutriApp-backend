@@ -40,13 +40,34 @@ public sealed class CatalogoInicialService : ICatalogoInicialService
         // VERIFICACIÓN RÁPIDA
         // ======================================
 
-        var versionExistente = await ObtenerVersionAsync(nutricionistaId, cancellationToken);
+        var estadoActual = await _context
+            .Nutricionistas.AsNoTracking()
+            .Where(n => n.Id == nutricionistaId)
+            .Select(n => new
+            {
+                VersionRegistrada = _context
+                    .Set<CatalogoInicializacion>()
+                    .Where(c => c.NutricionistaId == n.Id)
+                    .Select(c => c.VersionCatalogo)
+                    .FirstOrDefault(),
 
-        if (versionExistente is not null)
+                TieneCatalogo =
+                    _context.CategoriasAlimentos.Any(c => c.NutricionistaId == n.Id)
+                    || _context.Alimentos.Any(a => a.NutricionistaId == n.Id)
+                    || _context.GruposEquivalencias.Any(g => g.NutricionistaId == n.Id),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (estadoActual is null)
+        {
+            throw new InvalidOperationException("Nutricionista no encontrado.");
+        }
+
+        if (estadoActual.VersionRegistrada is not null)
         {
             return new ResultadoCargaCatalogo(
                 EstadoCargaCatalogo.YaInicializado,
-                versionExistente,
+                estadoActual.VersionRegistrada,
                 0,
                 0
             );
@@ -57,6 +78,20 @@ public sealed class CatalogoInicialService : ICatalogoInicialService
         // ======================================
 
         var catalogo = _provider.Obtener();
+
+        // ======================================
+        // CONSERVAR CATÁLOGO EXISTENTE
+        // ======================================
+
+        if (estadoActual.TieneCatalogo)
+        {
+            return new ResultadoCargaCatalogo(
+                EstadoCargaCatalogo.CatalogoExistente,
+                catalogo.Version,
+                0,
+                0
+            );
+        }
 
         // ======================================
         // ESTRATEGIA DE EJECUCIÓN

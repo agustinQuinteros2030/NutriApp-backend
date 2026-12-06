@@ -1,10 +1,15 @@
-﻿using System.Threading.Channels;
+﻿using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 
 namespace NutriApi.Services.ConfirmacionEmail;
 
 public sealed class ColaConfirmacionEmail
 {
     private readonly ILogger<ColaConfirmacionEmail> _logger;
+
+    private readonly object _bloqueo = new();
+
+    private readonly HashSet<int> _pendientes = new();
 
     private readonly Channel<int> _cola =
         Channel.CreateBounded<int>(
@@ -30,20 +35,42 @@ public sealed class ColaConfirmacionEmail
             return;
         }
 
-        if (!_cola.Writer.TryWrite(usuarioId))
+        lock (_bloqueo)
         {
-            _logger.LogWarning(
-                "La cola de confirmación de correo está llena."
-            );
+            if (_pendientes.Contains(usuarioId))
+            {
+                return;
+            }
+
+            if (_cola.Writer.TryWrite(usuarioId))
+            {
+                _pendientes.Add(usuarioId);
+
+                return;
+            }
         }
+
+        _logger.LogWarning(
+            "La cola de confirmación de correo está llena."
+        );
     }
 
-    public IAsyncEnumerable<int> LeerAsync(
+    public async IAsyncEnumerable<int> LeerAsync(
+        [EnumeratorCancellation]
         CancellationToken cancellationToken
     )
     {
-        return _cola.Reader.ReadAllAsync(
-            cancellationToken
-        );
+        await foreach (
+            var usuarioId in
+                _cola.Reader.ReadAllAsync(cancellationToken)
+        )
+        {
+            lock (_bloqueo)
+            {
+                _pendientes.Remove(usuarioId);
+            }
+
+            yield return usuarioId;
+        }
     }
 }

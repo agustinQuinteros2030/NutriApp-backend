@@ -74,22 +74,25 @@ public class PlantillaDietaService : IPlantillaDietaService
          * -> nutricionista autenticado
          */
 
-        var dieta = await _context
-            .Dietas.AsNoTracking()
-            .Include(d => d.Comidas)
-                .ThenInclude(c => c.Secciones)
-                    .ThenInclude(s => s.Opciones)
-                        .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alternativas)
-            .Include(d => d.Hidratacion)
-            .Include(d => d.Suplementacion)
-                .ThenInclude(s => s.Items)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(d =>
-                d.Id == dietaId
-                && d.PacienteId == pacienteId
-                && d.Paciente.NutricionistaId == nutricionistaId
-            );
+        var dieta = await ConcurrenciaDietaPaciente.LeerInstantaneaAsync(
+     _context,
+     () => _context
+         .Dietas.AsNoTracking()
+         .Include(d => d.Comidas)
+             .ThenInclude(c => c.Secciones)
+                 .ThenInclude(s => s.Opciones)
+                     .ThenInclude(o => o.Items)
+                         .ThenInclude(i => i.Alternativas)
+         .Include(d => d.Hidratacion)
+         .Include(d => d.Suplementacion)
+             .ThenInclude(s => s.Items)
+         .AsSplitQuery()
+         .FirstOrDefaultAsync(d =>
+             d.Id == dietaId
+             && d.PacienteId == pacienteId
+             && d.Paciente.NutricionistaId == nutricionistaId
+         )
+ );
 
         if (dieta is null)
         {

@@ -1,0 +1,467 @@
+Timestamp,Provider,Counter Name,Counter Type,Mean/Increment
+12/05/2026 16:48:01,System.Runtime,dotnet.process.memory.working_set (By),Metric,226357248
+12/05/2026 16:48:01,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:01,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:01,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:01,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:01,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:01,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:01,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:02,System.Runtime,dotnet.process.memory.working_set (By),Metric,226390016
+12/05/2026 16:48:02,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:02,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,15
+12/05/2026 16:48:02,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0.0053026999999996605
+12/05/2026 16:48:02,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:02,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:02,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:02,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,1600
+12/05/2026 16:48:02,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,79
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:02,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:02,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:02,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:02,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:02,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,49200
+12/05/2026 16:48:02,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:02,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:02,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:03,System.Runtime,dotnet.process.memory.working_set (By),Metric,226377728
+12/05/2026 16:48:03,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:03,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:03,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:03,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:03,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,14
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:03,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,48952
+12/05/2026 16:48:03,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:03,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:03,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:04,System.Runtime,dotnet.process.memory.working_set (By),Metric,226381824
+12/05/2026 16:48:04,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:04,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:04,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:04,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:04,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,30
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:04,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,80776
+12/05/2026 16:48:04,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:04,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:04,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:05,System.Runtime,dotnet.process.memory.working_set (By),Metric,226377728
+12/05/2026 16:48:05,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:05,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:05,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:05,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:05,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,13
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:05,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,49152
+12/05/2026 16:48:05,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:05,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:05,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:06,System.Runtime,dotnet.process.memory.working_set (By),Metric,226328576
+12/05/2026 16:48:06,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:06,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:06,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:06,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:06,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,14
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:06,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,41000
+12/05/2026 16:48:06,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:06,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:06,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:07,System.Runtime,dotnet.process.memory.working_set (By),Metric,226332672
+12/05/2026 16:48:07,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:07,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:07,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:07,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:07,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,14
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:07,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,56872
+12/05/2026 16:48:07,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:07,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:07,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:08,System.Runtime,dotnet.process.memory.working_set (By),Metric,226328576
+12/05/2026 16:48:08,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:08,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:08,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:08,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:08,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,23
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:08,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0.015625
+12/05/2026 16:48:08,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,57312
+12/05/2026 16:48:08,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:08,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:08,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:09,System.Runtime,dotnet.process.memory.working_set (By),Metric,226365440
+12/05/2026 16:48:09,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:09,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,3
+12/05/2026 16:48:09,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0.0005907000000000551
+12/05/2026 16:48:09,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:09,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:09,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:09,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,165
+12/05/2026 16:48:09,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,14
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:09,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:09,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:09,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0.015625
+12/05/2026 16:48:09,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:09,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,40928
+12/05/2026 16:48:09,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:09,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:09,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:10,System.Runtime,dotnet.process.memory.working_set (By),Metric,226365440
+12/05/2026 16:48:10,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:10,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:10,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:10,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:10,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,24
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:10,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,64944
+12/05/2026 16:48:10,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:10,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:10,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:11,System.Runtime,dotnet.process.memory.working_set (By),Metric,226365440
+12/05/2026 16:48:11,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:11,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:11,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:11,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:11,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,13
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:11,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,49104
+12/05/2026 16:48:11,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:11,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:11,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:12,System.Runtime,dotnet.process.memory.working_set (By),Metric,226365440
+12/05/2026 16:48:12,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:12,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:12,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:12,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:12,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,79
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:12,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,49112
+12/05/2026 16:48:12,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:12,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:12,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:13,System.Runtime,dotnet.process.memory.working_set (By),Metric,226332672
+12/05/2026 16:48:13,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:13,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:13,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:13,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:13,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,23
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:13,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,64960
+12/05/2026 16:48:13,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:13,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:13,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:14,System.Runtime,dotnet.process.memory.working_set (By),Metric,226328576
+12/05/2026 16:48:14,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:14,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:14,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:14,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:14,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,14
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:14,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,49104
+12/05/2026 16:48:14,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:14,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:14,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16
+12/05/2026 16:48:15,System.Runtime,dotnet.process.memory.working_set (By),Metric,226332672
+12/05/2026 16:48:15,Npgsql,db.client.connection.max ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30],Metric,5
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.memory.committed_size (By),Metric,49676288
+12/05/2026 16:48:15,System.Runtime,dotnet.jit.compiled_methods ({method} / 1 sec),Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.jit.compilation.time (s / 1 sec),Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.assembly.count ({assembly}),Metric,174
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen1],Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen0],Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.collections ({collection} / 1 sec)[gc.heap.generation=gen2],Rate,0
+12/05/2026 16:48:15,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=idle],Metric,0
+12/05/2026 16:48:15,Npgsql,db.client.connection.count ({connection})[db.client.connection.pool.name=Host=aws-0-us-west-2.pooler.supabase.com;Port=5432;Database=postgres;Username=postgres.sftjdatpwowrvelxohis;SSL Mode=Require;Pooling=True;Maximum Pool Size=5;Minimum Pool Size=0;Connection Idle Lifetime=30;db.client.connection.state=used],Metric,0
+12/05/2026 16:48:15,System.Runtime,dotnet.jit.compiled_il.size (By / 1 sec),Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.thread_pool.work_item.count ({work_item} / 1 sec),Rate,14
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.pause.time (s / 1 sec),Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.monitor.lock_contentions ({contention} / 1 sec),Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.thread_pool.thread.count ({thread} / 1 sec),Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen1],Metric,15569792
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=poh],Metric,144144
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen0],Metric,4953536
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=gen2],Metric,3090960
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.size (By)[gc.heap.generation=loh],Metric,1355768
+12/05/2026 16:48:15,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=user],Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.process.cpu.time (s / 1 sec)[cpu.mode=system],Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.thread_pool.queue.length ({work_item} / 1 sec),Rate,0
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.heap.total_allocated (By / 1 sec),Rate,41000
+12/05/2026 16:48:15,System.Runtime,dotnet.timer.count ({timer}),Metric,4
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen1],Metric,249168
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=poh],Metric,0
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen0],Metric,4953168
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=gen2],Metric,216
+12/05/2026 16:48:15,System.Runtime,dotnet.gc.last_collection.heap.fragmentation.size (By)[gc.heap.generation=loh],Metric,192
+12/05/2026 16:48:15,System.Runtime,dotnet.process.cpu.count ({cpu}),Metric,16

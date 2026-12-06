@@ -64,12 +64,33 @@ public class AplicarSustitucionService : IAplicarSustitucionService
             {
                 _context.ChangeTracker.Clear();
 
-                // ==================================
-                // TRANSACCIÓN
-                // ==================================
+                cancellationToken.ThrowIfCancellationRequested();
 
-                await using var transaction = await _context.Database.BeginTransactionAsync(
-                    IsolationLevel.Serializable,
+                var pacientePertenece = await _context
+                    .Pacientes.AsNoTracking()
+                    .AnyAsync(
+                        p => p.Id == pacienteId
+                            && p.NutricionistaId == nutricionistaId,
+                        cancellationToken
+                    );
+
+                if (!pacientePertenece)
+                {
+                    return Error(
+                        "Ítem no encontrado.",
+                        TipoErrorDieta.NoEncontrado
+                    );
+                }
+
+                await using var transaction =
+                    await _context.Database.BeginTransactionAsync(
+                        IsolationLevel.ReadCommitted,
+                        cancellationToken
+                    );
+
+                await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
+                    _context,
+                    pacienteId,
                     cancellationToken
                 );
 

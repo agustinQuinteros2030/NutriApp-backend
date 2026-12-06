@@ -42,16 +42,17 @@ public class CuotaPacienteService : ICuotaPacienteService
     // ==========================================
 
     private async Task<(
-        ResultadoPago<CuotaPacienteDto> Resultado,
-        bool Duplicada
-    )> CrearCuotaInternaAsync(
-        int nutricionistaId,
-        int pacienteId,
-        GuardarCuotaPacienteDto dto,
-        bool requiereActivo
-    )
+    ResultadoPago<CuotaPacienteDto> Resultado,
+    bool Duplicada
+)> CrearCuotaInternaAsync(
+    int nutricionistaId,
+    int pacienteId,
+    GuardarCuotaPacienteDto dto,
+    bool requiereActivo
+)
     {
-        const string errorDuplicada = "El paciente ya tiene una cuota para ese período.";
+        const string errorDuplicada =
+            "El paciente ya tiene una cuota para ese período.";
 
         try
         {
@@ -60,12 +61,23 @@ public class CuotaPacienteService : ICuotaPacienteService
                 bool Duplicada
             )>(
                 _context,
+                nutricionistaId,
                 pacienteId,
+                () => (
+                    Error<CuotaPacienteDto>(
+                        "Paciente no encontrado.",
+                        TipoErrorPago.NoEncontrado
+                    ),
+                    false
+                ),
                 async () =>
                 {
                     var paciente = await _context
                         .Pacientes.AsNoTracking()
-                        .Where(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId)
+                        .Where(p =>
+                            p.Id == pacienteId
+                            && p.NutricionistaId == nutricionistaId
+                        )
                         .Select(p => new { p.Activo })
                         .FirstOrDefaultAsync();
 
@@ -95,17 +107,28 @@ public class CuotaPacienteService : ICuotaPacienteService
 
                     if (error is not null)
                     {
-                        return (Error<CuotaPacienteDto>(error, TipoErrorPago.Validacion), false);
+                        return (
+                            Error<CuotaPacienteDto>(
+                                error,
+                                TipoErrorPago.Validacion
+                            ),
+                            false
+                        );
                     }
 
-                    var existe = await _context.CuotasPacientes.AnyAsync(c =>
-                        c.PacienteId == pacienteId && c.Periodo == dto.Periodo
-                    );
+                    var existe = await _context
+                        .CuotasPacientes.AnyAsync(c =>
+                            c.PacienteId == pacienteId
+                            && c.Periodo == dto.Periodo
+                        );
 
                     if (existe)
                     {
                         return (
-                            Error<CuotaPacienteDto>(errorDuplicada, TipoErrorPago.Validacion),
+                            Error<CuotaPacienteDto>(
+                                errorDuplicada,
+                                TipoErrorPago.Validacion
+                            ),
                             true
                         );
                     }
@@ -133,19 +156,30 @@ public class CuotaPacienteService : ICuotaPacienteService
 
                     await _context.SaveChangesAsync();
 
-                    return (Exito(MapearCuota(cuota, ObtenerHoy())), false);
+                    return (
+                        Exito(MapearCuota(cuota, ObtenerHoy())),
+                        false
+                    );
                 }
             );
         }
         catch (DbUpdateException ex)
-            when (ex.InnerException is PostgresException postgres
+            when (
+                ex.InnerException is PostgresException postgres
                 && postgres.SqlState == PostgresErrorCodes.UniqueViolation
-                && postgres.ConstraintName == "UX_CuotasPacientes_Paciente_Periodo"
+                && postgres.ConstraintName
+                    == "UX_CuotasPacientes_Paciente_Periodo"
             )
         {
             _context.ChangeTracker.Clear();
 
-            return (Error<CuotaPacienteDto>(errorDuplicada, TipoErrorPago.Validacion), true);
+            return (
+                Error<CuotaPacienteDto>(
+                    errorDuplicada,
+                    TipoErrorPago.Validacion
+                ),
+                true
+            );
         }
     }
 
@@ -397,7 +431,12 @@ public class CuotaPacienteService : ICuotaPacienteService
     {
         return ConcurrenciaCobrosPaciente.EjecutarAsync(
             _context,
+            nutricionistaId,
             pacienteId,
+            () => Error<CuotaPacienteDto>(
+                "Cuota no encontrada.",
+                TipoErrorPago.NoEncontrado
+            ),
             async () =>
             {
                 var cuota = await CuotasPropias(
@@ -619,18 +658,26 @@ public class CuotaPacienteService : ICuotaPacienteService
     // ==========================================
 
     private Task<ResultadoPago<CuotaPacienteDto>> ModificarCuotaAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int cuotaId,
-        Func<CuotaPaciente, string?> modificar
-    )
+    int nutricionistaId,
+    int pacienteId,
+    int cuotaId,
+    Func<CuotaPaciente, string?> modificar
+)
     {
         return ConcurrenciaCobrosPaciente.EjecutarAsync(
             _context,
+            nutricionistaId,
             pacienteId,
+            () => Error<CuotaPacienteDto>(
+                "Cuota no encontrada.",
+                TipoErrorPago.NoEncontrado
+            ),
             async () =>
             {
-                var cuota = await CuotasPropias(nutricionistaId, pacienteId)
+                var cuota = await CuotasPropias(
+                        nutricionistaId,
+                        pacienteId
+                    )
                     .FirstOrDefaultAsync(c => c.Id == cuotaId);
 
                 if (cuota is null)
@@ -661,7 +708,10 @@ public class CuotaPacienteService : ICuotaPacienteService
 
                 if (error is not null)
                 {
-                    return Error<CuotaPacienteDto>(error, TipoErrorPago.Validacion);
+                    return Error<CuotaPacienteDto>(
+                        error,
+                        TipoErrorPago.Validacion
+                    );
                 }
 
                 cuota.FechaActualizacion = DateTime.UtcNow;

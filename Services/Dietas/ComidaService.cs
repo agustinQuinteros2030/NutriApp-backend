@@ -20,7 +20,7 @@ public class ComidaService : IComidaService
     // CREAR COMIDA
     // ==========================================
 
-    public async Task<ResultadoDieta<ComidaDetalleDto>> CrearComidaAsync(
+    public async Task<ResultadoDieta<ComidaDetalleDto>> CrearComidaInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -200,7 +200,7 @@ public class ComidaService : IComidaService
     // EDITAR COMIDA
     // ==========================================
 
-    public async Task<ResultadoDieta<ComidaDetalleDto>> EditarComidaAsync(
+    public async Task<ResultadoDieta<ComidaDetalleDto>> EditarComidaInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -273,7 +273,7 @@ public class ComidaService : IComidaService
     // ELIMINAR COMIDA
     // ==========================================
 
-    public async Task<ResultadoDieta<bool>> EliminarComidaAsync(
+    public async Task<ResultadoDieta<bool>> EliminarComidaInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -320,7 +320,7 @@ public class ComidaService : IComidaService
     // CREAR SECCIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<SeccionComidaDto>> CrearSeccionAsync(
+    public async Task<ResultadoDieta<SeccionComidaDto>> CrearSeccionInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -448,7 +448,7 @@ public class ComidaService : IComidaService
     // EDITAR SECCIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<SeccionComidaDto>> EditarSeccionAsync(
+    public async Task<ResultadoDieta<SeccionComidaDto>> EditarSeccionInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -554,7 +554,7 @@ public class ComidaService : IComidaService
         };
     }
 
-    public async Task<ResultadoDieta<ComidaDetalleDto>> ActualizarObjetivosNutricionalesAsync(
+    public async Task<ResultadoDieta<ComidaDetalleDto>> ActualizarObjetivosNutricionalesInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -656,7 +656,7 @@ public class ComidaService : IComidaService
     // ELIMINAR SECCIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<bool>> EliminarSeccionAsync(
+    public async Task<ResultadoDieta<bool>> EliminarSeccionInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -702,6 +702,79 @@ public class ComidaService : IComidaService
         };
     }
 
+    private async Task<ResultadoDieta<ComidaDetalleDto>>
+    ActualizarObjetivosNutricionalesInternoAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        ActualizarObjetivosNutricionalesDto dto
+    )
+    {
+        var comida = await _context
+            .Comidas.Include(c => c.Dieta)
+            .FirstOrDefaultAsync(c =>
+                c.Id == comidaId
+                && c.DietaId == dietaId
+                && c.Dieta.PacienteId == pacienteId
+                && c.Dieta.Paciente.NutricionistaId == nutricionistaId
+            );
+
+        if (comida is null)
+        {
+            return Error<ComidaDetalleDto>(
+                "Comida no encontrada.",
+                TipoErrorDieta.NoEncontrado
+            );
+        }
+
+        if (comida.Dieta.Estado == EstadoDieta.Archivada)
+        {
+            return Error<ComidaDetalleDto>(
+                "No se pueden modificar los objetivos de una dieta archivada.",
+                TipoErrorDieta.Validacion
+            );
+        }
+
+        var valores = new decimal?[]
+        {
+        dto.ObjetivoCalorias,
+        dto.ObjetivoProteinas,
+        dto.ObjetivoCarbohidratos,
+        dto.ObjetivoGrasas,
+        };
+
+        if (
+            valores.Any(valor =>
+                valor.HasValue
+                && (
+                    valor.Value < 0m
+                    || valor.Value > 99999999.99m
+                )
+            )
+        )
+        {
+            return Error<ComidaDetalleDto>(
+                "Los objetivos deben estar entre 0 y 99999999.99.",
+                TipoErrorDieta.Validacion
+            );
+        }
+
+        comida.ObjetivoCalorias = dto.ObjetivoCalorias;
+        comida.ObjetivoProteinas = dto.ObjetivoProteinas;
+        comida.ObjetivoCarbohidratos = dto.ObjetivoCarbohidratos;
+        comida.ObjetivoGrasas = dto.ObjetivoGrasas;
+
+        await _context.SaveChangesAsync();
+
+        return await ObtenerComidaAsync(
+            nutricionistaId,
+            pacienteId,
+            dietaId,
+            comidaId
+        );
+    }
+
     // ==========================================
     // ERROR GENÉRICO
     // ==========================================
@@ -717,4 +790,165 @@ public class ComidaService : IComidaService
             TipoError = tipo,
         };
     }
+
+    public Task<ResultadoDieta<ComidaDetalleDto>> CrearComidaAsync(
+    int nutricionistaId,
+    int pacienteId,
+    int dietaId,
+    CrearComidaDto dto
+)
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Dieta no encontrada.",
+            () => CrearComidaInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<ComidaDetalleDto>> EditarComidaAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        EditarComidaDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Comida no encontrada.",
+            () => EditarComidaInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<bool>> EliminarComidaAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Comida no encontrada.",
+            () => EliminarComidaInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<SeccionComidaDto>> CrearSeccionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        CrearSeccionComidaDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Comida no encontrada.",
+            () => CrearSeccionInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<SeccionComidaDto>> EditarSeccionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId,
+        EditarSeccionComidaDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Sección no encontrada.",
+            () => EditarSeccionInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<bool>> EliminarSeccionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Sección no encontrada.",
+            () => EliminarSeccionInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<ComidaDetalleDto>>
+     ActualizarObjetivosNutricionalesAsync(
+         int nutricionistaId,
+         int pacienteId,
+         int dietaId,
+         int comidaId,
+         ActualizarObjetivosNutricionalesDto dto
+     )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Comida no encontrada.",
+            () => ActualizarObjetivosNutricionalesInternoAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                dto
+            )
+        );
+    }
+
 }

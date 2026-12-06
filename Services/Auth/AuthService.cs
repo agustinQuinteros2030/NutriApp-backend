@@ -6,7 +6,6 @@ using NutriApi.Services.CatalogoInicial;
 using NutriApi.Services.ConfirmacionEmail;
 using NutriApp.Data;
 using Microsoft.EntityFrameworkCore;
-using NutriApp.Data;
 namespace NutriApi.Services.Auth;
 
 public class AuthService : IAuthService

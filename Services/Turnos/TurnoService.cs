@@ -427,14 +427,13 @@ public class TurnoService : ITurnoService
     // ==========================================
 
     public async Task<ResultadoTurno<List<TurnoDto>>> ObtenerProximosNutricionistaAsync(
-        int nutricionistaId
-    )
+     int nutricionistaId
+ )
     {
         var ahora = DateTime.UtcNow;
 
         var turnos = await _context
             .Turnos.AsNoTracking()
-            .Include(t => t.Paciente)
             .Where(t =>
                 t.Paciente.NutricionistaId == nutricionistaId
                 && t.Estado == EstadoTurno.Programado
@@ -442,10 +441,24 @@ public class TurnoService : ITurnoService
             )
             .OrderBy(t => t.FechaHora)
             .ThenBy(t => t.Id)
+            .Select(t => new
+            {
+                Turno = t,
+
+                Nombre = t.Paciente.Nombre,
+
+                Apellido = t.Paciente.Apellido,
+            })
             .ToListAsync();
 
         return Exito(
-            turnos.Select(t => Mapear(t, t.Paciente.Nombre, t.Paciente.Apellido)).ToList()
+            turnos
+                .Select(t => Mapear(
+                    t.Turno,
+                    t.Nombre,
+                    t.Apellido
+                ))
+                .ToList()
         );
     }
 
@@ -454,27 +467,49 @@ public class TurnoService : ITurnoService
     // ==========================================
 
     public async Task<ResultadoTurno<List<TurnoDto>>> ObtenerPacienteAsync(
-        int nutricionistaId,
-        int pacienteId
-    )
+    int nutricionistaId,
+    int pacienteId
+)
     {
-        var pertenece = await PacientePerteneceAsync(nutricionistaId, pacienteId);
+        var pertenece = await PacientePerteneceAsync(
+            nutricionistaId,
+            pacienteId
+        );
 
         if (!pertenece)
         {
-            return Error<List<TurnoDto>>("Paciente no encontrado.", TipoErrorTurno.NoEncontrado);
+            return Error<List<TurnoDto>>(
+                "Paciente no encontrado.",
+                TipoErrorTurno.NoEncontrado
+            );
         }
 
         var turnos = await _context
             .Turnos.AsNoTracking()
-            .Include(t => t.Paciente)
-            .Where(t => t.PacienteId == pacienteId)
+            .Where(t =>
+                t.PacienteId == pacienteId
+                && t.Paciente.NutricionistaId == nutricionistaId
+            )
             .OrderByDescending(t => t.FechaHora)
             .ThenByDescending(t => t.Id)
+            .Select(t => new
+            {
+                Turno = t,
+
+                Nombre = t.Paciente.Nombre,
+
+                Apellido = t.Paciente.Apellido,
+            })
             .ToListAsync();
 
         return Exito(
-            turnos.Select(t => Mapear(t, t.Paciente.Nombre, t.Paciente.Apellido)).ToList()
+            turnos
+                .Select(t => Mapear(
+                    t.Turno,
+                    t.Nombre,
+                    t.Apellido
+                ))
+                .ToList()
         );
     }
 
@@ -483,33 +518,51 @@ public class TurnoService : ITurnoService
     // ==========================================
 
     public async Task<ResultadoTurno<TurnoDto>> ObtenerDetalleAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int turnoId
-    )
+     int nutricionistaId,
+     int pacienteId,
+     int turnoId
+ )
     {
         var turno = await _context
             .Turnos.AsNoTracking()
-            .Include(t => t.Paciente)
-            .FirstOrDefaultAsync(t =>
+            .Where(t =>
                 t.Id == turnoId
                 && t.PacienteId == pacienteId
                 && t.Paciente.NutricionistaId == nutricionistaId
-            );
+            )
+            .Select(t => new
+            {
+                Turno = t,
+
+                Nombre = t.Paciente.Nombre,
+
+                Apellido = t.Paciente.Apellido,
+            })
+            .FirstOrDefaultAsync();
 
         if (turno is null)
         {
-            return Error<TurnoDto>("Turno no encontrado.", TipoErrorTurno.NoEncontrado);
+            return Error<TurnoDto>(
+                "Turno no encontrado.",
+                TipoErrorTurno.NoEncontrado
+            );
         }
 
-        return Exito(Mapear(turno, turno.Paciente.Nombre, turno.Paciente.Apellido));
+        return Exito(
+            Mapear(
+                turno.Turno,
+                turno.Nombre,
+                turno.Apellido
+            )
+        );
     }
-
     // ==========================================
     // PACIENTE - MIS TURNOS
     // ==========================================
 
-    public async Task<ResultadoTurno<List<TurnoDto>>> ObtenerPropiosAsync(int pacienteId)
+    public async Task<ResultadoTurno<List<TurnoDto>>> ObtenerPropiosAsync(
+    int pacienteId
+)
     {
         var pacienteExiste = await _context
             .Pacientes.AsNoTracking()
@@ -517,19 +570,35 @@ public class TurnoService : ITurnoService
 
         if (!pacienteExiste)
         {
-            return Error<List<TurnoDto>>("Paciente no encontrado.", TipoErrorTurno.NoEncontrado);
+            return Error<List<TurnoDto>>(
+                "Paciente no encontrado.",
+                TipoErrorTurno.NoEncontrado
+            );
         }
 
         var turnos = await _context
             .Turnos.AsNoTracking()
-            .Include(t => t.Paciente)
             .Where(t => t.PacienteId == pacienteId)
             .OrderByDescending(t => t.FechaHora)
             .ThenByDescending(t => t.Id)
+            .Select(t => new
+            {
+                Turno = t,
+
+                Nombre = t.Paciente.Nombre,
+
+                Apellido = t.Paciente.Apellido,
+            })
             .ToListAsync();
 
         return Exito(
-            turnos.Select(t => Mapear(t, t.Paciente.Nombre, t.Paciente.Apellido)).ToList()
+            turnos
+                .Select(t => Mapear(
+                    t.Turno,
+                    t.Nombre,
+                    t.Apellido
+                ))
+                .ToList()
         );
     }
 
@@ -768,6 +837,13 @@ public class TurnoService : ITurnoService
 
     private async Task BloquearAgendaAsync(int nutricionistaId)
     {
+        if (_context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException(
+                "El bloqueo de agenda requiere una transacción de PostgreSQL."
+            );
+        }
+
         await _context.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT pg_advisory_xact_lock(760231, {nutricionistaId})"
         );

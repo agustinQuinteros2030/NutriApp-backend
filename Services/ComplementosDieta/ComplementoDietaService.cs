@@ -16,6 +16,117 @@ public class ComplementoDietaService : IComplementoDietaService
     }
 
     // ==========================================
+    // OPERACIONES DE ESCRITURA PROTEGIDAS
+    // ==========================================
+
+    public Task<ResultadoDieta<HidratacionDietaDto>> GuardarHidratacionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        GuardarHidratacionDietaDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Dieta no encontrada.",
+            () => GuardarHidratacionInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<SuplementacionDietaDto>> GuardarSuplementacionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        GuardarSuplementacionDietaDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Dieta no encontrada.",
+            () => GuardarSuplementacionInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<ItemSuplementacionDto>> AgregarItemSuplementacionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        CrearItemSuplementacionDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Dieta no encontrada.",
+            () => AgregarItemSuplementacionInternoAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<ItemSuplementacionDto>> EditarItemSuplementacionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int itemId,
+        EditarItemSuplementacionDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Dieta no encontrada.",
+            () => EditarItemSuplementacionInternoAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                itemId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<bool>> EliminarItemSuplementacionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int itemId
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Dieta no encontrada.",
+            () => EliminarItemSuplementacionInternoAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                itemId
+            )
+        );
+    }
+
+    // ==========================================
     // OBTENER HIDRATACIÓN
     // ==========================================
 
@@ -50,7 +161,7 @@ public class ComplementoDietaService : IComplementoDietaService
     // GUARDAR HIDRATACIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<HidratacionDietaDto>> GuardarHidratacionAsync(
+    private async Task<ResultadoDieta<HidratacionDietaDto>> GuardarHidratacionInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -167,7 +278,7 @@ public class ComplementoDietaService : IComplementoDietaService
     // GUARDAR SUPLEMENTACIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<SuplementacionDietaDto>> GuardarSuplementacionAsync(
+    private async Task<ResultadoDieta<SuplementacionDietaDto>> GuardarSuplementacionInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -228,7 +339,7 @@ public class ComplementoDietaService : IComplementoDietaService
     // AGREGAR ITEM SUPLEMENTACIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<ItemSuplementacionDto>> AgregarItemSuplementacionAsync(
+    private async Task<ResultadoDieta<ItemSuplementacionDto>> AgregarItemSuplementacionInternoAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -313,7 +424,7 @@ public class ComplementoDietaService : IComplementoDietaService
     // EDITAR ITEM SUPLEMENTACIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<ItemSuplementacionDto>> EditarItemSuplementacionAsync(
+    private async Task<ResultadoDieta<ItemSuplementacionDto>> EditarItemSuplementacionInternoAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -391,7 +502,7 @@ public class ComplementoDietaService : IComplementoDietaService
     // ELIMINAR ITEM SUPLEMENTACIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<bool>> EliminarItemSuplementacionAsync(
+    private async Task<ResultadoDieta<bool>> EliminarItemSuplementacionInternoAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,

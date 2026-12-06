@@ -21,7 +21,7 @@ public class OpcionComidaService : IOpcionComidaService
     // CREAR OPCIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<OpcionSeccionComidaDto>> CrearOpcionAsync(
+    private async Task<ResultadoDieta<OpcionSeccionComidaDto>> CrearOpcionInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -230,7 +230,7 @@ public class OpcionComidaService : IOpcionComidaService
     // EDITAR OPCIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<OpcionSeccionComidaDto>> EditarOpcionAsync(
+    private async Task<ResultadoDieta<OpcionSeccionComidaDto>> EditarOpcionInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -323,7 +323,7 @@ public class OpcionComidaService : IOpcionComidaService
     // CREAR ITEM
     // ==========================================
 
-    public async Task<ResultadoDieta<ItemOpcionComidaDto>> CrearItemAsync(
+    private async Task<ResultadoDieta<ItemOpcionComidaDto>> CrearItemInternoAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -436,7 +436,7 @@ public class OpcionComidaService : IOpcionComidaService
     // ==========================================
     // EDITAR ITEM
     // ==========================================
-    public async Task<ResultadoDieta<ItemOpcionComidaDto>> EditarItemAsync(
+    private async Task<ResultadoDieta<ItemOpcionComidaDto>> EditarItemInternoAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -543,7 +543,7 @@ public class OpcionComidaService : IOpcionComidaService
     // ELIMINAR OPCIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<bool>> EliminarOpcionAsync(
+    private async Task<ResultadoDieta<bool>> EliminarOpcionInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -594,7 +594,7 @@ public class OpcionComidaService : IOpcionComidaService
     // ELIMINAR ITEM
     // ==========================================
 
-    public async Task<ResultadoDieta<bool>> EliminarItemAsync(
+    private async Task<ResultadoDieta<bool>> EliminarItemInternoAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -825,5 +825,165 @@ public class OpcionComidaService : IOpcionComidaService
 
             TipoError = tipo,
         };
+    }
+
+    public Task<ResultadoDieta<OpcionSeccionComidaDto>> CrearOpcionAsync(
+    int nutricionistaId,
+    int pacienteId,
+    int dietaId,
+    int comidaId,
+    int seccionId,
+    CrearOpcionSeccionComidaDto dto
+)
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Sección no encontrada.",
+            () => CrearOpcionInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<OpcionSeccionComidaDto>> EditarOpcionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId,
+        int opcionId,
+        EditarOpcionSeccionComidaDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Opción no encontrada.",
+            () => EditarOpcionInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId,
+                opcionId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<bool>> EliminarOpcionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId,
+        int opcionId
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Opción no encontrada.",
+            () => EliminarOpcionInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId,
+                opcionId
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<ItemOpcionComidaDto>> CrearItemAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId,
+        int opcionId,
+        CrearItemOpcionComidaDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Opción no encontrada.",
+            () => CrearItemInternoAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId,
+                opcionId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<ItemOpcionComidaDto>> EditarItemAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId,
+        int opcionId,
+        int itemId,
+        EditarItemOpcionComidaDto dto
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Ítem no encontrado.",
+            () => EditarItemInternoAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId,
+                opcionId,
+                itemId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<bool>> EliminarItemAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId,
+        int opcionId,
+        int itemId
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Ítem no encontrado.",
+            () => EliminarItemInternoAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId,
+                opcionId,
+                itemId
+            )
+        );
     }
 }

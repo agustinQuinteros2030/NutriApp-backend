@@ -827,6 +827,55 @@ if (allowedOrigins.Length == 0)
         "No se configuraron orígenes permitidos para CORS."
     );
 }
+if (!builder.Environment.IsDevelopment())
+{
+    var frontendUrl =
+        builder.Configuration["Aplicacion:FrontendUrl"];
+
+    static bool EsOrigenHttpsValido(string? valor)
+    {
+        return Uri.TryCreate(
+                valor,
+                UriKind.Absolute,
+                out var uri
+            )
+            && uri.Scheme == Uri.UriSchemeHttps
+            && !uri.IsLoopback
+            && string.IsNullOrEmpty(uri.UserInfo)
+            && string.Equals(
+                valor,
+                uri.GetLeftPart(UriPartial.Authority),
+                StringComparison.OrdinalIgnoreCase
+            );
+    }
+
+    if (!EsOrigenHttpsValido(frontendUrl))
+    {
+        throw new InvalidOperationException(
+            "Aplicacion:FrontendUrl debe contener "
+            + "un origen HTTPS válido en producción."
+        );
+    }
+
+    if (allowedOrigins.Any(
+        origen => !EsOrigenHttpsValido(origen)))
+    {
+        throw new InvalidOperationException(
+            "Los orígenes CORS deben utilizar HTTPS "
+            + "y no pueden apuntar a localhost."
+        );
+    }
+
+    if (!allowedOrigins.Contains(
+        frontendUrl!,
+        StringComparer.Ordinal))
+    {
+        throw new InvalidOperationException(
+            "El frontend configurado debe estar "
+            + "entre los orígenes permitidos por CORS."
+        );
+    }
+}
 
 builder.Services.AddCors(options =>
 {

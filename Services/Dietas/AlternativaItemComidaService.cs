@@ -22,7 +22,7 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
     // AGREGAR ALTERNATIVA
     // ==========================================
 
-    public async Task<ResultadoDieta<AlternativaItemComidaDto>> AgregarAsync(
+    public async Task<ResultadoDieta<AlternativaItemComidaDto>> AgregarInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -553,7 +553,7 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
     // ACTIVAR / DESACTIVAR
     // ==========================================
 
-    public async Task<ResultadoDieta<bool>> CambiarEstadoAsync(
+    public async Task<ResultadoDieta<bool>> CambiarEstadoInternoAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -768,6 +768,68 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
 
         return null;
     }
+
+    public Task<ResultadoDieta<AlternativaItemComidaDto>> AgregarAsync(
+    int nutricionistaId,
+    int pacienteId,
+    int dietaId,
+    int comidaId,
+    int seccionId,
+    int opcionId,
+    int itemId,
+    AgregarAlternativaItemComidaDto dto
+)
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Ítem no encontrado.",
+            () => AgregarInternaAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId,
+                opcionId,
+                itemId,
+                dto
+            )
+        );
+    }
+
+    public Task<ResultadoDieta<bool>> CambiarEstadoAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId,
+        int opcionId,
+        int itemId,
+        int alternativaId,
+        bool activa
+    )
+    {
+        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+            _context,
+            nutricionistaId,
+            pacienteId,
+            "Ítem no encontrado.",
+            () => CambiarEstadoInternoAsync(
+                nutricionistaId,
+                pacienteId,
+                dietaId,
+                comidaId,
+                seccionId,
+                opcionId,
+                itemId,
+                alternativaId,
+                activa
+            )
+        );
+    }
+
+
 
     // ==========================================
     // CÁLCULO DE ALTERNATIVA

@@ -95,14 +95,16 @@ public class RecuperacionPasswordService
     // ==========================================
 
     public async Task ProcesarSolicitudEmailAsync(
-        string email,
-        CancellationToken cancellationToken
-    )
+     string email,
+     CancellationToken cancellationToken
+ )
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         var usuario =
             await _userManager.FindByEmailAsync(email);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (
             usuario is null
@@ -113,16 +115,18 @@ public class RecuperacionPasswordService
             )
             || string.IsNullOrWhiteSpace(usuario.Email)
             || !await _userManager.HasPasswordAsync(usuario)
+            || !await _userManager.IsEmailConfirmedAsync(usuario)
         )
         {
             return;
         }
 
-        var enlace =
-     await CrearEnlaceRecuperacionAsync(
-         usuario,
-         PropositoRecuperacionAutomatica
-     );
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var enlace = await CrearEnlaceRecuperacionAsync(
+            usuario,
+            PropositoRecuperacionAutomatica
+        );
 
         if (enlace is null)
         {
@@ -145,17 +149,13 @@ public class RecuperacionPasswordService
 
             return;
         }
-        if (!await _userManager.IsEmailConfirmedAsync(usuario))
-        {
-            return;
-        }
-        var resultado =
-            await _emailService.EnviarAsync(
-                usuario.Email,
-                "Recuperá tu contraseña en THRESH",
-                PlantillasEmail.RecuperacionPassword(enlace),
-                cancellationToken
-            );
+
+        var resultado = await _emailService.EnviarAsync(
+            usuario.Email,
+            "Recuperá tu contraseña en THRESH",
+            PlantillasEmail.RecuperacionPassword(enlace),
+            cancellationToken
+        );
 
         if (resultado != ResultadoEnvioEmail.Aceptado)
         {
