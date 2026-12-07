@@ -1,0 +1,54 @@
+﻿# Archivos de Git
+.git
+.gitignore
+
+# Visual Studio
+.vs
+.vscode
+.idea
+**/*.user
+**/*.suo
+
+# Compilaciones locales
+**/bin
+**/obj
+
+# Pruebas
+NutriApi.Tests/
+**/TestResults
+**/coverage
+**/coverage.*
+
+# Configuraciones privadas
+**/appsettings.Development.json
+**/appsettings.Production.json
+**/appsettings.Local.json
+
+# Variables de entorno
+**/.env
+**/.env.*
+
+# Certificados y secretos
+**/*.pfx
+**/*.p12
+**/*.pem
+**/*.key
+**/secrets.json
+
+# Publicaciones locales
+publish/
+publish-audit/
+
+# Diagnosticos y registros
+**/*.log
+**/*.trx
+diagnostico-thresh.csv
+
+# Respaldos
+**/*.bak
+**/*.backup
+**/*.zip
+
+# Configuracion local de solicitudes
+NutriApi.http
+Properties/launchSettings.json
