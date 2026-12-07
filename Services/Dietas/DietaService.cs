@@ -1173,7 +1173,8 @@ public class DietaService : IDietaService
 
             FechaActualizacion = dieta.FechaActualizacion,
 
-            Totales = MapearTotales(resultadoTotales),
+            Totales = MapeadorTotalesNutricionales.Mapear(
+            resultadoTotales),
 
             // OBJETIVOS NUTRICIONALES DIARIOS
 
@@ -1191,27 +1192,6 @@ public class DietaService : IDietaService
     // MAPPER TOTALES
     // ==========================================
 
-    private static TotalesNutricionalesDto MapearTotales(ResultadoTotalesNutricionales resultado)
-    {
-        return new TotalesNutricionalesDto
-        {
-            Calorias = resultado.Calorias,
-
-            Proteinas = resultado.Proteinas,
-
-            Carbohidratos = resultado.Carbohidratos,
-
-            Grasas = resultado.Grasas,
-
-            CantidadItems = resultado.CantidadItems,
-
-            ItemsSinCalculo = resultado.ItemsSinCalculo,
-
-            SeccionesSinOpcionPredeterminada = resultado.SeccionesSinOpcionPredeterminada,
-
-            EsCompleto = resultado.EsCompleto,
-        };
-    }
 
     public async Task<
         ResultadoDieta<BalanceNutricionalDiarioDto>

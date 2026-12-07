@@ -82,11 +82,13 @@ public class RecuperacionPasswordController
     // ==========================================
 
     [Authorize(Roles = Roles.Nutricionista)]
+    [EnableRateLimiting("AuthSensitive")]
     [HttpPost(
-        "~/api/pacientes/{pacienteId:int}/recuperacion-password"
-    )]
-    public async Task<IActionResult>
-        GenerarRecuperacionPaciente(int pacienteId)
+    "~/api/pacientes/{pacienteId:int}/recuperacion-password"
+)]
+    public async Task<IActionResult> GenerarRecuperacionPaciente(
+    int pacienteId
+)
     {
         var nutricionistaId = ObtenerUsuarioId();
 
@@ -133,7 +135,6 @@ public class RecuperacionPasswordController
             )
         };
     }
-
     // ==========================================
     // RESTABLECER CONTRASEÑA
     // PÚBLICO

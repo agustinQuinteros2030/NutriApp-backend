@@ -44,6 +44,17 @@ public class TokenService : ITokenService
 
         var roles = await _userManager.GetRolesAsync(usuario);
 
+        if (roles.Count != 1
+            || (roles[0] != Roles.Nutricionista
+                && roles[0] != Roles.Paciente))
+        {
+            throw new InvalidOperationException(
+                "El usuario debe poseer un único rol válido."
+            );
+        }
+
+        var rol = roles[0];
+
         // ======================================
         // SECURITY STAMP
         // ======================================
@@ -83,10 +94,7 @@ public class TokenService : ITokenService
             new("security_stamp", securityStamp),
         };
 
-        foreach (var rol in roles)
-        {
-            claims.Add(new Claim(ClaimTypes.Role, rol));
-        }
+        claims.Add(new Claim(ClaimTypes.Role, rol));
 
         // ======================================
         // FIRMA

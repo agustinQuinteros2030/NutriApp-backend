@@ -311,6 +311,19 @@ builder.Services
                             .FindFirst("security_stamp")?
                             .Value;
 
+                    var rolesToken = context.Principal!
+                        .FindAll(ClaimTypes.Role)
+                            .Select(c => c.Value)
+                                     .ToArray();
+
+                    if (rolesToken.Length != 1
+                        || (rolesToken[0] != Roles.Nutricionista
+                            && rolesToken[0] != Roles.Paciente))
+                    {
+                        context.Fail("Token inválido.");
+                        return;
+                    }
+
                     // ======================================
                     // VALIDAR CLAIMS
                     // ======================================

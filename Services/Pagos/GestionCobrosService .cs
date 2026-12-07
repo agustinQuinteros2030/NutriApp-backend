@@ -19,9 +19,9 @@ public class GestionCobrosService : IGestionCobrosService
     // DASHBOARD FINANCIERO
     // ==========================================
     public async Task<ResultadoPago<DashboardCobrosDto>> ObtenerDashboardAsync(
-    int nutricionistaId,
-    DateOnly? periodo = null
-)
+       int nutricionistaId,
+       DateOnly? periodo = null
+   )
     {
         var hoy = ObtenerHoy();
 
@@ -144,14 +144,19 @@ public class GestionCobrosService : IGestionCobrosService
         // ==========================================
 
         var vencidas = pendientes
-            .Where(c => c.FechaVencimiento < hoy)
+            .Where(c => CriterioVencimientos.EstaVencido(
+                c.FechaVencimiento,
+                hoy
+            ))
             .ToList();
 
         // ==========================================
         // PRÓXIMOS VENCIMIENTOS
         // ==========================================
 
-        var limiteProximosVencimientos = hoy.AddDays(7);
+        var limiteProximosVencimientos = hoy.AddDays(
+            CriterioVencimientos.DiasProximosVencimientos
+        );
 
         var proximas = pendientes
             .Where(c =>
@@ -208,7 +213,6 @@ public class GestionCobrosService : IGestionCobrosService
             }
         );
     }
-
     // ==========================================
     // LISTADO DE DEUDORES
     // ==========================================
@@ -625,11 +629,7 @@ public class GestionCobrosService : IGestionCobrosService
 
     private static DateOnly ObtenerHoy()
     {
-        var zona = TimeZoneInfo.FindSystemTimeZoneById(
-            ConfiguracionSeguimientoSemanal.ZonaHorariaId
-        );
-
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zona));
+        return CriterioVencimientos.ObtenerHoy();
     }
 
     // ==========================================

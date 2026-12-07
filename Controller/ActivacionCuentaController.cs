@@ -46,8 +46,11 @@ public class ActivacionCuentaController : ControllerBase
     // ==========================================
 
     [Authorize(Roles = Roles.Nutricionista)]
+    [EnableRateLimiting("AuthSensitive")]
     [HttpPost("pacientes/{pacienteId:int}/activacion")]
-    public async Task<IActionResult> GenerarActivacion(int pacienteId)
+    public async Task<IActionResult> GenerarActivacion(
+     int pacienteId
+ )
     {
         var nutricionistaId = ObtenerUsuarioId();
 
@@ -56,7 +59,10 @@ public class ActivacionCuentaController : ControllerBase
             return Unauthorized();
         }
 
-        var resultado = await _service.GenerarActivacionAsync(nutricionistaId.Value, pacienteId);
+        var resultado = await _service.GenerarActivacionAsync(
+            nutricionistaId.Value,
+            pacienteId
+        );
 
         return Responder(resultado);
     }

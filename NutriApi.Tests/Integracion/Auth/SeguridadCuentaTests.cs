@@ -45,6 +45,92 @@ public class SeguridadCuentaTests
     // ==========================================
 
     [Fact]
+    public async Task ActivarCuentaAsync_TokenDemasiadoLargo_RechazaActivacion()
+    {
+        await EjecutarAsync(async e =>
+        {
+            var token = new string('A', 4097);
+
+            var dto = CrearActivacion(
+                e.Paciente,
+                token
+            );
+
+            var stampAnterior = e.Paciente.SecurityStamp;
+
+            var resultado =
+                await e.Activacion.ActivarCuentaAsync(dto);
+
+            Assert.False(resultado.Exitoso);
+
+            Assert.Equal(
+                TipoErrorActivacionCuenta.TokenInvalido,
+                resultado.TipoError
+            );
+
+            Assert.False(
+                await e.Manager.HasPasswordAsync(
+                    e.Paciente
+                )
+            );
+
+            Assert.Equal(
+                stampAnterior,
+                e.Paciente.SecurityStamp
+            );
+
+        }, tienePassword: false);
+    }
+
+
+    [Fact]
+    public async Task RestablecerAsync_TokenDemasiadoLargo_NoCambiaPassword()
+    {
+        await EjecutarAsync(async e =>
+        {
+            var token = new string('A', 4097);
+
+            var dto = CrearRestablecimiento(
+                e.Paciente,
+                token
+            );
+
+            var stampAnterior = e.Paciente.SecurityStamp;
+
+            var resultado =
+                await e.Recuperacion.RestablecerAsync(dto);
+
+            Assert.False(resultado.Exitoso);
+
+            Assert.Equal(
+                TipoErrorRecuperacionPassword.TokenInvalido,
+                resultado.TipoError
+            );
+
+            Assert.True(
+                await e.Manager.CheckPasswordAsync(
+                    e.Paciente,
+                    PasswordOriginal
+                )
+            );
+
+            Assert.False(
+                await e.Manager.CheckPasswordAsync(
+                    e.Paciente,
+                    PasswordNueva
+                )
+            );
+
+            Assert.Equal(
+                stampAnterior,
+                e.Paciente.SecurityStamp
+            );
+
+        }, emailConfirmado: false);
+    }
+
+
+    [Fact]
     public async Task ActivarCuentaAsync_TokenValido_EstablecePassword()
     {
         await EjecutarAsync(async e =>
@@ -721,11 +807,52 @@ public class SeguridadCuentaTests
     {
         var uri = new Uri(enlace);
 
-        var parametros = QueryHelpers.ParseQuery(uri.Query);
+        Assert.Empty(uri.Query);
 
-        var token = parametros["token"].ToString();
+        Assert.False(
+            string.IsNullOrWhiteSpace(uri.Fragment)
+        );
 
-        Assert.False(string.IsNullOrWhiteSpace(token));
+        Assert.StartsWith("#", uri.Fragment);
+
+        var parametros = QueryHelpers.ParseQuery(
+            uri.Fragment[1..]
+        );
+
+        Assert.True(
+            parametros.TryGetValue(
+                "email",
+                out var emails
+            )
+        );
+
+        Assert.True(
+            parametros.TryGetValue(
+                "token",
+                out var tokens
+            )
+        );
+
+        Assert.Single(emails);
+        Assert.Single(tokens);
+
+        Assert.False(
+            string.IsNullOrWhiteSpace(
+                emails.ToString()
+            )
+        );
+
+        var token = tokens.ToString();
+
+        Assert.False(
+            string.IsNullOrWhiteSpace(token)
+        );
+
+        Assert.InRange(
+            token.Length,
+            1,
+            4096
+        );
 
         return token;
     }

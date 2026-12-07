@@ -303,6 +303,17 @@ public class AuthService : IAuthService
             };
         }
 
+        if (roles.Count != 1
+    || (rol != Roles.Nutricionista && rol != Roles.Paciente))
+        {
+            return new ResultadoAuth
+            {
+                Exitoso = false,
+                Error = "La cuenta posee una configuración de roles inválida.",
+                TipoError = TipoErrorAuth.ErrorInterno,
+            };
+        }
+
         // ======================================
         // RECUPERAR INICIALIZACIÓN PENDIENTE
         // ======================================

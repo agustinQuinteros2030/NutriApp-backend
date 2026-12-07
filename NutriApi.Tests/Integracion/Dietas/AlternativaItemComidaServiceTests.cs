@@ -224,6 +224,10 @@ public class AlternativaItemComidaServiceTests
     [InlineData("BaseDestinoInvalida", 1)]
     [InlineData("CriterioOrigenNulo", 0)]
     [InlineData("CriterioDestinoCero", 1)]
+    [InlineData("OrigenInactivo", 0)]
+    [InlineData("CantidadCero", 0)]
+    [InlineData("CantidadNegativa", 0)]
+    [InlineData("EquivalenciaCero", 0)]
     public async Task ObtenerTodasAsync_DatosInvalidos_ExcluyeAlternativas(
         string escenario,
         int cantidadEsperada)
@@ -317,6 +321,23 @@ public class AlternativaItemComidaServiceTests
 
                 case "CriterioDestinoCero":
                     destino.Proteinas = 0m;
+                    break;
+
+                case "OrigenInactivo":
+                    origen.Activo = false;
+                    break;
+
+                case "CantidadCero":
+                    item.Cantidad = 0m;
+                    break;
+
+                case "CantidadNegativa":
+                    item.Cantidad = -100m;
+                    break;
+
+                case "EquivalenciaCero":
+                    item.Cantidad = 0.01m;
+                    origen.Proteinas = 0.01m;
                     break;
 
                 default:

@@ -805,9 +805,21 @@ public class CuotaPacienteService : ICuotaPacienteService
     {
         var saldo = cuota.Anulada ? 0m : Math.Max(0m, cuota.Monto - abonado);
 
-        var vencida = !cuota.Anulada && saldo > 0 && cuota.FechaVencimiento < hoy;
+        var vencida = !cuota.Anulada
+       && saldo > 0
+       && CriterioVencimientos.EstaVencido(
+           cuota.FechaVencimiento,
+           hoy
+       );
 
-        var diasVencida = vencida ? hoy.DayNumber - cuota.FechaVencimiento.DayNumber : 0;
+        var diasVencida = vencida
+            ? CriterioVencimientos.DiasVencido(
+                cuota.FechaVencimiento,
+                hoy
+            )
+            : 0;
+
+
 
         var estado = ObtenerEstado(cuota, abonado, saldo, vencida);
 
@@ -880,13 +892,7 @@ public class CuotaPacienteService : ICuotaPacienteService
 
     private static DateOnly ObtenerHoy()
     {
-        var zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById(
-            ConfiguracionSeguimientoSemanal.ZonaHorariaId
-        );
-
-        var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria);
-
-        return DateOnly.FromDateTime(fechaLocal);
+        return CriterioVencimientos.ObtenerHoy();
     }
 
     // ==========================================

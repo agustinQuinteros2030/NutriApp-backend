@@ -514,15 +514,15 @@ public class ComidaService : IComidaService
     // MAPPERS
     // ==========================================
 
-    private static ComidaDetalleDto MapearComida(Comida comida, List<SeccionComidaDto> secciones)
+    private static ComidaDetalleDto MapearComida(
+    Comida comida,
+    List<SeccionComidaDto> secciones
+)
     {
-        /*
-         * Calculamos los nutrientes reales
-         * utilizando las opciones predeterminadas
-         * de cada sección de la comida.
-         */
-
-        var resultadoTotales = CalculadoraTotalesNutricionales.CalcularSecciones(comida.Secciones);
+        var resultadoTotales =
+            CalculadoraTotalesNutricionales.CalcularSecciones(
+                comida.Secciones
+            );
 
         return new ComidaDetalleDto
         {
@@ -540,9 +540,9 @@ public class ComidaService : IComidaService
 
             Secciones = secciones,
 
-            Totales = MapearTotales(resultadoTotales),
-
-            // Objetivos de esta comida
+            Totales = MapeadorTotalesNutricionales.Mapear(
+                resultadoTotales
+            ),
 
             ObjetivoCalorias = comida.ObjetivoCalorias,
 
@@ -630,27 +630,7 @@ public class ComidaService : IComidaService
         };
     }
 
-    private static TotalesNutricionalesDto MapearTotales(ResultadoTotalesNutricionales resultado)
-    {
-        return new TotalesNutricionalesDto
-        {
-            Calorias = resultado.Calorias,
-
-            Proteinas = resultado.Proteinas,
-
-            Carbohidratos = resultado.Carbohidratos,
-
-            Grasas = resultado.Grasas,
-
-            CantidadItems = resultado.CantidadItems,
-
-            ItemsSinCalculo = resultado.ItemsSinCalculo,
-
-            SeccionesSinOpcionPredeterminada = resultado.SeccionesSinOpcionPredeterminada,
-
-            EsCompleto = resultado.EsCompleto,
-        };
-    }
+   
 
     // ==========================================
     // ELIMINAR SECCIÓN

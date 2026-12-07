@@ -140,6 +140,218 @@ public class PlanPacienteServiceTests
     // ==========================================
 
     [Theory]
+    [InlineData("DestinoAjeno", false)]
+    [InlineData("DestinoAjeno", true)]
+    [InlineData("GrupoAjeno", false)]
+    [InlineData("GrupoAjeno", true)]
+    [InlineData("MismoAlimento", false)]
+    [InlineData("MismoAlimento", true)]
+    [InlineData("CantidadCero", false)]
+    [InlineData("CantidadCero", true)]
+    [InlineData("CantidadNegativa", false)]
+    [InlineData("CantidadNegativa", true)]
+    [InlineData("EquivalenciaRedondeadaACero", false)]
+    [InlineData("EquivalenciaRedondeadaACero", true)]
+    public async Task ObtenerPlan_AlternativaInconsistente_NoLaExpone(
+    string escenario,
+    bool consultaProfesional)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        await CrearEscenarioAsync(bd);
+
+        await using (var context = bd.CrearContexto())
+        {
+            var destino = await context.Alimentos
+                .SingleAsync(a => a.Id == 2);
+
+            var grupo = await context.GruposEquivalencias
+                .SingleAsync();
+
+            var item = await context.ItemsOpcionesComidas
+                .SingleAsync(i => i.Id == 1);
+
+            var alternativa = await context.AlternativasItemsComidas
+                .SingleAsync();
+
+            switch (escenario)
+            {
+                case "DestinoAjeno":
+                    destino.NutricionistaId = 2;
+                    break;
+
+                case "GrupoAjeno":
+                    grupo.NutricionistaId = 2;
+                    break;
+
+                case "MismoAlimento":
+                    alternativa.AlimentoId = item.AlimentoId;
+                    break;
+
+                case "CantidadCero":
+                    item.Cantidad = 0m;
+                    break;
+
+                case "CantidadNegativa":
+                    item.Cantidad = -100m;
+                    break;
+
+                case "EquivalenciaRedondeadaACero":
+                    item.Cantidad = 0.01m;
+                    destino.Proteinas = 100m;
+                    break;
+
+                default:
+                    throw new ArgumentException(nameof(escenario));
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        await using var consulta = bd.CrearContexto();
+
+        IPlanPacienteService service =
+            new PlanPacienteService(consulta);
+
+        var plan = consultaProfesional
+            ? await service.ObtenerPlanPorDietaAsync(1, 3, 2)
+            : await service.ObtenerMiPlanAsync(3);
+
+        Assert.NotNull(plan);
+
+        var itemOriginal = ObtenerItemPrincipal(plan!);
+
+        Assert.Empty(itemOriginal.Alternativas);
+
+        Assert.Equal(1, itemOriginal.AlimentoId);
+
+        if (escenario is "CantidadCero" or "CantidadNegativa")
+        {
+            Assert.Null(itemOriginal.Nutricion);
+            Assert.False(plan!.Totales.EsCompleto);
+            Assert.Null(plan.Totales.Calorias);
+        }
+
+        Assert.Equal(
+            1,
+            await consulta.AlternativasItemsComidas.CountAsync()
+        );
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ObtenerPlan_AlimentoPrincipalAjeno_RechazaPlan(
+    bool opcionNoPredeterminada,
+    bool consultaProfesional)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        await CrearEscenarioAsync(bd);
+
+        await using (var context = bd.CrearContexto())
+        {
+            if (opcionNoPredeterminada)
+            {
+                var destino = await context.Alimentos
+                    .SingleAsync(a => a.Id == 2);
+
+                destino.NutricionistaId = 2;
+
+                var item = await context.ItemsOpcionesComidas
+                    .SingleAsync(i => i.Id == 2);
+
+                item.AlimentoId = destino.Id;
+            }
+            else
+            {
+                var origen = await context.Alimentos
+                    .SingleAsync(a => a.Id == 1);
+
+                origen.NutricionistaId = 2;
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        await using var consulta = bd.CrearContexto();
+
+        IPlanPacienteService service =
+            new PlanPacienteService(consulta);
+
+        var plan = consultaProfesional
+            ? await service.ObtenerPlanPorDietaAsync(1, 3, 2)
+            : await service.ObtenerMiPlanAsync(3);
+
+        Assert.Null(plan);
+
+        Assert.Equal(
+            4,
+            await consulta.Dietas.CountAsync()
+        );
+
+        Assert.Equal(
+            2,
+            await consulta.ItemsOpcionesComidas.CountAsync()
+        );
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ObtenerPlan_AlimentoPropioInactivo_ConservaContenido(
+    bool consultaProfesional)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        await CrearEscenarioAsync(bd);
+
+        await using (var context = bd.CrearContexto())
+        {
+            var alimento = await context.Alimentos
+                .SingleAsync(a => a.Id == 1);
+
+            alimento.Activo = false;
+
+            await context.SaveChangesAsync();
+        }
+
+        await using var consulta = bd.CrearContexto();
+
+        IPlanPacienteService service =
+            new PlanPacienteService(consulta);
+
+        var plan = consultaProfesional
+            ? await service.ObtenerPlanPorDietaAsync(1, 3, 2)
+            : await service.ObtenerMiPlanAsync(3);
+
+        Assert.NotNull(plan);
+
+        var item = ObtenerItemPrincipal(plan!);
+
+        Assert.Equal(1, item.AlimentoId);
+        Assert.Equal("Alimento origen", item.Alimento);
+        Assert.Equal(100m, item.Cantidad);
+
+        Assert.NotNull(item.Nutricion);
+
+        Assert.Equal<decimal?>(
+            200m,
+            item.Nutricion!.Calorias
+        );
+
+        Assert.Equal<decimal?>(
+            200m,
+            plan!.Totales.Calorias
+        );
+
+        Assert.True(plan.Totales.EsCompleto);
+
+        Assert.Empty(item.Alternativas);
+    }
+
+    [Theory]
     [InlineData("Archivada")]
     [InlineData("Borrador")]
     [InlineData("PacienteInexistente")]

@@ -171,8 +171,16 @@ public class PlantillaDietaServiceTests
     [Theory]
     [InlineData("{")]
     [InlineData("null")]
+    [InlineData("{\"comidas\":null}")]
+    [InlineData("{\"comidas\":[null]}")]
+    [InlineData("{\"comidas\":[{\"secciones\":null}]}")]
+    [InlineData("{\"comidas\":[{\"secciones\":[{\"opciones\":null}]}]}")]
+    [InlineData("{\"comidas\":[{\"secciones\":[{\"opciones\":[{\"items\":null}]}]}]}")]
+    [InlineData("{\"comidas\":[{\"secciones\":[{\"opciones\":[{\"items\":[{\"alternativas\":null}]}]}]}]}")]
+    [InlineData("{\"suplementacion\":{\"items\":null}}")]
+    [InlineData("{\"suplementacion\":{\"items\":[null]}}")]
     public async Task Plantilla_ContenidoJsonInvalido_RechazaDetalleYAplicacion(
-        string json)
+      string json)
     {
         await using var bd = await BaseDatosPruebas.CrearAsync();
 

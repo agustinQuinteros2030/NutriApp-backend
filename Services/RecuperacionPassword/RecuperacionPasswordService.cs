@@ -170,11 +170,12 @@ public class RecuperacionPasswordService
     // ==========================================
     // CREAR ENLACE DE RECUPERACIÓN
     // ==========================================
+
     private async Task<string?>
-        CrearEnlaceRecuperacionAsync(
-            UsuarioAplicacion usuario,
-            string proposito
-        )
+    CrearEnlaceRecuperacionAsync(
+        UsuarioAplicacion usuario,
+        string proposito
+    )
     {
         var frontendUrl =
             _aplicacionOpciones.FrontendUrl
@@ -203,12 +204,16 @@ public class RecuperacionPasswordService
             return null;
         }
 
+        // ==========================================
+        // GENERAR TOKEN DE RECUPERACIÓN
+        // ==========================================
+
         var token =
-     await _userManager.GenerateUserTokenAsync(
-         usuario,
-         RecuperacionPasswordTokenProvider.NombreProveedor,
-         proposito
-     );
+            await _userManager.GenerateUserTokenAsync(
+                usuario,
+                RecuperacionPasswordTokenProvider.NombreProveedor,
+                proposito
+            );
 
         var tokenCodificado =
             WebEncoders.Base64UrlEncode(
@@ -221,10 +226,15 @@ public class RecuperacionPasswordService
         var tokenUrl =
             Uri.EscapeDataString(tokenCodificado);
 
+        // ==========================================
+        // ENLACE MEDIANTE FRAGMENTO
+        // ==========================================
+
         return $"{frontendUrl}/restablecer-password"
-            + $"?email={emailUrl}"
+            + $"#email={emailUrl}"
             + $"&token={tokenUrl}";
     }
+
 
     // ==========================================
     // GENERAR RECUPERACIÓN PARA PACIENTE
@@ -327,9 +337,10 @@ public class RecuperacionPasswordService
         )
     {
         if (
-            string.IsNullOrWhiteSpace(dto.Email)
-            || string.IsNullOrWhiteSpace(dto.Token)
-        )
+     string.IsNullOrWhiteSpace(dto.Email)
+     || string.IsNullOrWhiteSpace(dto.Token)
+     || dto.Token.Length > 4096
+ )
         {
             return TokenInvalido();
         }

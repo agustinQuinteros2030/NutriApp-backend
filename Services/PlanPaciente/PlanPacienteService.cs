@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NutriApi.Calculos;
+using NutriApi.DTOs.Dietas;
 using NutriApi.DTOs.PlanPaciente;
 using NutriApp.Data;
 using NutriApp.Enums;
@@ -21,7 +22,9 @@ public class PlanPacienteService : IPlanPacienteService
     // MI PLAN ACTIVO
     // ==========================================
 
-    public async Task<MiPlanDto?> ObtenerMiPlanAsync(int pacienteId)
+    public async Task<MiPlanDto?> ObtenerMiPlanAsync(
+     int pacienteId
+ )
     {
         var dieta = await _context
             .Dietas.AsNoTracking()
@@ -31,6 +34,9 @@ public class PlanPacienteService : IPlanPacienteService
             )
             .OrderByDescending(d => d.Version)
             .ThenByDescending(d => d.Id)
+
+            // PACIENTE
+            .Include(d => d.Paciente)
 
             // HIDRATACIÓN
             .Include(d => d.Hidratacion)
@@ -45,7 +51,7 @@ public class PlanPacienteService : IPlanPacienteService
                         .ThenInclude(o => o.Items)
                             .ThenInclude(i => i.Alimento)
 
-            // ALTERNATIVA -> ALIMENTO
+            // ALTERNATIVAS + ALIMENTO
             .Include(d => d.Comidas)
                 .ThenInclude(c => c.Secciones)
                     .ThenInclude(s => s.Opciones)
@@ -53,7 +59,7 @@ public class PlanPacienteService : IPlanPacienteService
                             .ThenInclude(i => i.Alternativas)
                                 .ThenInclude(a => a.Alimento)
 
-            // ALTERNATIVA -> GRUPO
+            // ALTERNATIVAS + GRUPO
             .Include(d => d.Comidas)
                 .ThenInclude(c => c.Secciones)
                     .ThenInclude(s => s.Opciones)
@@ -64,7 +70,19 @@ public class PlanPacienteService : IPlanPacienteService
             .AsSingleQuery()
             .FirstOrDefaultAsync();
 
-        if (dieta is null)
+        if (dieta is null || dieta.Paciente is null)
+        {
+            return null;
+        }
+
+        // ==========================================
+        // VALIDAR AISLAMIENTO DE ALIMENTOS
+        // ==========================================
+
+        if (TieneAlimentosPrincipalesAjenos(
+            dieta,
+            dieta.Paciente.NutricionistaId
+        ))
         {
             return null;
         }
@@ -72,12 +90,6 @@ public class PlanPacienteService : IPlanPacienteService
         // ==========================================
         // SUPLEMENTACIÓN
         // ==========================================
-
-        /*
-         * Recuperamos los items de suplementación
-         * en una consulta independiente para evitar
-         * multiplicar las filas del árbol nutricional.
-         */
 
         if (dieta.Suplementacion is not null)
         {
@@ -88,8 +100,10 @@ public class PlanPacienteService : IPlanPacienteService
                 .AsNoTracking()
                 .Where(i =>
                     i.SuplementacionDietaId == suplementacionId
-                    && i.SuplementacionDieta.Dieta.PacienteId == pacienteId
-                    && i.SuplementacionDieta.DietaId == dieta.Id
+                    && i.SuplementacionDieta.Dieta.PacienteId
+                        == pacienteId
+                    && i.SuplementacionDieta.DietaId
+                        == dieta.Id
                 )
                 .OrderBy(i => i.Orden)
                 .ThenBy(i => i.Id)
@@ -97,58 +111,11 @@ public class PlanPacienteService : IPlanPacienteService
         }
 
         // ==========================================
-        // ITEMS DEL PLAN
-        // ==========================================
-
-        var todosLosItems = dieta
-            .Comidas.SelectMany(c => c.Secciones)
-            .SelectMany(s => s.Opciones)
-            .SelectMany(o => o.Items)
-            .ToList();
-
-        // ==========================================
-        // ALTERNATIVAS ACTIVAS
-        // ==========================================
-
-        var alternativasActivas = todosLosItems
-            .SelectMany(i => i.Alternativas)
-            .Where(a => a.Activa)
-            .ToList();
-
-        // ==========================================
-        // GRUPOS DE EQUIVALENCIAS
-        // ==========================================
-
-        var gruposIds = alternativasActivas
-            .Select(a => a.GrupoEquivalenciaId)
-            .Distinct()
-            .ToList();
-
-        // ==========================================
-        // ALIMENTOS INVOLUCRADOS
-        // ==========================================
-
-        var alimentosIds = todosLosItems
-            .Select(i => i.AlimentoId)
-            .Concat(alternativasActivas.Select(a => a.AlimentoId))
-            .Distinct()
-            .ToList();
-
-        // ==========================================
-        // EQUIVALENCIAS
+        // EQUIVALENCIAS ACTIVAS
         // ==========================================
 
         var equivalencias =
-            gruposIds.Count == 0
-                ? new List<EquivalenciaAlimento>()
-                : await _context
-                    .EquivalenciasAlimentos.AsNoTracking()
-                    .Where(e =>
-                        gruposIds.Contains(e.GrupoEquivalenciaId)
-                        && alimentosIds.Contains(e.AlimentoId)
-                        && e.Activa
-                    )
-                    .ToListAsync();
+            await ObtenerEquivalenciasActivasAsync(dieta);
 
         return MapearPlan(dieta, equivalencias);
     }
@@ -325,216 +292,136 @@ public class PlanPacienteService : IPlanPacienteService
     // ==========================================
 
     private static MiPlanItemDto MapearItem(
-        ItemOpcionComida item,
-        HashSet<(int GrupoEquivalenciaId, int AlimentoId)> equivalencias
-    )
+       ItemOpcionComida item,
+       HashSet<(int GrupoEquivalenciaId, int AlimentoId)> equivalencias
+   )
     {
+        var alimento = item.Alimento;
+
         return new MiPlanItemDto
         {
             Id = item.Id,
-
             AlimentoId = item.AlimentoId,
-
-            Alimento = item.Alimento?.Nombre ?? string.Empty,
-
+            Alimento = alimento?.Nombre ?? string.Empty,
             Cantidad = item.Cantidad,
-
             UnidadMedida = item.UnidadMedida.ToString(),
-
             Indicaciones = item.Indicaciones,
-
             Orden = item.Orden,
 
-            Nutricion = item.Alimento is null
+            Nutricion = alimento is null
                 ? null
                 : CalcularNutricion(
                     item.Cantidad,
                     item.UnidadMedida,
-                    item.Alimento
+                    alimento
                 ),
 
             Alternativas = MapearAlternativas(item, equivalencias),
         };
     }
-
     // ==========================================
     // ALTERNATIVAS
     // ==========================================
 
     private static List<MiPlanAlternativaDto> MapearAlternativas(
-        ItemOpcionComida item,
-        HashSet<(int GrupoEquivalenciaId, int AlimentoId)> equivalencias
-    )
+     ItemOpcionComida item,
+     HashSet<(int GrupoEquivalenciaId, int AlimentoId)> equivalencias
+ )
     {
         var resultado = new List<MiPlanAlternativaDto>();
 
-        // ==========================================
-        // ALIMENTO ORIGINAL
-        // ==========================================
+        var origen = item.Alimento;
 
-        if (item.Alimento is null || !item.Alimento.Activo)
-        {
-            return resultado;
-        }
-
-        /*
-         * Para realizar el cálculo nutricional automático,
-         * la cantidad debe estar expresada utilizando
-         * la unidad base del alimento.
-         */
-
-        if (item.UnidadMedida != item.Alimento.UnidadBase)
+        if (origen is null
+            || !origen.Activo
+            || item.Cantidad <= 0
+            || origen.CantidadBase <= 0
+            || item.UnidadMedida != origen.UnidadBase)
         {
             return resultado;
         }
 
         foreach (var alternativa in item.Alternativas.Where(a => a.Activa))
         {
-            // ======================================
-            // ALIMENTO ALTERNATIVO
-            // ======================================
-
-            if (alternativa.Alimento is null || !alternativa.Alimento.Activo)
-            {
-                continue;
-            }
-
-            // ======================================
-            // GRUPO
-            // ======================================
-
-            if (
-                alternativa.GrupoEquivalencia is null
-                || !alternativa.GrupoEquivalencia.Activo
-            )
-            {
-                continue;
-            }
-
+            var destino = alternativa.Alimento;
             var grupo = alternativa.GrupoEquivalencia;
 
-            if (!Enum.IsDefined(grupo.Criterio))
+            if (destino is null
+                || !destino.Activo
+                || destino.CantidadBase <= 0
+                || alternativa.AlimentoId == item.AlimentoId
+                || destino.NutricionistaId != origen.NutricionistaId)
             {
                 continue;
             }
 
-            // ======================================
-            // VALIDAR MEMBRESÍA DEL ORIGEN
-            // ======================================
+            if (grupo is null
+                || !grupo.Activo
+                || grupo.NutricionistaId != origen.NutricionistaId
+                || !Enum.IsDefined(grupo.Criterio))
+            {
+                continue;
+            }
 
             var origenValido = equivalencias.Contains((
                 alternativa.GrupoEquivalenciaId,
                 item.AlimentoId
             ));
 
-            // ======================================
-            // VALIDAR MEMBRESÍA DEL DESTINO
-            // ======================================
-
             var destinoValido = equivalencias.Contains((
                 alternativa.GrupoEquivalenciaId,
                 alternativa.AlimentoId
             ));
-
-            /*
-             * EquivalenciaAlimento representa
-             * la pertenencia al grupo.
-             *
-             * Si alguno dejó de pertenecer,
-             * no mostramos la alternativa.
-             */
 
             if (!origenValido || !destinoValido)
             {
                 continue;
             }
 
-            // ======================================
-            // VALIDAR CANTIDADES BASE
-            // ======================================
+            var valorOrigen = CalculadoraEquivalencias
+                .ObtenerValorCriterio(origen, grupo.Criterio);
 
-            if (
-                item.Alimento.CantidadBase <= 0
-                || alternativa.Alimento.CantidadBase <= 0
-            )
+            var valorDestino = CalculadoraEquivalencias
+                .ObtenerValorCriterio(destino, grupo.Criterio);
+
+            if (!valorOrigen.HasValue
+                || valorOrigen.Value <= 0
+                || !valorDestino.HasValue
+                || valorDestino.Value <= 0)
             {
                 continue;
             }
-
-            // ======================================
-            // VALIDAR NUTRIENTE ORIGEN
-            // ======================================
-
-            var valorOrigen = CalculadoraEquivalencias.ObtenerValorCriterio(
-                item.Alimento,
-                grupo.Criterio
-            );
-
-            if (!valorOrigen.HasValue || valorOrigen.Value <= 0)
-            {
-                continue;
-            }
-
-            // ======================================
-            // VALIDAR NUTRIENTE DESTINO
-            // ======================================
-
-            var valorDestino = CalculadoraEquivalencias.ObtenerValorCriterio(
-                alternativa.Alimento,
-                grupo.Criterio
-            );
-
-            if (!valorDestino.HasValue || valorDestino.Value <= 0)
-            {
-                continue;
-            }
-
-            // ======================================
-            // CALCULAR EQUIVALENCIA AUTOMÁTICA
-            // ======================================
 
             var cantidadCalculada =
                 CalculadoraEquivalencias.CalcularCantidadDestino(
                     item.Cantidad,
-                    item.Alimento,
-                    alternativa.Alimento,
+                    origen,
+                    destino,
                     grupo.Criterio
                 );
 
-            // ======================================
-            // CALCULAR NUTRICIÓN
-            // ======================================
+            if (cantidadCalculada <= 0)
+            {
+                continue;
+            }
 
             var nutricion = CalcularNutricion(
                 cantidadCalculada,
-                alternativa.Alimento.UnidadBase,
-                alternativa.Alimento
+                destino.UnidadBase,
+                destino
             );
 
-            // ======================================
-            // DTO
-            // ======================================
-
-            resultado.Add(
-                new MiPlanAlternativaDto
-                {
-                    Id = alternativa.Id,
-
-                    AlimentoId = alternativa.AlimentoId,
-
-                    Alimento = alternativa.Alimento.Nombre,
-
-                    GrupoEquivalenciaId = alternativa.GrupoEquivalenciaId,
-
-                    GrupoEquivalencia = grupo.Nombre,
-
-                    CantidadCalculada = cantidadCalculada,
-
-                    UnidadMedida = alternativa.Alimento.UnidadBase.ToString(),
-
-                    Nutricion = nutricion,
-                }
-            );
+            resultado.Add(new MiPlanAlternativaDto
+            {
+                Id = alternativa.Id,
+                AlimentoId = alternativa.AlimentoId,
+                Alimento = destino.Nombre,
+                GrupoEquivalenciaId = alternativa.GrupoEquivalenciaId,
+                GrupoEquivalencia = grupo.Nombre,
+                CantidadCalculada = cantidadCalculada,
+                UnidadMedida = destino.UnidadBase.ToString(),
+                Nutricion = nutricion,
+            });
         }
 
         return resultado
@@ -547,22 +434,14 @@ public class PlanPacienteService : IPlanPacienteService
     // ==========================================
 
     private static PlanNutricionDto? CalcularNutricion(
-        decimal cantidad,
-        UnidadMedida unidad,
-        Alimento alimento
-    )
+     decimal cantidad,
+     UnidadMedida unidad,
+     Alimento alimento
+ )
     {
-        if (cantidad <= 0)
-        {
-            return null;
-        }
-
-        if (alimento.CantidadBase <= 0)
-        {
-            return null;
-        }
-
-        if (unidad != alimento.UnidadBase)
+        if (cantidad <= 0
+            || alimento.CantidadBase <= 0
+            || unidad != alimento.UnidadBase)
         {
             return null;
         }
@@ -579,15 +458,11 @@ public class PlanPacienteService : IPlanPacienteService
         return new PlanNutricionDto
         {
             Calorias = resultado.Calorias,
-
             Proteinas = resultado.Proteinas,
-
             Carbohidratos = resultado.Carbohidratos,
-
             Grasas = resultado.Grasas,
         };
     }
-
     // ==========================================
     // TOTALES
     // ==========================================
@@ -658,10 +533,10 @@ public class PlanPacienteService : IPlanPacienteService
     // ==========================================
 
     public async Task<MiPlanDto?> ObtenerPlanPorDietaAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int dietaId
-    )
+    int nutricionistaId,
+    int pacienteId,
+    int dietaId
+)
     {
         var dieta = await _context
             .Dietas.AsNoTracking()
@@ -709,6 +584,107 @@ public class PlanPacienteService : IPlanPacienteService
             return null;
         }
 
+        // ==========================================
+        // VALIDAR AISLAMIENTO DE ALIMENTOS
+        // ==========================================
+
+        if (TieneAlimentosPrincipalesAjenos(
+            dieta,
+            nutricionistaId
+        ))
+        {
+            return null;
+        }
+
+        // ==========================================
+        // EQUIVALENCIAS ACTIVAS
+        // ==========================================
+
+        var equivalencias =
+            await ObtenerEquivalenciasActivasAsync(dieta);
+
+        return MapearPlan(dieta, equivalencias);
+    }
+
+    private static bool TieneAlimentosPrincipalesAjenos(
+    Dieta dieta,
+    int nutricionistaId
+)
+    {
+        return dieta.Comidas
+            .SelectMany(c => c.Secciones)
+            .SelectMany(s => s.Opciones)
+            .SelectMany(o => o.Items)
+            .Any(i =>
+                i.Alimento is not null
+                && i.Alimento.NutricionistaId != nutricionistaId
+            );
+    }
+
+    private async Task<MiPlanDto?> MapearPlanSeguroAsync(Dieta dieta)
+    {
+        if (dieta.Paciente is null)
+        {
+            return null;
+        }
+
+        var nutricionistaId = dieta.Paciente.NutricionistaId;
+
+        var todosLosItems = dieta.Comidas
+            .SelectMany(c => c.Secciones)
+            .SelectMany(s => s.Opciones)
+            .SelectMany(o => o.Items)
+            .ToList();
+
+        if (todosLosItems.Any(i =>
+            i.Alimento is null
+            || i.Alimento.NutricionistaId != nutricionistaId))
+        {
+            return null;
+        }
+
+        var alternativasValidas = todosLosItems
+            .SelectMany(i => i.Alternativas)
+            .Where(a =>
+                a.Activa
+                && a.Alimento is not null
+                && a.Alimento.NutricionistaId == nutricionistaId
+                && a.GrupoEquivalencia is not null
+                && a.GrupoEquivalencia.NutricionistaId == nutricionistaId
+            )
+            .ToList();
+
+        var gruposIds = alternativasValidas
+            .Select(a => a.GrupoEquivalenciaId)
+            .Distinct()
+            .ToList();
+
+        var alimentosIds = todosLosItems
+            .Select(i => i.AlimentoId)
+            .Concat(alternativasValidas.Select(a => a.AlimentoId))
+            .Distinct()
+            .ToList();
+
+        var equivalencias = gruposIds.Count == 0
+            ? new List<EquivalenciaAlimento>()
+            : await _context
+                .EquivalenciasAlimentos
+                .AsNoTracking()
+                .Where(e =>
+                    gruposIds.Contains(e.GrupoEquivalenciaId)
+                    && alimentosIds.Contains(e.AlimentoId)
+                    && e.Activa
+                    && e.Alimento.NutricionistaId == nutricionistaId
+                    && e.GrupoEquivalencia.NutricionistaId == nutricionistaId
+                )
+                .ToListAsync();
+
+        return MapearPlan(dieta, equivalencias);
+    }
+
+    private async Task<List<EquivalenciaAlimento>>
+     ObtenerEquivalenciasActivasAsync(Dieta dieta)
+    {
         var todosLosItems = dieta
             .Comidas.SelectMany(c => c.Secciones)
             .SelectMany(s => s.Opciones)
@@ -725,24 +701,26 @@ public class PlanPacienteService : IPlanPacienteService
             .Distinct()
             .ToList();
 
+        if (gruposIds.Count == 0)
+        {
+            return new List<EquivalenciaAlimento>();
+        }
+
         var alimentosIds = todosLosItems
             .Select(i => i.AlimentoId)
-            .Concat(alternativasActivas.Select(a => a.AlimentoId))
+            .Concat(
+                alternativasActivas.Select(a => a.AlimentoId)
+            )
             .Distinct()
             .ToList();
 
-        var equivalencias =
-            gruposIds.Count == 0
-                ? new List<EquivalenciaAlimento>()
-                : await _context
-                    .EquivalenciasAlimentos.AsNoTracking()
-                    .Where(e =>
-                        gruposIds.Contains(e.GrupoEquivalenciaId)
-                        && alimentosIds.Contains(e.AlimentoId)
-                        && e.Activa
-                    )
-                    .ToListAsync();
-
-        return MapearPlan(dieta, equivalencias);
+        return await _context
+            .EquivalenciasAlimentos.AsNoTracking()
+            .Where(e =>
+                gruposIds.Contains(e.GrupoEquivalenciaId)
+                && alimentosIds.Contains(e.AlimentoId)
+                && e.Activa
+            )
+            .ToListAsync();
     }
 }

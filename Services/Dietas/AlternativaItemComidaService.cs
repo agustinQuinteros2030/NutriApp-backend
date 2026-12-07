@@ -222,11 +222,11 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
         // ======================================
 
         var errorCalculo = ValidarCalculoAutomatico(
-            item.Alimento,
-            alimentoAlternativo,
-            grupo.Criterio
-        );
-
+      item.Alimento,
+      alimentoAlternativo,
+      grupo.Criterio,
+      item.Cantidad
+  );
         if (errorCalculo is not null)
         {
             return Error<AlternativaItemComidaDto>(errorCalculo, TipoErrorDieta.Validacion);
@@ -502,10 +502,11 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             // ==================================
 
             var errorCalculo = ValidarCalculoAutomatico(
-                item.Alimento,
-                alternativa.Alimento,
-                alternativa.GrupoEquivalencia.Criterio
-            );
+      item.Alimento,
+      alternativa.Alimento,
+      alternativa.GrupoEquivalencia.Criterio,
+      item.Cantidad
+  );
 
             if (errorCalculo is not null)
             {
@@ -664,10 +665,11 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             }
 
             var errorCalculo = ValidarCalculoAutomatico(
-                item.Alimento,
-                alternativa.Alimento,
-                alternativa.GrupoEquivalencia.Criterio
-            );
+      item.Alimento,
+      alternativa.Alimento,
+      alternativa.GrupoEquivalencia.Criterio,
+      item.Cantidad
+  );
 
             if (errorCalculo is not null)
             {
@@ -732,11 +734,22 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
     // ==========================================
 
     private static string? ValidarCalculoAutomatico(
-        Alimento alimentoOrigen,
-        Alimento alimentoDestino,
-        CriterioEquivalencia criterio
-    )
+     Alimento alimentoOrigen,
+     Alimento alimentoDestino,
+     CriterioEquivalencia criterio,
+     decimal cantidadOrigen
+ )
     {
+        if (cantidadOrigen <= 0)
+        {
+            return "La cantidad del alimento original debe ser mayor a cero.";
+        }
+
+        if (!alimentoOrigen.Activo)
+        {
+            return $"El alimento '{alimentoOrigen.Nombre}' se encuentra inactivo.";
+        }
+
         if (!Enum.IsDefined(criterio))
         {
             return "El criterio de equivalencia no es válido.";
@@ -752,9 +765,11 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             return $"El alimento '{alimentoDestino.Nombre}' no posee una cantidad base válida.";
         }
 
-        var valorOrigen = CalculadoraEquivalencias.ObtenerValorCriterio(alimentoOrigen, criterio);
+        var valorOrigen = CalculadoraEquivalencias
+            .ObtenerValorCriterio(alimentoOrigen, criterio);
 
-        var valorDestino = CalculadoraEquivalencias.ObtenerValorCriterio(alimentoDestino, criterio);
+        var valorDestino = CalculadoraEquivalencias
+            .ObtenerValorCriterio(alimentoDestino, criterio);
 
         if (!valorOrigen.HasValue || valorOrigen.Value <= 0)
         {
@@ -764,6 +779,19 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
         if (!valorDestino.HasValue || valorDestino.Value <= 0)
         {
             return $"El alimento '{alimentoDestino.Nombre}' no posee un valor válido de {criterio}.";
+        }
+
+        var cantidadCalculada =
+            CalculadoraEquivalencias.CalcularCantidadDestino(
+                cantidadOrigen,
+                alimentoOrigen,
+                alimentoDestino,
+                criterio
+            );
+
+        if (cantidadCalculada <= 0)
+        {
+            return "La cantidad equivalente calculada es demasiado pequeña.";
         }
 
         return null;

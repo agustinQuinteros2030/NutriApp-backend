@@ -86,11 +86,11 @@ public class ActivacionCuentaService
     // ==========================================
 
     public async Task<
-        ResultadoActivacionCuenta<ActivacionCuentaGeneradaDto>>
-        GenerarActivacionAsync(
-            int nutricionistaId,
-            int pacienteId
-        )
+    ResultadoActivacionCuenta<ActivacionCuentaGeneradaDto>>
+    GenerarActivacionAsync(
+        int nutricionistaId,
+        int pacienteId
+    )
     {
         var paciente =
             await ObtenerPacientePropioAsync(
@@ -189,9 +189,13 @@ public class ActivacionCuentaService
         var tokenUrl =
             Uri.EscapeDataString(tokenCodificado);
 
+        // ==========================================
+        // ENLACE MEDIANTE FRAGMENTO
+        // ==========================================
+
         var enlaceActivacion =
             $"{frontendUrl}/activar-cuenta"
-            + $"?email={emailCodificado}"
+            + $"#email={emailCodificado}"
             + $"&token={tokenUrl}";
 
         return Exito(
@@ -295,9 +299,10 @@ public class ActivacionCuentaService
         )
     {
         if (
-            string.IsNullOrWhiteSpace(dto.Email)
-            || string.IsNullOrWhiteSpace(dto.Token)
-        )
+    string.IsNullOrWhiteSpace(dto.Email)
+    || string.IsNullOrWhiteSpace(dto.Token)
+    || dto.Token.Length > 4096
+)
         {
             return TokenInvalido();
         }

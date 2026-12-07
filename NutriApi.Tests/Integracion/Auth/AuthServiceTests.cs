@@ -760,6 +760,35 @@ public class AuthServiceTests
     // SERVICIO DE CATALOGO SIMULADO
     // ==========================================
 
+    [Fact]
+    public async Task LoginAsync_UsuarioConMultiplesRoles_NoGeneraToken()
+    {
+        await EjecutarAsync(
+            Roles.Nutricionista,
+            true,
+            async (e) =>
+            {
+                VerificarIdentity(
+                    await e.UserManager.AddToRoleAsync(
+                        e.Usuario,
+                        Roles.Paciente
+                    )
+                );
+
+                var resultado = await e.Service.LoginAsync(
+                    CrearLoginValido()
+                );
+
+                VerificarError(
+                    resultado,
+                    TipoErrorAuth.ErrorInterno,
+                    "La cuenta posee una configuración de roles inválida."
+                );
+
+                Assert.Empty(e.Catalogo.UsuariosConsultados);
+            }
+        );
+    }
     private sealed class CatalogoInicialPrueba
         : ICatalogoInicialService
     {

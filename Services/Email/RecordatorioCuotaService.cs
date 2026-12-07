@@ -88,7 +88,9 @@ public class RecordatorioCuotaService
 
         var hoy = DateOnly.FromDateTime(ahoraLocal);
 
-        var vencimiento = hoy.AddDays(3);
+        var vencimiento = hoy.AddDays(
+    CriterioVencimientos.DiasRecordatorioCorreo
+);
 
         var enlace = _aplicacion.FrontendUrl
             .Trim()
@@ -422,13 +424,6 @@ public class RecordatorioCuotaService
 
     private static DateTime ObtenerFechaLocal()
     {
-        var zona = TimeZoneInfo.FindSystemTimeZoneById(
-            ConfiguracionSeguimientoSemanal.ZonaHorariaId
-        );
-
-        return TimeZoneInfo.ConvertTimeFromUtc(
-            DateTime.UtcNow,
-            zona
-        );
+        return CriterioVencimientos.ObtenerFechaLocal();
     }
 }

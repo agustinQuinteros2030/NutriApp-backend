@@ -186,7 +186,12 @@ public class PagoPacienteService : IPagoPacienteService
                 .ToList();
 
             dto.SaldoPendiente = pendientes.Sum(c => c.Saldo);
-            dto.SaldoVencido = pendientes.Where(c => c.FechaVencimiento < hoy).Sum(c => c.Saldo);
+            dto.SaldoVencido = pendientes
+    .Where(c => CriterioVencimientos.EstaVencido(
+        c.FechaVencimiento,
+        hoy
+    ))
+    .Sum(c => c.Saldo);
 
             vencimiento = pendientes.FirstOrDefault()?.FechaVencimiento;
             dto.Estado = "AlDia";
@@ -198,19 +203,25 @@ public class PagoPacienteService : IPagoPacienteService
 
         if (vencimiento is DateOnly fecha)
         {
-            var diferenciaDias = fecha.DayNumber - hoy.DayNumber;
-
             dto.ProximoVencimiento = fecha;
-            dto.Vencido = diferenciaDias < 0;
-            dto.VenceHoy = diferenciaDias == 0;
-            dto.DiasParaVencer = Math.Max(0, diferenciaDias);
-            dto.DiasVencido = Math.Max(0, -diferenciaDias);
+
+            dto.Vencido = CriterioVencimientos
+                .EstaVencido(fecha, hoy);
+
+            dto.VenceHoy = CriterioVencimientos
+                .VenceHoy(fecha, hoy);
+
+            dto.DiasParaVencer = CriterioVencimientos
+                .DiasParaVencer(fecha, hoy);
+
+            dto.DiasVencido = CriterioVencimientos
+                .DiasVencido(fecha, hoy);
+
             dto.Estado =
                 dto.Vencido ? "Vencido"
                 : dto.VenceHoy ? "VenceHoy"
                 : "AlDia";
         }
-
         return new ResultadoPago<EstadoPagoPacienteDto>
         {
             Exitoso = true,
@@ -336,13 +347,8 @@ public class PagoPacienteService : IPagoPacienteService
 
     private static DateOnly ObtenerHoy()
     {
-        var zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById(
-            ConfiguracionSeguimientoSemanal.ZonaHorariaId
-        );
-
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria));
+        return CriterioVencimientos.ObtenerHoy();
     }
-
     // ==========================================
     // MAPPER
     // ==========================================

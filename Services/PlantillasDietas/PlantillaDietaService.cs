@@ -880,14 +880,82 @@ public class PlantillaDietaService : IPlantillaDietaService
 
     private static PlantillaDietaContenidoDto? Deserializar(string json)
     {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
         try
         {
-            return JsonSerializer.Deserialize<PlantillaDietaContenidoDto>(json, JsonOptions);
+            var contenido =
+                JsonSerializer.Deserialize<PlantillaDietaContenidoDto>(
+                    json,
+                    JsonOptions
+                );
+
+            if (contenido is null || !EstructuraValida(contenido))
+            {
+                return null;
+            }
+
+            return contenido;
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    private static bool EstructuraValida(
+    PlantillaDietaContenidoDto contenido)
+    {
+        if (contenido.Comidas is null)
+        {
+            return false;
+        }
+
+        foreach (var comida in contenido.Comidas)
+        {
+            if (comida is null || comida.Secciones is null)
+            {
+                return false;
+            }
+
+            foreach (var seccion in comida.Secciones)
+            {
+                if (seccion is null || seccion.Opciones is null)
+                {
+                    return false;
+                }
+
+                foreach (var opcion in seccion.Opciones)
+                {
+                    if (opcion is null || opcion.Items is null)
+                    {
+                        return false;
+                    }
+
+                    foreach (var item in opcion.Items)
+                    {
+                        if (item is null
+                            || item.Alternativas is null
+                            || item.Alternativas.Any(a => a is null))
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (contenido.Suplementacion is not null
+            && (contenido.Suplementacion.Items is null
+                || contenido.Suplementacion.Items.Any(i => i is null)))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     // ==========================================

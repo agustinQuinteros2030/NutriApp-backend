@@ -368,6 +368,14 @@ public class OpcionComidaService : IOpcionComidaService
             );
         }
 
+        if (dto.Cantidad < 0.01m || dto.Cantidad > 999999m)
+        {
+            return Error<ItemOpcionComidaDto>(
+                "La cantidad del ítem no es válida.",
+                TipoErrorDieta.Validacion
+            );
+        }
+
         /*
          * El alimento debe pertenecer
          * al nutricionista autenticado.
@@ -482,6 +490,14 @@ public class OpcionComidaService : IOpcionComidaService
         {
             return Error<ItemOpcionComidaDto>(
                 "La unidad de medida no es válida.",
+                TipoErrorDieta.Validacion
+            );
+        }
+
+        if (dto.Cantidad < 0.01m || dto.Cantidad > 999999m)
+        {
+            return Error<ItemOpcionComidaDto>(
+                "La cantidad del ítem no es válida.",
                 TipoErrorDieta.Validacion
             );
         }
@@ -675,11 +691,14 @@ public class OpcionComidaService : IOpcionComidaService
     // ==========================================
 
     private static OpcionSeccionComidaDto MapearOpcion(
-        OpcionSeccionComida opcion,
-        List<ItemOpcionComidaDto> items
-    )
+    OpcionSeccionComida opcion,
+    List<ItemOpcionComidaDto> items
+)
     {
-        var resultadoTotales = CalculadoraTotalesNutricionales.CalcularOpcion(opcion.Items);
+        var resultadoTotales =
+            CalculadoraTotalesNutricionales.CalcularOpcion(
+                opcion.Items
+            );
 
         return new OpcionSeccionComidaDto
         {
@@ -697,31 +716,13 @@ public class OpcionComidaService : IOpcionComidaService
 
             Items = items,
 
-            Totales = MapearTotales(resultadoTotales),
+            Totales = MapeadorTotalesNutricionales.Mapear(
+                resultadoTotales
+            ),
         };
     }
 
-    private static TotalesNutricionalesDto MapearTotales(ResultadoTotalesNutricionales resultado)
-    {
-        return new TotalesNutricionalesDto
-        {
-            Calorias = resultado.Calorias,
 
-            Proteinas = resultado.Proteinas,
-
-            Carbohidratos = resultado.Carbohidratos,
-
-            Grasas = resultado.Grasas,
-
-            CantidadItems = resultado.CantidadItems,
-
-            ItemsSinCalculo = resultado.ItemsSinCalculo,
-
-            SeccionesSinOpcionPredeterminada = resultado.SeccionesSinOpcionPredeterminada,
-
-            EsCompleto = resultado.EsCompleto,
-        };
-    }
 
     private static ItemOpcionComidaDto MapearItem(
         ItemOpcionComida item,
