@@ -1059,6 +1059,682 @@ public class PlantillaDietaServiceTests
         };
     }
 
+
+    [Fact]
+    public async Task CrearAsync_ContenidoValido_CreaPlantilla()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var dto = new GuardarPlantillaDietaDto
+        {
+            Nombre = "  Nueva plantilla  ",
+            Descripcion = "  Descripcion de prueba  ",
+            Contenido = CrearContenido(
+                e.AlimentoOrigenId,
+                e.AlimentoDestinoId,
+                e.GrupoId
+            )
+        };
+
+        var resultado = await service.CrearAsync(
+            e.NutricionistaId,
+            dto
+        );
+
+        Assert.True(resultado.Exitoso);
+        Assert.NotNull(resultado.Datos);
+
+        Assert.Equal("Nueva plantilla", resultado.Datos!.Nombre);
+        Assert.Equal("Descripcion de prueba", resultado.Datos.Descripcion);
+        Assert.Null(resultado.Datos.FechaActualizacion);
+
+        await using var consulta = bd.CrearContexto();
+
+        var plantilla = await consulta.PlantillasDietas
+            .SingleAsync(p => p.Id == resultado.Datos.Id);
+
+        Assert.Equal(e.NutricionistaId, plantilla.NutricionistaId);
+        Assert.Equal(4, await consulta.PlantillasDietas.CountAsync());
+        Assert.Equal(1, await consulta.Dietas.CountAsync());
+
+        var contenido = JsonSerializer
+            .Deserialize<PlantillaDietaContenidoDto>(
+                plantilla.ContenidoJson,
+                JsonOptions
+            );
+
+        Assert.NotNull(contenido);
+        Assert.Equal(2000m, contenido!.ObjetivoCalorias);
+        Assert.Single(contenido.Comidas);
+    }
+
+    [Fact]
+    public async Task CrearAsync_ContenidoVacio_PermitePlantillaEditable()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var resultado = await service.CrearAsync(
+            e.NutricionistaId,
+            new GuardarPlantillaDietaDto
+            {
+                Nombre = "Plantilla vacia",
+                Contenido = new PlantillaDietaContenidoDto()
+            }
+        );
+
+        Assert.True(resultado.Exitoso);
+        Assert.NotNull(resultado.Datos);
+        Assert.Empty(resultado.Datos!.Contenido.Comidas);
+    }
+
+    [Theory]
+    [InlineData("NombreVacio")]
+    [InlineData("NombreLargo")]
+    [InlineData("DescripcionLarga")]
+    [InlineData("ContenidoNulo")]
+    [InlineData("ComidasNulas")]
+    [InlineData("ObjetivoNegativo")]
+    [InlineData("CantidadInvalida")]
+    [InlineData("OrdenInvalido")]
+    [InlineData("AlimentoInexistente")]
+    [InlineData("HidratacionInvalida")]
+    [InlineData("SuplementacionInvalida")]
+    public async Task CrearAsync_DatosInvalidos_NoPersistePlantilla(
+        string escenario
+    )
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var contenido = CrearContenido(
+            e.AlimentoOrigenId,
+            e.AlimentoDestinoId,
+            e.GrupoId
+        );
+
+        var dto = new GuardarPlantillaDietaDto
+        {
+            Nombre = "Plantilla de prueba",
+            Contenido = contenido
+        };
+
+        var comida = contenido.Comidas.Single();
+        var item = comida.Secciones.Single()
+            .Opciones.Single()
+            .Items.Single();
+
+        switch (escenario)
+        {
+            case "NombreVacio":
+                dto.Nombre = " ";
+                break;
+
+            case "NombreLargo":
+                dto.Nombre = new string('A', 151);
+                break;
+
+            case "DescripcionLarga":
+                dto.Descripcion = new string('A', 501);
+                break;
+
+            case "ContenidoNulo":
+                dto.Contenido = null;
+                break;
+
+            case "ComidasNulas":
+                contenido.Comidas = null!;
+                break;
+
+            case "ObjetivoNegativo":
+                contenido.ObjetivoCalorias = -100m;
+                break;
+
+            case "CantidadInvalida":
+                item.Cantidad = 0m;
+                break;
+
+            case "OrdenInvalido":
+                comida.Orden = 0;
+                break;
+
+            case "AlimentoInexistente":
+                item.AlimentoId = int.MaxValue;
+                break;
+
+            case "HidratacionInvalida":
+                contenido.Hidratacion!.MililitrosDiarios = -1;
+                break;
+
+            case "SuplementacionInvalida":
+                contenido.Suplementacion!.Items.Single()
+                    .Cantidad = -5m;
+                break;
+
+            default:
+                throw new ArgumentException(nameof(escenario));
+        }
+
+        var resultado = await service.CrearAsync(
+            e.NutricionistaId,
+            dto
+        );
+
+        Assert.False(resultado.Exitoso);
+        Assert.Equal(TipoErrorDieta.Validacion, resultado.TipoError);
+        Assert.Null(resultado.Datos);
+
+        await using var consulta = bd.CrearContexto();
+
+        Assert.Equal(3, await consulta.PlantillasDietas.CountAsync());
+        Assert.Equal(1, await consulta.Dietas.CountAsync());
+    }
+
+    [Fact]
+    public async Task CrearAsync_AlimentosAjenos_RechazaCreacion()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var resultado = await service.CrearAsync(
+            e.NutricionistaAjenoId,
+            new GuardarPlantillaDietaDto
+            {
+                Nombre = "Plantilla con alimentos ajenos",
+                Contenido = CrearContenido(
+                    e.AlimentoOrigenId,
+                    e.AlimentoDestinoId,
+                    e.GrupoId
+                )
+            }
+        );
+
+        Assert.False(resultado.Exitoso);
+        Assert.Equal(TipoErrorDieta.Validacion, resultado.TipoError);
+
+        await using var consulta = bd.CrearContexto();
+
+        Assert.Equal(3, await consulta.PlantillasDietas.CountAsync());
+    }
+
+    [Fact]
+    public async Task ActualizarAsync_PlantillaPropia_ConservaIdentidad()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        var original = await context.PlantillasDietas
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == e.PlantillaId);
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var contenido = CrearContenido(
+            e.AlimentoOrigenId,
+            e.AlimentoDestinoId,
+            e.GrupoId
+        );
+
+        contenido.ObjetivoCalorias = 2500m;
+
+        var resultado = await service.ActualizarAsync(
+            e.NutricionistaId,
+            e.PlantillaId,
+            new GuardarPlantillaDietaDto
+            {
+                Nombre = "Plantilla actualizada",
+                Contenido = contenido
+            }
+        );
+
+        Assert.True(resultado.Exitoso);
+        Assert.NotNull(resultado.Datos);
+
+        Assert.Equal(original.Id, resultado.Datos!.Id);
+        Assert.Equal(original.FechaCreacion, resultado.Datos.FechaCreacion);
+        Assert.NotNull(resultado.Datos.FechaActualizacion);
+        Assert.Equal(2500m, resultado.Datos.Contenido.ObjetivoCalorias);
+
+        await using var consulta = bd.CrearContexto();
+
+        var actualizada = await consulta.PlantillasDietas
+            .SingleAsync(p => p.Id == e.PlantillaId);
+
+        Assert.Equal("Plantilla actualizada", actualizada.Nombre);
+        Assert.NotEqual(original.ContenidoJson, actualizada.ContenidoJson);
+        Assert.Equal(3, await consulta.PlantillasDietas.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ActualizarAsync_PlantillaNoAutorizada_RechazaSolicitud(
+        bool plantillaExiste
+    )
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var plantillaId = plantillaExiste
+            ? e.PlantillaAjenaId
+            : int.MaxValue;
+
+        var resultado = await service.ActualizarAsync(
+            e.NutricionistaId,
+            plantillaId,
+            new GuardarPlantillaDietaDto
+            {
+                Nombre = "Modificacion no autorizada",
+                Contenido = new PlantillaDietaContenidoDto()
+            }
+        );
+
+        Assert.False(resultado.Exitoso);
+        Assert.Equal(TipoErrorDieta.NoEncontrado, resultado.TipoError);
+
+        await using var consulta = bd.CrearContexto();
+
+        var ajena = await consulta.PlantillasDietas
+            .SingleAsync(p => p.Id == e.PlantillaAjenaId);
+
+        Assert.Equal("Plantilla ajena", ajena.Nombre);
+    }
+
+    [Fact]
+    public async Task ActualizarAsync_ContenidoInvalido_ConservaOriginal()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        var original = await context.PlantillasDietas
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == e.PlantillaId);
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var resultado = await service.ActualizarAsync(
+            e.NutricionistaId,
+            e.PlantillaId,
+            new GuardarPlantillaDietaDto
+            {
+                Nombre = "Nombre modificado",
+                Contenido = new PlantillaDietaContenidoDto
+                {
+                    ObjetivoCalorias = -100m
+                }
+            }
+        );
+
+        Assert.False(resultado.Exitoso);
+        Assert.Equal(TipoErrorDieta.Validacion, resultado.TipoError);
+
+        await using var consulta = bd.CrearContexto();
+
+        var plantilla = await consulta.PlantillasDietas
+            .SingleAsync(p => p.Id == e.PlantillaId);
+
+        Assert.Equal(original.Nombre, plantilla.Nombre);
+        Assert.Equal(original.ContenidoJson, plantilla.ContenidoJson);
+        Assert.Equal(
+            original.FechaActualizacion,
+            plantilla.FechaActualizacion
+        );
+    }
+
+    [Fact]
+    public async Task DuplicarAsync_PlantillaPropia_GeneraCopiaIndependiente()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        var original = await context.PlantillasDietas
+            .AsNoTracking()
+            .SingleAsync(p => p.Id == e.PlantillaId);
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var resultado = await service.DuplicarAsync(
+            e.NutricionistaId,
+            e.PlantillaId
+        );
+
+        Assert.True(resultado.Exitoso);
+        Assert.NotNull(resultado.Datos);
+
+        var copia = resultado.Datos!;
+
+        Assert.NotEqual(original.Id, copia.Id);
+        Assert.Equal(original.Nombre + " (copia)", copia.Nombre);
+        Assert.Null(copia.FechaActualizacion);
+
+        var contenidoOriginal = JsonSerializer
+            .Deserialize<PlantillaDietaContenidoDto>(
+                original.ContenidoJson,
+                JsonOptions
+            );
+
+        Assert.Equal(
+            JsonSerializer.Serialize(contenidoOriginal, JsonOptions),
+            JsonSerializer.Serialize(copia.Contenido, JsonOptions)
+        );
+
+        copia.Contenido.ObjetivoCalorias = 3000m;
+
+        var actualizacion = await service.ActualizarAsync(
+            e.NutricionistaId,
+            copia.Id,
+            new GuardarPlantillaDietaDto
+            {
+                Nombre = "Copia modificada",
+                Contenido = copia.Contenido
+            }
+        );
+
+        Assert.True(actualizacion.Exitoso);
+
+        await using var consulta = bd.CrearContexto();
+
+        var originalPersistida = await consulta.PlantillasDietas
+            .SingleAsync(p => p.Id == original.Id);
+
+        Assert.Equal(original.Nombre, originalPersistida.Nombre);
+        Assert.Equal(
+            original.ContenidoJson,
+            originalPersistida.ContenidoJson
+        );
+
+        var eliminacion = await service.EliminarAsync(
+            e.NutricionistaId,
+            copia.Id
+        );
+
+        Assert.True(eliminacion.Exitoso);
+
+        await using var verificacion = bd.CrearContexto();
+
+        Assert.True(await verificacion.PlantillasDietas
+            .AnyAsync(p => p.Id == original.Id));
+
+        Assert.False(await verificacion.PlantillasDietas
+            .AnyAsync(p => p.Id == copia.Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DuplicarAsync_PlantillaNoAutorizada_NoGeneraCopia(
+        bool plantillaExiste
+    )
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var resultado = await service.DuplicarAsync(
+            e.NutricionistaId,
+            plantillaExiste
+                ? e.PlantillaAjenaId
+                : int.MaxValue
+        );
+
+        Assert.False(resultado.Exitoso);
+        Assert.Equal(TipoErrorDieta.NoEncontrado, resultado.TipoError);
+
+        await using var consulta = bd.CrearContexto();
+
+        Assert.Equal(3, await consulta.PlantillasDietas.CountAsync());
+    }
+
+    [Fact]
+    public async Task DuplicarAsync_NombreLargo_RespetaLongitudMaxima()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        var plantilla = await context.PlantillasDietas
+            .SingleAsync(p => p.Id == e.PlantillaId);
+
+        plantilla.Nombre = new string('A', 150);
+
+        await context.SaveChangesAsync();
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var resultado = await service.DuplicarAsync(
+            e.NutricionistaId,
+            e.PlantillaId
+        );
+
+        Assert.True(resultado.Exitoso);
+        Assert.NotNull(resultado.Datos);
+        Assert.Equal(150, resultado.Datos!.Nombre.Length);
+        Assert.EndsWith(" (copia)", resultado.Datos.Nombre);
+    }
+    [Theory]
+    [InlineData("LimiteComidas")]
+    [InlineData("LimiteSecciones")]
+    [InlineData("LimiteOpciones")]
+    [InlineData("LimiteItems")]
+    [InlineData("LimiteAlternativas")]
+    [InlineData("LimiteSuplementos")]
+    [InlineData("PrecisionAlimento")]
+    [InlineData("PrecisionSuplemento")]
+    [InlineData("PrecisionObjetivoDiario")]
+    [InlineData("PrecisionObjetivoComida")]
+    public async Task CrearAsync_LimitesYPrecisionInvalidos_RechazaPlantilla(
+    string escenario
+)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var contenido = CrearContenido(
+            e.AlimentoOrigenId,
+            e.AlimentoDestinoId,
+            e.GrupoId
+        );
+
+        var comida = contenido.Comidas.Single();
+        var seccion = comida.Secciones.Single();
+        var opcion = seccion.Opciones.Single();
+        var item = opcion.Items.Single();
+
+        switch (escenario)
+        {
+            case "LimiteComidas":
+                contenido.Comidas =
+                    Enumerable.Repeat(comida, 21).ToList();
+                break;
+
+            case "LimiteSecciones":
+                comida.Secciones =
+                    Enumerable.Repeat(seccion, 21).ToList();
+                break;
+
+            case "LimiteOpciones":
+                seccion.Opciones =
+                    Enumerable.Repeat(opcion, 21).ToList();
+                break;
+
+            case "LimiteItems":
+                opcion.Items =
+                    Enumerable.Repeat(item, 51).ToList();
+                break;
+
+            case "LimiteAlternativas":
+                item.Alternativas =
+                    Enumerable.Repeat(
+                        item.Alternativas.Single(), 21
+                    ).ToList();
+                break;
+
+            case "LimiteSuplementos":
+                contenido.Suplementacion!.Items =
+                    Enumerable.Repeat(
+                        contenido.Suplementacion.Items.Single(), 51
+                    ).ToList();
+                break;
+
+            case "PrecisionAlimento":
+                item.Cantidad = 100.123m;
+                break;
+
+            case "PrecisionSuplemento":
+                contenido.Suplementacion!.Items.Single()
+                    .Cantidad = 5.123m;
+                break;
+
+            case "PrecisionObjetivoDiario":
+                contenido.ObjetivoCalorias = 2000.123m;
+                break;
+
+            case "PrecisionObjetivoComida":
+                comida.ObjetivoProteinas = 30.123m;
+                break;
+
+            default:
+                throw new ArgumentException(nameof(escenario));
+        }
+
+        var resultado = await service.CrearAsync(
+            e.NutricionistaId,
+            new GuardarPlantillaDietaDto
+            {
+                Nombre = "Plantilla invalida",
+                Contenido = contenido
+            }
+        );
+
+        Assert.False(resultado.Exitoso);
+        Assert.Equal(TipoErrorDieta.Validacion, resultado.TipoError);
+        Assert.Null(resultado.Datos);
+
+        await using var consulta = bd.CrearContexto();
+
+        Assert.Equal(
+            3,
+            await consulta.PlantillasDietas.CountAsync()
+        );
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CrearAsync_PrecisionValida_PersistePlantilla(
+    bool suplementoSinCantidad
+)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+
+        var e = await CrearEscenarioAsync(bd);
+
+        await using var context = bd.CrearContexto();
+
+        IPlantillaDietaService service =
+            new PlantillaDietaService(context, new DietaService(context));
+
+        var contenido = CrearContenido(
+            e.AlimentoOrigenId,
+            e.AlimentoDestinoId,
+            e.GrupoId
+        );
+
+        contenido.ObjetivoCalorias = 2000.50m;
+
+        var comida = contenido.Comidas.Single();
+
+        comida.ObjetivoProteinas = 30.25m;
+
+        comida.Secciones.Single()
+            .Opciones.Single()
+            .Items.Single()
+            .Cantidad = 125.75m;
+
+        contenido.Suplementacion!.Items.Single().Cantidad =
+            suplementoSinCantidad ? null : 5.25m;
+
+        var resultado = await service.CrearAsync(
+            e.NutricionistaId,
+            new GuardarPlantillaDietaDto
+            {
+                Nombre = "Plantilla con precision valida",
+                Contenido = contenido
+            }
+        );
+
+        Assert.True(resultado.Exitoso);
+        Assert.NotNull(resultado.Datos);
+
+        Assert.Equal(
+            2000.50m,
+            resultado.Datos!.Contenido.ObjetivoCalorias
+        );
+
+        await using var consulta = bd.CrearContexto();
+
+        Assert.Equal(
+            4,
+            await consulta.PlantillasDietas.CountAsync()
+        );
+    }
+
     private sealed record EscenarioPrueba(
         int NutricionistaId,
         int NutricionistaAjenoId,

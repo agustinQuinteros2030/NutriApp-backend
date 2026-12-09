@@ -17,7 +17,7 @@ namespace NutriApi.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.11")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -1226,6 +1226,33 @@ namespace NutriApi.Migrations
                     b.ToTable("PlantillasDietas");
                 });
 
+            modelBuilder.Entity("NutriApp.Models.PlantillasDietas.PlantillasDietaInicializacion", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("FechaInicializacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("NutricionistaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("VersionPlantillas")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NutricionistaId")
+                        .IsUnique();
+
+                    b.ToTable("PlantillasDietasInicializadas");
+                });
+
             modelBuilder.Entity("NutriApp.Models.Seguimiento.SeguimientoSemanalPaciente", b =>
                 {
                     b.Property<int>("Id")
@@ -1914,6 +1941,15 @@ namespace NutriApi.Migrations
                 });
 
             modelBuilder.Entity("NutriApp.Models.PlantillasDietas.PlantillaDieta", b =>
+                {
+                    b.HasOne("Nutricionista", null)
+                        .WithMany()
+                        .HasForeignKey("NutricionistaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NutriApp.Models.PlantillasDietas.PlantillasDietaInicializacion", b =>
                 {
                     b.HasOne("Nutricionista", null)
                         .WithMany()

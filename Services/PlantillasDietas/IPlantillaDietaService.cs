@@ -6,6 +6,19 @@ namespace NutriApi.Services.PlantillasDietas;
 
 public interface IPlantillaDietaService
 {
+    Task<ResultadoDieta<PlantillaDietaDetalleDto>> CrearAsync(
+        int nutricionistaId,
+        GuardarPlantillaDietaDto dto
+    );
+    Task<ResultadoDieta<PlantillaDietaDetalleDto>> ActualizarAsync(
+    int nutricionistaId,
+    int plantillaId,
+    GuardarPlantillaDietaDto dto
+);
+    Task<ResultadoDieta<PlantillaDietaDetalleDto>> DuplicarAsync(
+    int nutricionistaId,
+    int plantillaId
+);
     Task<ResultadoDieta<PlantillaDietaDetalleDto>> CrearDesdeDietaAsync(
         int nutricionistaId,
         int pacienteId,
@@ -13,7 +26,9 @@ public interface IPlantillaDietaService
         CrearPlantillaDietaDto dto
     );
 
-    Task<ResultadoDieta<List<PlantillaDietaListadoDto>>> ObtenerTodasAsync(int nutricionistaId);
+    Task<ResultadoDieta<List<PlantillaDietaListadoDto>>> ObtenerTodasAsync(
+        int nutricionistaId
+    );
 
     Task<ResultadoDieta<PlantillaDietaDetalleDto>> ObtenerPorIdAsync(
         int nutricionistaId,
@@ -26,5 +41,8 @@ public interface IPlantillaDietaService
         int pacienteId
     );
 
-    Task<ResultadoDieta<bool>> EliminarAsync(int nutricionistaId, int plantillaId);
+    Task<ResultadoDieta<bool>> EliminarAsync(
+        int nutricionistaId,
+        int plantillaId
+    );
 }

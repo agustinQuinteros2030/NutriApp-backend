@@ -609,6 +609,13 @@ public class DietaService : IDietaService
 
             var hoy = ObtenerFechaLocalActual();
 
+            if (!await TieneAlimentosAsync(dietaId))
+            {
+                return ErrorValidacion(
+                    "No se puede programar una dieta sin alimentos activos."
+                );
+            }
+
             if (dto.FechaActivacion <= hoy)
             {
                 return ErrorValidacion(
@@ -799,6 +806,12 @@ public class DietaService : IDietaService
         if (estado == EstadoDieta.Activa)
         {
             return ErrorValidacion("La dieta ya se encuentra activa.");
+        }
+        if (!await TieneAlimentosAsync(dietaId))
+        {
+            return ErrorValidacion(
+                "No se puede activar una dieta sin alimentos activos."
+            );
         }
 
         var activada = await ActivarDietaInternamenteAsync(
@@ -1072,6 +1085,11 @@ public class DietaService : IDietaService
                 );
 
                 if (destino is null)
+                {
+                    return false;
+                }
+
+                if (!await TieneAlimentosAsync(dietaId, token))
                 {
                     return false;
                 }
@@ -1497,5 +1515,24 @@ public class DietaService : IDietaService
 
             TipoError = TipoErrorDieta.Validacion,
         };
+    }
+
+    private async Task<bool> TieneAlimentosAsync(
+    int dietaId,
+    CancellationToken cancellationToken = default
+)
+    {
+        return await _context.ItemsOpcionesComidas
+            .AsNoTracking()
+            .AnyAsync(
+                i =>
+                    i.OpcionSeccionComida
+                        .SeccionComida
+                        .Comida
+                        .DietaId == dietaId
+                    && i.Cantidad > 0
+                    && i.Alimento.Activo,
+                cancellationToken
+            );
     }
 }

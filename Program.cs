@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using NutriApi.Configuracion;
 using NutriApi.Inicializadores;
+using NutriApi.Middlewares;
 using NutriApi.Services.ActivacionCuenta;
 using NutriApi.Services.Alimentos;
 using NutriApi.Services.Auth;
@@ -28,6 +29,7 @@ using NutriApi.Services.Pagos;
 using NutriApi.Services.Pdf;
 using NutriApi.Services.PlanPaciente;
 using NutriApi.Services.PlantillasDietas;
+using NutriApi.Services.PlantillasIniciales;
 using NutriApi.Services.RecuperacionPassword;
 using NutriApi.Services.RegistroDiario;
 using NutriApi.Services.SeguimientoSemanal;
@@ -38,7 +40,6 @@ using NutriApp.Data;
 using QuestPDF.Infrastructure;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
-using NutriApi.Middlewares;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -823,6 +824,13 @@ builder.Services.AddHostedService<
 builder.Services.AddSingleton<
     PresupuestoEmailService
 >();
+
+builder.Services.AddSingleton<PlantillasInicialesProvider>();
+builder.Services.AddScoped<
+    IPlantillasInicialesService,
+    PlantillasInicialesService
+>();
+
 
 // =====================================
 // CORS

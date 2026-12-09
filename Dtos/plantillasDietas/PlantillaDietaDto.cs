@@ -10,6 +10,14 @@ public class PlantillaDietaListadoDto
 
     public int CantidadComidas { get; set; }
 
+    public decimal? ObjetivoCalorias { get; set; }
+
+    public decimal? ObjetivoProteinas { get; set; }
+
+    public decimal? ObjetivoCarbohidratos { get; set; }
+
+    public decimal? ObjetivoGrasas { get; set; }
+
     public DateTime FechaCreacion { get; set; }
 
     public DateTime? FechaActualizacion { get; set; }

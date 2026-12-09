@@ -1,11 +1,12 @@
 ﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NutriApi.DTOs.Auth;
 using NutriApi.Services.CatalogoInicial;
 using NutriApi.Services.ConfirmacionEmail;
+using NutriApi.Services.PlantillasIniciales;
 using NutriApp.Data;
-using Microsoft.EntityFrameworkCore;
 namespace NutriApi.Services.Auth;
 
 public class AuthService : IAuthService
@@ -217,7 +218,19 @@ public class AuthService : IAuthService
         // INICIALIZAR CATÁLOGO NUTRICIONAL
         // ======================================
 
+        // ======================================
+        // INICIALIZAR CATÁLOGO NUTRICIONAL
+        // ======================================
+
         await InicializarCatalogoSeguroAsync(
+            resultado.Datos.UsuarioId
+        );
+
+        // ======================================
+        // INICIALIZAR PLANTILLAS DE DIETAS
+        // ======================================
+
+        await InicializarPlantillasSeguroAsync(
             resultado.Datos.UsuarioId
         );
 
@@ -400,6 +413,70 @@ public class AuthService : IAuthService
             _logger.LogError(
                 ex,
                 "No se pudo inicializar el catálogo "
+                + "del nutricionista {NutricionistaId}.",
+                nutricionistaId
+            );
+        }
+    }
+
+    private async Task InicializarPlantillasSeguroAsync(
+    int nutricionistaId
+)
+    {
+        var cronometro =
+            System.Diagnostics.Stopwatch.StartNew();
+
+        try
+        {
+            _logger.LogInformation(
+                "Verificando plantillas iniciales del nutricionista "
+                + "{NutricionistaId}.",
+                nutricionistaId
+            );
+
+            await using var scope =
+                _scopeFactory.CreateAsyncScope();
+
+            var plantillasService =
+                scope.ServiceProvider
+                    .GetRequiredService<IPlantillasInicialesService>();
+
+            var resultado =
+                await plantillasService.InicializarAsync(
+                    nutricionistaId
+                );
+
+            if (resultado.Estado == EstadoCargaPlantillas.Importadas
+                || resultado.Estado == EstadoCargaPlantillas.YaInicializadas)
+            {
+                _logger.LogInformation(
+                    "Plantillas del nutricionista {NutricionistaId}. "
+                    + "Estado: {Estado}. Versión: {Version}. "
+                    + "Cantidad: {Cantidad}. Tiempo: {TiempoMs} ms.",
+                    nutricionistaId,
+                    resultado.Estado,
+                    resultado.Version,
+                    resultado.Cantidad,
+                    cronometro.ElapsedMilliseconds
+                );
+            }
+            else
+            {
+                _logger.LogWarning(
+                    "Inicialización de plantillas pendiente "
+                    + "para el nutricionista {NutricionistaId}. "
+                    + "Estado: {Estado}. Motivo: {Mensaje}.",
+                    nutricionistaId,
+                    resultado.Estado,
+                    resultado.Mensaje
+                );
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "No se pudieron inicializar las plantillas "
                 + "del nutricionista {NutricionistaId}.",
                 nutricionistaId
             );

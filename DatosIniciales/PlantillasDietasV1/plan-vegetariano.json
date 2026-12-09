@@ -1,0 +1,319 @@
+﻿{
+  "version": "1.0",
+  "nombre": "Plan ovolactovegetariano de 2200 kcal",
+  "descripcion": "Ejemplo inicial editable. Revisar y adaptar profesionalmente antes de asignar.",
+  "contenido": {
+    "objetivoCalorias": 2200,
+    "observacionesGenerales": "Ejemplo no prescriptivo. Elegir un menú por comida. Cantidades en la unidad base del catálogo; cereales y legumbres secos se pesan antes de cocinar. Cocinar los alimentos que lo requieran. Revisar necesidades, alergias y tolerancias antes de asignar. Contiene huevo y lácteos; comprobar ingredientes de pan y granola.",
+    "comidas": [
+      {
+        "nombre": "Desayuno",
+        "tipo": 1,
+        "orden": 1,
+        "objetivoCalorias": 550,
+        "secciones": [
+          {
+            "nombre": "Menú completo (elegir una opción)",
+            "tipo": 1,
+            "orden": 1,
+            "opciones": [
+              {
+                "nombre": "Avena con leche, fruta y pasta de maní",
+                "orden": 1,
+                "esPredeterminada": true,
+                "items": [
+                  {
+                    "alimentoCodigo": "CEREALES_Y_SNACKS__AVENA_TRADICIONAL_INSTANTANEA",
+                    "cantidad": 54,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "LACTEOS_Y_BEBIDAS_VEGETALES__LECHE_ENTERA",
+                    "cantidad": 240,
+                    "unidadMedida": 2,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "FRUTAS_CRUDAS__ALTAS_EN_POTASIO_DENSAS",
+                    "cantidad": 180,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__PASTA_DE_MANI_NATURAL_100",
+                    "cantidad": 12,
+                    "unidadMedida": 1,
+                    "orden": 4
+                  }
+                ]
+              },
+              {
+                "nombre": "Tostadas con huevo, palta y fruta",
+                "orden": 2,
+                "esPredeterminada": false,
+                "items": [
+                  {
+                    "alimentoCodigo": "HARINAS_Y_PANIFICADOS__PAN_LACTAL_SALVADO_NEGRO",
+                    "cantidad": 86,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "HUEVO_Y_PALTA__HUEVO_ENTERO",
+                    "cantidad": 123,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "HUEVO_Y_PALTA__PALTA_HASS_TORRES",
+                    "cantidad": 43,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "FRUTAS_CRUDAS__RICAS_EN_PECTINA",
+                    "cantidad": 185,
+                    "unidadMedida": 1,
+                    "orden": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "Almuerzo",
+        "tipo": 3,
+        "orden": 2,
+        "objetivoCalorias": 660,
+        "secciones": [
+          {
+            "nombre": "Menú completo (elegir una opción)",
+            "tipo": 1,
+            "orden": 1,
+            "opciones": [
+              {
+                "nombre": "Lentejas con arroz y verduras",
+                "orden": 1,
+                "esPredeterminada": true,
+                "items": [
+                  {
+                    "alimentoCodigo": "LEGUMBRES_SECAS_Y_DERIVADOS__LENTEJAS_SECAS",
+                    "cantidad": 81,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "ARROZ_Y_PASTAS_CRUDOS__ARROZ_BLANCO_LARGO_FINO",
+                    "cantidad": 66,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "VERDURAS_CRUDAS__CRUCIFERAS_VIT_C_K",
+                    "cantidad": 204,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+                    "cantidad": 10,
+                    "unidadMedida": 2,
+                    "orden": 4
+                  }
+                ]
+              },
+              {
+                "nombre": "Tofu con quinoa y verduras",
+                "orden": 2,
+                "esPredeterminada": false,
+                "items": [
+                  {
+                    "alimentoCodigo": "UNIVERSO_VEGANO_PLANT_BASED__TOFU_FIRME_COAGULADO_C_CALCIO",
+                    "cantidad": 227,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "PSEUDOCEREALES_CRUDOS__QUINOA_LAVADA_PELADA",
+                    "cantidad": 91,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "VERDURAS_CRUDAS__ACUOSOS_BAJO_IG_KCAL",
+                    "cantidad": 227,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+                    "cantidad": 11,
+                    "unidadMedida": 2,
+                    "orden": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "Merienda",
+        "tipo": 4,
+        "orden": 3,
+        "objetivoCalorias": 440,
+        "secciones": [
+          {
+            "nombre": "Menú completo (elegir una opción)",
+            "tipo": 1,
+            "orden": 1,
+            "opciones": [
+              {
+                "nombre": "Yogur con granola, fruta y nueces",
+                "orden": 1,
+                "esPredeterminada": true,
+                "items": [
+                  {
+                    "alimentoCodigo": "LACTEOS_Y_BEBIDAS_VEGETALES__YOGUR_FIRME_ENTERO",
+                    "cantidad": 199,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "CEREALES_Y_SNACKS__GRANOLA_COMERCIAL_CLASICA",
+                    "cantidad": 37,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "FRUTAS_CRUDAS__ALTAS_EN_VITAMINA_C",
+                    "cantidad": 105,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "FRUTOS_SECOS__NUECES",
+                    "cantidad": 10,
+                    "unidadMedida": 1,
+                    "orden": 4
+                  }
+                ]
+              },
+              {
+                "nombre": "Tostadas con pasta de maní, leche y fruta",
+                "orden": 2,
+                "esPredeterminada": false,
+                "items": [
+                  {
+                    "alimentoCodigo": "HARINAS_Y_PANIFICADOS__PAN_LACTAL_SALVADO_NEGRO",
+                    "cantidad": 59,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "LACTEOS_Y_BEBIDAS_VEGETALES__LECHE_ENTERA",
+                    "cantidad": 235,
+                    "unidadMedida": 2,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__PASTA_DE_MANI_NATURAL_100",
+                    "cantidad": 18,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "FRUTAS_CRUDAS__RICAS_EN_PECTINA",
+                    "cantidad": 118,
+                    "unidadMedida": 1,
+                    "orden": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "Cena",
+        "tipo": 5,
+        "orden": 4,
+        "objetivoCalorias": 550,
+        "secciones": [
+          {
+            "nombre": "Menú completo (elegir una opción)",
+            "tipo": 1,
+            "orden": 1,
+            "opciones": [
+              {
+                "nombre": "Garbanzos con arroz y verduras",
+                "orden": 1,
+                "esPredeterminada": true,
+                "items": [
+                  {
+                    "alimentoCodigo": "LEGUMBRES_SECAS_Y_DERIVADOS__GARBANZOS_SECOS",
+                    "cantidad": 70,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "ARROZ_Y_PASTAS_CRUDOS__ARROZ_BLANCO_LARGO_FINO",
+                    "cantidad": 53,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "VERDURAS_CRUDAS__HOJAS_VERDES_FOLICO_MG",
+                    "cantidad": 175,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+                    "cantidad": 9,
+                    "unidadMedida": 2,
+                    "orden": 4
+                  }
+                ]
+              },
+              {
+                "nombre": "Tempeh con quinoa y verduras",
+                "orden": 2,
+                "esPredeterminada": false,
+                "items": [
+                  {
+                    "alimentoCodigo": "UNIVERSO_VEGANO_PLANT_BASED__TEMPEH_SOJA_FERMENTADA",
+                    "cantidad": 111,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "PSEUDOCEREALES_CRUDOS__QUINOA_LAVADA_PELADA",
+                    "cantidad": 56,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "VERDURAS_CRUDAS__CRUCIFERAS_VIT_C_K",
+                    "cantidad": 171,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+                    "cantidad": 9,
+                    "unidadMedida": 2,
+                    "orden": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

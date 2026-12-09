@@ -1,0 +1,325 @@
+﻿{
+  "version": "1.0",
+  "nombre": "Plan de 1800 kcal",
+  "descripcion": "Ejemplo inicial editable. Revisar y adaptar profesionalmente antes de asignar.",
+  "contenido": {
+    "objetivoCalorias": 1800,
+    "observacionesGenerales": "Ejemplo no prescriptivo. Elegir un menú por comida. Cantidades en la unidad base del catálogo; cereales y legumbres secos se pesan antes de cocinar. Cocinar los alimentos que lo requieran. Revisar necesidades, alergias y tolerancias antes de asignar.",
+    "comidas": [
+      {
+        "nombre": "Desayuno",
+        "tipo": 1,
+        "orden": 1,
+        "objetivoCalorias": 450,
+        "secciones": [
+          {
+            "nombre": "Menú completo (elegir una opción)",
+            "tipo": 1,
+            "orden": 1,
+            "opciones": [
+              {
+                "nombre": "Avena con leche, fruta y pasta de maní",
+                "orden": 1,
+                "esPredeterminada": true,
+                "items": [
+                  {
+                    "alimentoCodigo": "CEREALES_Y_SNACKS__AVENA_TRADICIONAL_INSTANTANEA",
+                    "cantidad": 44,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "LACTEOS_Y_BEBIDAS_VEGETALES__LECHE_ENTERA",
+                    "cantidad": 196,
+                    "unidadMedida": 2,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "FRUTAS_CRUDAS__ALTAS_EN_POTASIO_DENSAS",
+                    "cantidad": 147,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__PASTA_DE_MANI_NATURAL_100",
+                    "cantidad": 10,
+                    "unidadMedida": 1,
+                    "orden": 4
+                  }
+                ]
+              },
+              {
+                "nombre": "Tostadas con huevo, palta y fruta",
+                "orden": 2,
+                "esPredeterminada": false,
+                "items": [
+                  {
+                    "alimentoCodigo": "HARINAS_Y_PANIFICADOS__PAN_LACTAL_SALVADO_NEGRO",
+                    "cantidad": 70,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "HUEVO_Y_PALTA__HUEVO_ENTERO",
+                    "cantidad": 101,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "HUEVO_Y_PALTA__PALTA_HASS_TORRES",
+                    "cantidad": 35,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "FRUTAS_CRUDAS__RICAS_EN_PECTINA",
+                    "cantidad": 151,
+                    "unidadMedida": 1,
+                    "orden": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "Almuerzo",
+        "tipo": 3,
+        "orden": 2,
+        "objetivoCalorias": 540,
+        "secciones": [
+          {
+            "nombre": "Menú completo (elegir una opción)",
+            "tipo": 1,
+            "orden": 1,
+            "opciones": [
+              {
+                "nombre": "Pollo con arroz y verduras",
+                "orden": 1,
+                "esPredeterminada": true,
+                "items": [
+                  {
+                    "alimentoCodigo": "CARNE_DE_POLLO__CORTES_MAGROS",
+                    "cantidad": 141,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "ARROZ_Y_PASTAS_CRUDOS__ARROZ_BLANCO_LARGO_FINO",
+                    "cantidad": 70,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "VERDURAS_CRUDAS__CRUCIFERAS_VIT_C_K",
+                    "cantidad": 188,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+                    "cantidad": 9,
+                    "unidadMedida": 2,
+                    "orden": 4
+                  }
+                ]
+              },
+              {
+                "nombre": "Carne magra con pasta y verduras",
+                "orden": 2,
+                "esPredeterminada": false,
+                "items": [
+                  {
+                    "alimentoCodigo": "CARNE_VACUNA__CORTES_MAGROS",
+                    "cantidad": 131,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "ARROZ_Y_PASTAS_CRUDOS__FIDEO_DE_TRIGO_CANDEAL",
+                    "cantidad": 75,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "VERDURAS_CRUDAS__ACUOSOS_BAJO_IG_KCAL",
+                    "cantidad": 187,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+                    "cantidad": 9,
+                    "unidadMedida": 2,
+                    "orden": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "Merienda",
+        "tipo": 4,
+        "orden": 3,
+        "objetivoCalorias": 360,
+        "secciones": [
+          {
+            "nombre": "Menú completo (elegir una opción)",
+            "tipo": 1,
+            "orden": 1,
+            "opciones": [
+              {
+                "nombre": "Yogur con granola, fruta y nueces",
+                "orden": 1,
+                "esPredeterminada": true,
+                "items": [
+                  {
+                    "alimentoCodigo": "LACTEOS_Y_BEBIDAS_VEGETALES__YOGUR_FIRME_ENTERO",
+                    "cantidad": 163,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "CEREALES_Y_SNACKS__GRANOLA_COMERCIAL_CLASICA",
+                    "cantidad": 30,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "FRUTAS_CRUDAS__ALTAS_EN_VITAMINA_C",
+                    "cantidad": 86,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "FRUTOS_SECOS__NUECES",
+                    "cantidad": 9,
+                    "unidadMedida": 1,
+                    "orden": 4
+                  }
+                ]
+              },
+              {
+                "nombre": "Tostadas con pasta de maní, leche y fruta",
+                "orden": 2,
+                "esPredeterminada": false,
+                "items": [
+                  {
+                    "alimentoCodigo": "HARINAS_Y_PANIFICADOS__PAN_LACTAL_SALVADO_NEGRO",
+                    "cantidad": 48,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "LACTEOS_Y_BEBIDAS_VEGETALES__LECHE_ENTERA",
+                    "cantidad": 193,
+                    "unidadMedida": 2,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__PASTA_DE_MANI_NATURAL_100",
+                    "cantidad": 14,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "FRUTAS_CRUDAS__RICAS_EN_PECTINA",
+                    "cantidad": 96,
+                    "unidadMedida": 1,
+                    "orden": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "Cena",
+        "tipo": 5,
+        "orden": 4,
+        "objetivoCalorias": 450,
+        "secciones": [
+          {
+            "nombre": "Menú completo (elegir una opción)",
+            "tipo": 1,
+            "orden": 1,
+            "opciones": [
+              {
+                "nombre": "Pescado con quinoa y verduras",
+                "orden": 1,
+                "esPredeterminada": true,
+                "items": [
+                  {
+                    "alimentoCodigo": "PESCADOS__CORTES_MAGROS_BLANCOS",
+                    "cantidad": 142,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "PSEUDOCEREALES_CRUDOS__QUINOA_LAVADA_PELADA",
+                    "cantidad": 59,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "VERDURAS_CRUDAS__HOJAS_VERDES_FOLICO_MG",
+                    "cantidad": 167,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+                    "cantidad": 8,
+                    "unidadMedida": 2,
+                    "orden": 4
+                  }
+                ]
+              },
+              {
+                "nombre": "Pollo con lentejas y verduras",
+                "orden": 2,
+                "esPredeterminada": false,
+                "items": [
+                  {
+                    "alimentoCodigo": "CARNE_DE_POLLO__CORTES_MAGROS",
+                    "cantidad": 109,
+                    "unidadMedida": 1,
+                    "orden": 1
+                  },
+                  {
+                    "alimentoCodigo": "LEGUMBRES_SECAS_Y_DERIVADOS__LENTEJAS_SECAS",
+                    "cantidad": 25,
+                    "unidadMedida": 1,
+                    "orden": 2
+                  },
+                  {
+                    "alimentoCodigo": "VERDURAS_CRUDAS__VEGETALES_ALMIDONADOS",
+                    "cantidad": 181,
+                    "unidadMedida": 1,
+                    "orden": 3
+                  },
+                  {
+                    "alimentoCodigo": "VERDURAS_CRUDAS__HOJAS_VERDES_FOLICO_MG",
+                    "cantidad": 72,
+                    "unidadMedida": 1,
+                    "orden": 4
+                  },
+                  {
+                    "alimentoCodigo": "ACEITES_GRASAS_Y_DULCES__ACEITE_GIRASOL_MAIZ_OLIVA",
+                    "cantidad": 7,
+                    "unidadMedida": 2,
+                    "orden": 5
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

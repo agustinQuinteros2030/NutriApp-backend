@@ -117,6 +117,10 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
     public DbSet<RecordatorioCuota> RecordatoriosCuotas { get; set; }
 
+    public DbSet<PlantillasDietaInicializacion>
+    PlantillasDietasInicializadas
+    { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // MUY IMPORTANTE porque usamos Identity
@@ -151,6 +155,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         ConfigurarCuotasPacientes(modelBuilder);
         ConfigurarRecordatoriosCuotas(modelBuilder);
         ConfigurarConsumosEmailDiarios(modelBuilder);
+        ConfigurarPlantillasDietaInicializacion(modelBuilder);
     }
 
     private static void ConfigurarSolicitudesCompetencias(ModelBuilder modelBuilder)
@@ -1078,6 +1083,32 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             entity.HasIndex(m => new { m.PacienteId, m.FechaCreacion });
 
             entity.HasIndex(m => new { m.NutricionistaId, m.PacienteId });
+        });
+    }
+
+    private static void ConfigurarPlantillasDietaInicializacion(
+    ModelBuilder modelBuilder
+)
+    {
+        modelBuilder.Entity<PlantillasDietaInicializacion>(entity =>
+        {
+            entity.HasKey(p => p.Id);
+
+            entity.HasIndex(p => p.NutricionistaId)
+                .IsUnique();
+
+            entity.Property(p => p.VersionPlantillas)
+                .HasMaxLength(40)
+                .IsRequired();
+
+            entity.Property(p => p.FechaInicializacion)
+                .IsRequired();
+
+            entity
+                .HasOne<Nutricionista>()
+                .WithMany()
+                .HasForeignKey(p => p.NutricionistaId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 

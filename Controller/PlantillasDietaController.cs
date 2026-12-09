@@ -20,10 +20,77 @@ public class PlantillasDietaController : ControllerBase
         _plantillaService = plantillaService;
     }
 
+    [HttpPost]
+    [RequestSizeLimit(1048576)]
+    public async Task<IActionResult> Crear(
+    GuardarPlantillaDietaDto dto
+)
+    {
+        var resultado = await _plantillaService.CrearAsync(
+            ObtenerUsuarioIdActual(),
+            dto
+        );
+
+        if (!resultado.Exitoso)
+        {
+            return ConvertirResultado(resultado);
+        }
+
+        return CreatedAtAction(
+            nameof(ObtenerPorId),
+            new
+            {
+                plantillaId = resultado.Datos!.Id
+            },
+            resultado.Datos
+        );
+    }
+
+    [HttpPut("{plantillaId:int}")]
+    [RequestSizeLimit(1048576)]
+    public async Task<IActionResult> Actualizar(
+    int plantillaId,
+    GuardarPlantillaDietaDto dto
+)
+    {
+        var resultado = await _plantillaService.ActualizarAsync(
+            ObtenerUsuarioIdActual(),
+            plantillaId,
+            dto
+        );
+
+        return ConvertirResultado(resultado);
+    }
+
+
+    [HttpPost("{plantillaId:int}/duplicar")]
+    public async Task<IActionResult> Duplicar(
+    int plantillaId
+)
+    {
+        var resultado = await _plantillaService.DuplicarAsync(
+            ObtenerUsuarioIdActual(),
+            plantillaId
+        );
+
+        if (!resultado.Exitoso)
+        {
+            return ConvertirResultado(resultado);
+        }
+
+        return CreatedAtAction(
+            nameof(ObtenerPorId),
+            new
+            {
+                plantillaId = resultado.Datos!.Id
+            },
+            resultado.Datos
+        );
+    }
+
     // ==========================================
     // CREAR DESDE DIETA
     // ==========================================
-
     [HttpPost("desde-dieta/{pacienteId:int}/{dietaId:int}")]
     public async Task<IActionResult> CrearDesdeDieta(
         int pacienteId,
@@ -83,6 +150,8 @@ public class PlantillasDietaController : ControllerBase
 
         return ConvertirResultado(resultado);
     }
+
+
 
     // ==========================================
     // ELIMINAR

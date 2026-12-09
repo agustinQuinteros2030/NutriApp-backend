@@ -29,6 +29,181 @@ public class PlantillaDietaService : IPlantillaDietaService
         _dietaService = dietaService;
     }
 
+    public async Task<ResultadoDieta<PlantillaDietaDetalleDto>> CrearAsync(
+    int nutricionistaId,
+    GuardarPlantillaDietaDto dto
+)
+    {
+        var error = await ValidarGuardadoAsync(
+            nutricionistaId,
+            dto
+        );
+
+        if (error is not null)
+        {
+            return Error<PlantillaDietaDetalleDto>(
+                error,
+                TipoErrorDieta.Validacion
+            );
+        }
+
+        var contenido = dto.Contenido!;
+
+        var plantilla = new PlantillaDieta
+        {
+            NutricionistaId = nutricionistaId,
+
+            Nombre = dto.Nombre.Trim(),
+
+            Descripcion = Limpiar(dto.Descripcion),
+
+            ContenidoJson = JsonSerializer.Serialize(
+                contenido,
+                JsonOptions
+            ),
+
+            FechaCreacion = DateTime.UtcNow,
+
+            FechaActualizacion = null,
+        };
+
+        _context.PlantillasDietas.Add(plantilla);
+
+        await _context.SaveChangesAsync();
+
+        return new ResultadoDieta<PlantillaDietaDetalleDto>
+        {
+            Exitoso = true,
+
+            Datos = MapearDetalle(plantilla, contenido),
+
+            TipoError = TipoErrorDieta.Ninguno,
+        };
+    }
+
+    public async Task<ResultadoDieta<PlantillaDietaDetalleDto>> ActualizarAsync(
+    int nutricionistaId,
+    int plantillaId,
+    GuardarPlantillaDietaDto dto
+)
+    {
+        var plantilla = await _context.PlantillasDietas
+            .FirstOrDefaultAsync(p =>
+                p.Id == plantillaId
+                && p.NutricionistaId == nutricionistaId
+            );
+
+        if (plantilla is null)
+        {
+            return Error<PlantillaDietaDetalleDto>(
+                "Plantilla no encontrada.",
+                TipoErrorDieta.NoEncontrado
+            );
+        }
+
+        var error = await ValidarGuardadoAsync(
+            nutricionistaId,
+            dto
+        );
+
+        if (error is not null)
+        {
+            return Error<PlantillaDietaDetalleDto>(
+                error,
+                TipoErrorDieta.Validacion
+            );
+        }
+
+        var contenido = dto.Contenido!;
+
+        plantilla.Nombre = dto.Nombre.Trim();
+
+        plantilla.Descripcion = Limpiar(dto.Descripcion);
+
+        plantilla.ContenidoJson = JsonSerializer.Serialize(
+            contenido,
+            JsonOptions
+        );
+
+        plantilla.FechaActualizacion = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+
+        return new ResultadoDieta<PlantillaDietaDetalleDto>
+        {
+            Exitoso = true,
+
+            Datos = MapearDetalle(plantilla, contenido),
+
+            TipoError = TipoErrorDieta.Ninguno,
+        };
+    }
+
+    public async Task<ResultadoDieta<PlantillaDietaDetalleDto>> DuplicarAsync(
+    int nutricionistaId,
+    int plantillaId
+)
+    {
+        var plantilla = await _context.PlantillasDietas
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p =>
+                p.Id == plantillaId
+                && p.NutricionistaId == nutricionistaId
+            );
+
+        if (plantilla is null)
+        {
+            return Error<PlantillaDietaDetalleDto>(
+                "Plantilla no encontrada.",
+                TipoErrorDieta.NoEncontrado
+            );
+        }
+
+        var contenido = Deserializar(
+            plantilla.ContenidoJson
+        );
+
+        if (contenido is null)
+        {
+            return Error<PlantillaDietaDetalleDto>(
+                "El contenido de la plantilla no es válido.",
+                TipoErrorDieta.Validacion
+            );
+        }
+
+        const string sufijo = " (copia)";
+
+        var nombreOriginal = plantilla.Nombre.Trim();
+
+        var longitudMaxima = 150 - sufijo.Length;
+
+        if (nombreOriginal.Length > longitudMaxima)
+        {
+            nombreOriginal = nombreOriginal[..longitudMaxima];
+
+            if (char.IsHighSurrogate(nombreOriginal[^1]))
+            {
+                nombreOriginal = nombreOriginal[..^1];
+            }
+
+            nombreOriginal = nombreOriginal.TrimEnd();
+        }
+
+        var dto = new GuardarPlantillaDietaDto
+        {
+            Nombre = nombreOriginal + sufijo,
+
+            Descripcion = plantilla.Descripcion,
+
+            Contenido = contenido,
+        };
+
+        return await CrearAsync(
+            nutricionistaId,
+            dto
+        );
+    }
+
     // ==========================================
     // CREAR DESDE DIETA
     // ==========================================
@@ -238,11 +413,28 @@ public class PlantillaDietaService : IPlantillaDietaService
             );
         }
 
-        var errorContenido = await ValidarContenidoAsync(nutricionistaId, contenido);
+     
+        var errorContenido = await ValidarContenidoAsync(
+    nutricionistaId,
+    contenido
+);
 
         if (errorContenido is not null)
         {
-            return Error<DietaDetalleDto>(errorContenido, TipoErrorDieta.Validacion);
+            return Error<DietaDetalleDto>(
+                errorContenido,
+                TipoErrorDieta.Validacion
+            );
+        }
+
+        var errorCampos = ValidarCamposContenido(contenido);
+
+        if (errorCampos is not null)
+        {
+            return Error<DietaDetalleDto>(
+                errorCampos,
+                TipoErrorDieta.Validacion
+            );
         }
 
         var estrategia = _context.Database.CreateExecutionStrategy();
@@ -452,6 +644,13 @@ public class PlantillaDietaService : IPlantillaDietaService
         PlantillaDietaContenidoDto contenido
     )
     {
+        var errorLimites = ValidarLimitesContenido(contenido);
+
+        if (errorLimites is not null)
+        {
+            return errorLimites;
+        }
+
         if (
             !ObjetivosNutricionalesValidos(
                 contenido.ObjetivoCalorias,
@@ -854,7 +1053,8 @@ public class PlantillaDietaService : IPlantillaDietaService
         };
     }
 
-    private static PlantillaDietaListadoDto MapearListado(PlantillaDieta plantilla)
+    private static PlantillaDietaListadoDto MapearListado(
+     PlantillaDieta plantilla)
     {
         var contenido = Deserializar(plantilla.ContenidoJson);
 
@@ -868,12 +1068,19 @@ public class PlantillaDietaService : IPlantillaDietaService
 
             CantidadComidas = contenido?.Comidas.Count ?? 0,
 
+            ObjetivoCalorias = contenido?.ObjetivoCalorias,
+
+            ObjetivoProteinas = contenido?.ObjetivoProteinas,
+
+            ObjetivoCarbohidratos = contenido?.ObjetivoCarbohidratos,
+
+            ObjetivoGrasas = contenido?.ObjetivoGrasas,
+
             FechaCreacion = plantilla.FechaCreacion,
 
             FechaActualizacion = plantilla.FechaActualizacion,
         };
     }
-
     // ==========================================
     // JSON
     // ==========================================
@@ -962,6 +1169,239 @@ public class PlantillaDietaService : IPlantillaDietaService
     // STRING
     // ==========================================
 
+    private async Task<string?> ValidarGuardadoAsync(
+    int nutricionistaId,
+    GuardarPlantillaDietaDto dto
+)
+    {
+        if (string.IsNullOrWhiteSpace(dto.Nombre))
+        {
+            return "El nombre de la plantilla es obligatorio.";
+        }
+
+        if (dto.Nombre.Trim().Length > 150)
+        {
+            return "El nombre no puede superar los 150 caracteres.";
+        }
+
+        if (dto.Descripcion?.Trim().Length > 500)
+        {
+            return "La descripción no puede superar los 500 caracteres.";
+        }
+
+        var contenido = dto.Contenido;
+
+        if (contenido is null || !EstructuraValida(contenido))
+        {
+            return "La estructura de la plantilla no es válida.";
+        }
+
+        var existeNutricionista = await _context.Nutricionistas
+            .AsNoTracking()
+            .AnyAsync(n => n.Id == nutricionistaId);
+
+        if (!existeNutricionista)
+        {
+            return "El nutricionista no existe.";
+        }
+
+        var errorCampos = ValidarCamposContenido(contenido);
+
+        if (errorCampos is not null)
+        {
+            return errorCampos;
+        }
+
+        return await ValidarContenidoAsync(
+            nutricionistaId,
+            contenido
+        );
+    }
+
+    private static string? ValidarLimitesContenido(
+    PlantillaDietaContenidoDto contenido
+)
+    {
+        if (contenido.Comidas.Count > 20)
+        {
+            return "La plantilla no puede superar las 20 comidas.";
+        }
+
+        var totalItems = 0;
+        var totalAlternativas = 0;
+
+        foreach (var comida in contenido.Comidas)
+        {
+            if (comida.Secciones.Count > 20)
+            {
+                return "Una comida no puede superar las 20 secciones.";
+            }
+
+            foreach (var seccion in comida.Secciones)
+            {
+                if (seccion.Opciones.Count > 20)
+                {
+                    return "Una sección no puede superar las 20 opciones.";
+                }
+
+                foreach (var opcion in seccion.Opciones)
+                {
+                    if (opcion.Items.Count > 50)
+                    {
+                        return "Una opción no puede superar los 50 alimentos.";
+                    }
+
+                    totalItems += opcion.Items.Count;
+
+                    if (totalItems > 2000)
+                    {
+                        return "La plantilla no puede superar los 2000 ítems.";
+                    }
+
+                    foreach (var item in opcion.Items)
+                    {
+                        if (item.Alternativas.Count > 20)
+                        {
+                            return "Un alimento no puede superar las 20 alternativas.";
+                        }
+
+                        totalAlternativas += item.Alternativas.Count;
+
+                        if (totalAlternativas > 5000)
+                        {
+                            return "La plantilla supera el límite total de alternativas.";
+                        }
+                    }
+                }
+            }
+        }
+
+        if (contenido.Suplementacion?.Items.Count > 50)
+        {
+            return "La plantilla no puede superar los 50 suplementos.";
+        }
+
+        return null;
+    }
+    private static string? ValidarCamposContenido(
+    PlantillaDietaContenidoDto contenido
+)
+    {
+        if (contenido.ObservacionesGenerales?.Length > 3000)
+        {
+            return "Las observaciones generales superan el límite permitido.";
+        }
+
+        foreach (var comida in contenido.Comidas)
+        {
+            if (!NombreValido(comida.Nombre, 100)
+                || !OrdenValido(comida.Orden)
+                || comida.Observaciones?.Length > 1000)
+            {
+                return "La plantilla contiene datos de comida inválidos.";
+            }
+
+            foreach (var seccion in comida.Secciones)
+            {
+                if (!NombreValido(seccion.Nombre, 100)
+                    || !OrdenValido(seccion.Orden)
+                    || seccion.Observaciones?.Length > 1000)
+                {
+                    return "La plantilla contiene una sección inválida.";
+                }
+
+                foreach (var opcion in seccion.Opciones)
+                {
+                    if (!NombreValido(opcion.Nombre, 100)
+                        || !OrdenValido(opcion.Orden)
+                        || opcion.Observaciones?.Length > 1000)
+                    {
+                        return "La plantilla contiene una opción inválida.";
+                    }
+
+                    foreach (var item in opcion.Items)
+                    {
+                        if (item.AlimentoId <= 0
+                            || item.Cantidad < 0.01m
+                            || item.Cantidad > 999999m
+                            || decimal.Round(item.Cantidad, 2) != item.Cantidad
+                            || !OrdenValido(item.Orden)
+                            || item.Indicaciones?.Length > 1000)
+                        {
+                            return "La plantilla contiene un ítem alimenticio inválido.";
+                        }
+
+                        foreach (var alternativa in item.Alternativas)
+                        {
+                            if (alternativa.AlimentoId <= 0
+                                || alternativa.GrupoEquivalenciaId <= 0)
+                            {
+                                return "La plantilla contiene una alternativa inválida.";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (contenido.Hidratacion is not null)
+        {
+            var hidratacion = contenido.Hidratacion;
+
+            if (hidratacion.MililitrosDiarios is < 1 or > 20000
+                || hidratacion.VasosDiarios is < 1 or > 100
+                || hidratacion.Observaciones?.Length > 1000)
+            {
+                return "La plantilla contiene datos de hidratación inválidos.";
+            }
+        }
+
+        if (contenido.Suplementacion is not null)
+        {
+            var suplementacion = contenido.Suplementacion;
+
+            if (suplementacion.ObservacionesGenerales?.Length > 1000)
+            {
+                return "Las observaciones de suplementación son inválidas.";
+            }
+
+            foreach (var item in suplementacion.Items)
+            {
+                if (!NombreValido(item.Nombre, 150)
+                    || item.Cantidad is < 0.01m or > 99999999.99m
+                    || (
+                        item.Cantidad.HasValue
+                        && decimal.Round(item.Cantidad.Value, 2)
+                            != item.Cantidad.Value
+                    )
+                    || item.Unidad?.Length > 50
+                    || item.Momento?.Length > 150
+                    || item.Indicaciones?.Length > 1000
+                    || !OrdenValido(item.Orden))
+                {
+                    return "La plantilla contiene un suplemento inválido.";
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static bool NombreValido(
+        string? nombre,
+        int longitudMaxima
+    )
+    {
+        return !string.IsNullOrWhiteSpace(nombre)
+            && nombre.Length <= longitudMaxima;
+    }
+
+    private static bool OrdenValido(int orden)
+    {
+        return orden >= 1 && orden <= 100;
+    }
+
+
     private static string? Limpiar(string? valor)
     {
         if (string.IsNullOrWhiteSpace(valor))
@@ -972,10 +1412,17 @@ public class PlantillaDietaService : IPlantillaDietaService
         return valor.Trim();
     }
 
-    private static bool ObjetivosNutricionalesValidos(params decimal?[] valores)
+    private static bool ObjetivosNutricionalesValidos(
+      params decimal?[] valores
+  )
     {
         return valores.All(valor =>
-            !valor.HasValue || (valor.Value >= 0m && valor.Value <= 99999999.99m)
+            !valor.HasValue
+            || (
+                valor.Value >= 0m
+                && valor.Value <= 99999999.99m
+                && decimal.Round(valor.Value, 2) == valor.Value
+            )
         );
     }
 
