@@ -869,6 +869,77 @@ namespace NutriApi.Migrations
                         });
                 });
 
+            modelBuilder.Entity("NutriApp.Models.InteligenciaArtificial.OperacionGeneracionIA", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("BloqueoHastaUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ClaveIdempotencia")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("DietaConfirmadaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Estado")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FechaCreacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaFinalizacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("HashCatalogo")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("HashPropuesta")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("HashSolicitud")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("NutricionistaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TokensEntrada")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("TokensSalida")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DietaConfirmadaId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OperacionesIA_DietaConfirmada")
+                        .HasFilter("\"DietaConfirmadaId\" IS NOT NULL");
+
+                    b.HasIndex("FechaCreacionUtc")
+                        .HasDatabaseName("IX_OperacionesIA_Fecha");
+
+                    b.HasIndex("NutricionistaId", "ClaveIdempotencia")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OperacionesIA_Nutricionista_Clave");
+
+                    b.HasIndex("NutricionistaId", "FechaCreacionUtc")
+                        .HasDatabaseName("IX_OperacionesIA_Nutricionista_Fecha");
+
+                    b.HasIndex("NutricionistaId", "Estado", "BloqueoHastaUtc")
+                        .HasDatabaseName("IX_OperacionesIA_Bloqueos");
+
+                    b.ToTable("OperacionesGeneracionIA", (string)null);
+                });
+
             modelBuilder.Entity("NutriApp.Models.Mensajes.MensajePaciente", b =>
                 {
                     b.Property<int>("Id")

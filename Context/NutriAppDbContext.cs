@@ -8,6 +8,7 @@ using NutriApp.Models.Competencias;
 using NutriApp.Models.ControlSeguimiento;
 using NutriApp.Models.Dietas;
 using NutriApp.Models.Email;
+using NutriApp.Models.InteligenciaArtificial;
 using NutriApp.Models.Mensajes;
 using NutriApp.Models.Notificaciones;
 using NutriApp.Models.Pacientes;
@@ -121,6 +122,16 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
     PlantillasDietasInicializadas
     { get; set; }
 
+    // =========================
+    // INTELIGENCIA ARTIFICIAL
+    // =========================
+
+    public DbSet<OperacionGeneracionIA> OperacionesGeneracionIA
+    {
+        get;
+        set;
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // MUY IMPORTANTE porque usamos Identity
@@ -156,6 +167,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         ConfigurarRecordatoriosCuotas(modelBuilder);
         ConfigurarConsumosEmailDiarios(modelBuilder);
         ConfigurarPlantillasDietaInicializacion(modelBuilder);
+
+        ConfigurarOperacionesGeneracionIA(modelBuilder);
     }
 
     private static void ConfigurarSolicitudesCompetencias(ModelBuilder modelBuilder)
@@ -1270,5 +1283,96 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
                 .HasForeignKey(x => x.NutricionistaId)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+    }
+
+    private static void ConfigurarOperacionesGeneracionIA(
+    ModelBuilder modelBuilder
+)
+    {
+        modelBuilder.Entity<OperacionGeneracionIA>(
+            entidad =>
+            {
+                entidad.ToTable("OperacionesGeneracionIA");
+
+                entidad.HasKey(x => x.Id);
+
+                entidad.Property(x => x.Id)
+                    .ValueGeneratedNever();
+
+                entidad.Property(x => x.HashSolicitud)
+                    .HasMaxLength(64)
+                    .IsRequired();
+
+                entidad.Property(x => x.Estado)
+                    .HasConversion<int>()
+                    .IsRequired();
+
+                entidad.Property(x => x.FechaCreacionUtc)
+                    .IsRequired();
+
+                entidad.Property(x => x.BloqueoHastaUtc)
+                    .IsRequired();
+
+                // Impide utilizar dos veces una misma
+                // clave dentro del mismo nutricionista.
+
+                entidad.HasIndex(x => new
+                {
+                    x.NutricionistaId,
+
+                    x.ClaveIdempotencia
+                })
+                    .IsUnique()
+                    .HasDatabaseName(
+                        "UX_OperacionesIA_Nutricionista_Clave"
+                    );
+
+                // Consultas de consumo individual.
+
+                entidad.HasIndex(x => new
+                {
+                    x.NutricionistaId,
+
+                    x.FechaCreacionUtc
+                })
+                    .HasDatabaseName(
+                        "IX_OperacionesIA_Nutricionista_Fecha"
+                    );
+
+                // Consultas de consumo global.
+
+                entidad.HasIndex(x => x.FechaCreacionUtc)
+                    .HasDatabaseName(
+                        "IX_OperacionesIA_Fecha"
+                    );
+
+                // Consultas de operaciones en curso.
+
+                entidad.HasIndex(x => new
+                {
+                    x.NutricionistaId,
+
+                    x.Estado,
+
+                    x.BloqueoHastaUtc
+                })
+                    .HasDatabaseName(
+                        "IX_OperacionesIA_Bloqueos"
+                    );
+
+                entidad.Property(x => x.HashPropuesta)
+                    .HasMaxLength(64);
+
+                entidad.Property(x => x.HashCatalogo)
+                    .HasMaxLength(64);
+
+                entidad.HasIndex(x => x.DietaConfirmadaId)
+                    .IsUnique()
+                    .HasFilter("\"DietaConfirmadaId\" IS NOT NULL")
+                    .HasDatabaseName(
+                        "UX_OperacionesIA_DietaConfirmada"
+                    );
+            }
+        );
     }
 }

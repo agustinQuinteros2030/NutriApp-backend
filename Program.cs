@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 using NutriApi.Configuracion;
@@ -20,6 +21,7 @@ using NutriApi.Services.Dashboard;
 using NutriApi.Services.Dietas;
 using NutriApi.Services.Email;
 using NutriApi.Services.Equivalencias;
+using NutriApi.Services.InteligenciaArtificial;
 using NutriApi.Services.Mensajes;
 using NutriApi.Services.MiPerfil;
 using NutriApi.Services.Notas;
@@ -66,6 +68,20 @@ builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 
 builder.Services.AddOpenApi();
+
+builder.Services
+    .AddOptions<ControlConsumoIAOpciones>()
+    .Bind(
+        builder.Configuration.GetSection(
+            ControlConsumoIAOpciones.Seccion
+        )
+    )
+    .Validate(
+        opciones => opciones.EsValida(),
+
+        "Los límites de consumo de IA no son válidos."
+    )
+    .ValidateOnStart();
 
 // =====================================
 // BASE DE DATOS - SUPABASE
@@ -431,39 +447,151 @@ builder.Services.AddAuthorization(options =>
 // RATE LIMITING
 // =====================================
 
+// =====================================
+// RATE LIMITING
+// =====================================
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode =
         StatusCodes.Status429TooManyRequests;
 
+    // =====================================
+    // AUTENTICACION SENSIBLE
+    // =====================================
+
     options.AddPolicy(
         "AuthSensitive",
+
         httpContext =>
         {
             var ip =
                 httpContext.Connection.RemoteIpAddress?
                     .ToString()
+
                 ?? "unknown";
 
             return RateLimitPartition.GetFixedWindowLimiter(
                 partitionKey: ip,
-                factory: _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = 5,
 
-                    Window = TimeSpan.FromMinutes(1),
+                factory: _ =>
+                    new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 5,
 
-                    QueueLimit = 0,
+                        Window =
+                            TimeSpan.FromMinutes(1),
 
-                    QueueProcessingOrder =
-                        QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0,
 
-                    AutoReplenishment = true
-                }
+                        QueueProcessingOrder =
+                            QueueProcessingOrder.OldestFirst,
+
+                        AutoReplenishment = true
+                    }
+            );
+        }
+    );
+
+    // =====================================
+    // GENERACION DE DIETAS CON IA
+    // =====================================
+
+    options.AddPolicy(
+        "IAGeneracion",
+
+        httpContext =>
+        {
+            var usuarioId =
+                httpContext.User.Identity?.IsAuthenticated
+                    == true
+
+                ? httpContext.User.FindFirstValue(
+                    ClaimTypes.NameIdentifier
+                )
+
+                : null;
+
+            var particion =
+                !string.IsNullOrWhiteSpace(usuarioId)
+
+                    ? $"usuario:{usuarioId}"
+
+                    : $"ip:{httpContext.Connection.RemoteIpAddress}";
+
+            return RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey:
+                    $"ia-generacion:{particion}",
+
+                factory: _ =>
+                    new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 6,
+
+                        Window =
+                            TimeSpan.FromMinutes(1),
+
+                        QueueLimit = 0,
+
+                        QueueProcessingOrder =
+                            QueueProcessingOrder.OldestFirst,
+
+                        AutoReplenishment = true
+                    }
+            );
+        }
+    );
+
+    // =====================================
+    // CONFIRMACION DE DIETAS CON IA
+    // =====================================
+
+    options.AddPolicy(
+        "IAConfirmacion",
+
+        httpContext =>
+        {
+            var usuarioId =
+                httpContext.User.Identity?.IsAuthenticated
+                    == true
+
+                ? httpContext.User.FindFirstValue(
+                    ClaimTypes.NameIdentifier
+                )
+
+                : null;
+
+            var particion =
+                !string.IsNullOrWhiteSpace(usuarioId)
+
+                    ? $"usuario:{usuarioId}"
+
+                    : $"ip:{httpContext.Connection.RemoteIpAddress}";
+
+            return RateLimitPartition.GetFixedWindowLimiter(
+                partitionKey:
+                    $"ia-confirmacion:{particion}",
+
+                factory: _ =>
+                    new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 12,
+
+                        Window =
+                            TimeSpan.FromMinutes(1),
+
+                        QueueLimit = 0,
+
+                        QueueProcessingOrder =
+                            QueueProcessingOrder.OldestFirst,
+
+                        AutoReplenishment = true
+                    }
             );
         }
     );
 });
+
 
 // =====================================
 // AUTENTICACIÓN
@@ -506,6 +634,66 @@ builder.Services
         new[] { "api-key" }
     );
 
+builder.Services
+.AddOptions<InteligenciaArtificialOpciones>()
+.Bind(
+    builder.Configuration.GetSection(
+        InteligenciaArtificialOpciones.Seccion
+    )
+)
+.Validate(
+    opciones =>
+        opciones.TimeoutSegundos is >= 5 and <= 120
+        && opciones.MaxTokensSalida is >= 100 and <= 6000,
+    "Los límites de inteligencia artificial son inválidos."
+)
+.Validate(
+    opciones =>
+        !opciones.Habilitada
+        || (
+            !string.IsNullOrWhiteSpace(opciones.ApiKey)
+            && opciones.Proveedor == "Groq"
+            && opciones.Modelo == "openai/gpt-oss-120b"
+        ),
+    "La configuración del proveedor de IA es inválida."
+)
+.ValidateOnStart();
+
+
+// =====================================
+// INTELIGENCIA ARTIFICIAL - GROQ
+// =====================================
+
+builder.Services
+    .AddHttpClient<IProveedorIA, GroqProvider>(
+        (serviceProvider, client) =>
+        {
+            var opciones = serviceProvider
+                .GetRequiredService<
+                    IOptions<InteligenciaArtificialOpciones>
+                >()
+                .Value;
+
+            client.BaseAddress = new Uri(
+                "https://api.groq.com/openai/v1/"
+            );
+
+            client.Timeout = TimeSpan.FromSeconds(
+                opciones.TimeoutSegundos
+            );
+
+            client.MaxResponseContentBufferSize = 262144;
+        }
+    )
+    .ConfigurePrimaryHttpMessageHandler(() =>
+        new HttpClientHandler
+        {
+            AllowAutoRedirect = false
+        }
+    )
+    .RedactLoggedHeaders(
+        new[] { "Authorization" }
+    );
 // =====================================
 // PACIENTES
 // =====================================
@@ -561,6 +749,10 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<
     IComplementoDietaService,
     ComplementoDietaService
+>();
+
+builder.Services.AddScoped<
+    CreadorDietaDesdeContenido
 >();
 
 // =====================================
@@ -677,15 +869,6 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<
     IDietaPdfService,
     DietaPdfService
->();
-
-// =====================================
-// PLANTILLAS DE DIETAS
-// =====================================
-
-builder.Services.AddScoped<
-    IPlantillaDietaService,
-    PlantillaDietaService
 >();
 
 // =====================================
@@ -829,6 +1012,37 @@ builder.Services.AddSingleton<PlantillasInicialesProvider>();
 builder.Services.AddScoped<
     IPlantillasInicialesService,
     PlantillasInicialesService
+>();
+
+builder.Services.AddScoped<
+    ConstructorContextoNutricional
+>();
+
+// =====================================
+// PLANTILLAS DE DIETAS
+// =====================================
+
+builder.Services.AddScoped<ValidadorPlantillaDieta>();
+
+builder.Services.AddScoped<
+    IPlantillaDietaService,
+    PlantillaDietaService
+>();
+
+// =====================================
+// CONTROL DE CONSUMO - THRESH AI
+// =====================================
+
+builder.Services.AddSingleton<
+    ControlConsumoIAService
+>();
+
+builder.Services.AddScoped<
+    GeneracionNutricionalService
+>();
+
+builder.Services.AddScoped<
+    GeneracionNutricionalProtegidaService
 >();
 
 
@@ -1022,9 +1236,9 @@ app.UseRouting();
 
 app.UseCors("Frontend");
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
+
+app.UseRateLimiter();
 
 app.UseAuthorization();
 

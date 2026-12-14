@@ -14,7 +14,12 @@ public class ResultadoDieta<T>
 public enum TipoErrorDieta
 {
     Ninguno = 0,
+
     Validacion = 1,
+
     NoEncontrado = 2,
+
     ErrorInterno = 3,
+
+    Conflicto = 4
 }
