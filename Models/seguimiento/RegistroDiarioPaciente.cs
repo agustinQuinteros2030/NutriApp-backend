@@ -34,6 +34,22 @@ public class RegistroDiarioPaciente
 
     public decimal? CuelloCm { get; set; }
 
+    public decimal? PesoKg { get; set; }
+
+    public decimal? HorasSueno { get; set; }
+
+    public int? CalidadSueno { get; set; }
+
+    public int? Energia { get; set; }
+
+    public int? Estres { get; set; }
+
+    public int? RecuperacionFisica { get; set; }
+
+    public int? RendimientoDeportivo { get; set; }
+
+    public string? ObservacionesBienestar { get; set; }
+
 
     // ==========================================
     // OBSERVACIONES

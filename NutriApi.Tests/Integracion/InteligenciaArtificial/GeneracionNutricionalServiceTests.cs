@@ -1,6 +1,8 @@
 ﻿using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using NutriApi.DTOs.Dietas;
 using NutriApi.DTOs.InteligenciaArtificial;
+using NutriApi.Services.Dietas;
 using NutriApi.Services.InteligenciaArtificial;
 using NutriApi.Services.PlantillasDietas;
 using NutriApi.Tests.Infraestructura;
@@ -136,6 +138,38 @@ public sealed class GeneracionNutricionalServiceTests
         Assert.Equal(100, resultado.TokensEntrada);
 
         Assert.Equal(50, resultado.TokensSalida);
+
+        Assert.Equal((int)TipoSeccionComida.General, seccion.Tipo);
+        var borrador = new GuardarDietaEditorDto(
+            dieta.Nombre, dieta.Descripcion, dieta.FechaInicio, dieta.FechaFin,
+            dieta.Contenido.ObservacionesGenerales, null,
+            [
+                new GuardarComidaEditorDto(null, ((TipoComida)comida.Tipo).ToString(), comida.Nombre,
+                    comida.Orden, comida.Observaciones, null,
+                    seccion.Opciones.Select(o => new GuardarMenuEditorDto(
+                        null, o.Nombre, o.Orden, o.EsPredeterminada, o.Observaciones,
+                        o.Items.Select(i => new GuardarItemMenuEditorDto(
+                            null, i.AlimentoId, i.Cantidad, ((UnidadMedida)i.UnidadMedida).ToString(), i.Orden, i.Indicaciones
+                        )).ToArray()
+                    )).ToArray())
+            ],
+            null
+        );
+        var previa = await new DietaService(context).PrevisualizarEditorAsync(
+            e.NutricionistaId, e.PacienteId, null, borrador
+        );
+        Assert.NotNull(previa.Datos);
+        Assert.Equivalent(resultado.Propuesta.Evaluacion.TotalesPredeterminados, previa.Datos.Totales, strict: true);
+        var menusPrevisualizados = Assert.Single(previa.Datos.Comidas).Menus;
+        Assert.Equal(2, menusPrevisualizados.Count);
+        for (var indice = 0; indice < menusPrevisualizados.Count; indice++)
+        {
+            Assert.Equivalent(
+                resultado.Propuesta.Evaluacion.Menus[indice].Totales,
+                menusPrevisualizados[indice].Totales,
+                strict: true
+            );
+        }
 
         await VerificarSinPersistenciaAsync(context);
     }

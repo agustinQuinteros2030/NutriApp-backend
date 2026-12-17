@@ -20,6 +20,8 @@ public class MiPlanDto
 
     public string? ObservacionesGenerales { get; set; }
 
+    internal ObjetivosPlanNutricional? Objetivos { get; init; }
+
     public PlanTotalesNutricionalesDto Totales { get; set; }
         = new();
 
@@ -30,3 +32,10 @@ public class MiPlanDto
 
     public MiPlanSuplementacionDto? Suplementacion { get; set; }
 }
+
+internal sealed record ObjetivosPlanNutricional(
+    decimal? Calorias,
+    decimal? Proteinas,
+    decimal? Carbohidratos,
+    decimal? Grasas
+);

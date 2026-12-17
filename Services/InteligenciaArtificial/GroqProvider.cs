@@ -22,6 +22,10 @@ public sealed class GroqProvider : IProveedorIA
         _opciones = opciones.Value;
     }
 
+    public EstadoProveedorIA DisponibilidadLocal => !_opciones.Habilitada
+        ? EstadoProveedorIA.Deshabilitado
+        : string.IsNullOrWhiteSpace(_opciones.ApiKey) ? EstadoProveedorIA.ProveedorNoDisponible : EstadoProveedorIA.Exito;
+
     public async Task<ResultadoProveedorIA> GenerarAsync(
         SolicitudProveedorIA solicitud,
         CancellationToken cancellationToken = default
@@ -29,21 +33,17 @@ public sealed class GroqProvider : IProveedorIA
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (!_opciones.Habilitada)
+        var disponibilidad = DisponibilidadLocal;
+        if (disponibilidad != EstadoProveedorIA.Exito)
         {
-            return new(EstadoProveedorIA.Deshabilitado);
-        }
-
-        if (string.IsNullOrWhiteSpace(_opciones.ApiKey))
-        {
-            return new(EstadoProveedorIA.ProveedorNoDisponible);
+            return new(disponibilidad) { SolicitudEnviada = false };
         }
 
         if (string.IsNullOrWhiteSpace(solicitud.Instrucciones)
             || string.IsNullOrWhiteSpace(solicitud.Contexto)
             || solicitud.EsquemaJson.ValueKind != JsonValueKind.Object)
         {
-            return new(EstadoProveedorIA.SolicitudInvalida);
+            return new(EstadoProveedorIA.SolicitudInvalida) { SolicitudEnviada = false };
         }
 
         var payload = new
@@ -85,7 +85,7 @@ public sealed class GroqProvider : IProveedorIA
 
         if (bytes.Length > MaxBytesSolicitud)
         {
-            return new(EstadoProveedorIA.SolicitudInvalida);
+            return new(EstadoProveedorIA.SolicitudInvalida) { SolicitudEnviada = false };
         }
 
         using var request = new HttpRequestMessage(

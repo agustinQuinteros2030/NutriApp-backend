@@ -4,6 +4,7 @@ using NutriApi.Calculos;
 using NutriApi.DTOs.Dietas;
 using NutriApi.DTOs.PlantillasDietas;
 using NutriApi.Services.Dietas;
+using NutriApi.Utilidades;
 using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Models.Dietas;
@@ -413,44 +414,27 @@ public class PlantillaDietaService : IPlantillaDietaService
             );
         }
 
-     
-        var errorContenido = await ValidarContenidoAsync(
-    nutricionistaId,
-    contenido
-);
-
-        if (errorContenido is not null)
-        {
-            return Error<DietaDetalleDto>(
-                errorContenido,
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        var errorCampos = ValidarCamposContenido(contenido);
-
-        if (errorCampos is not null)
-        {
-            return Error<DietaDetalleDto>(
-                errorCampos,
-                TipoErrorDieta.Validacion
-            );
-        }
-
         var estrategia = _context.Database.CreateExecutionStrategy();
-        int nuevaDietaId;
+        (int DietaId, string? Error) persistencia;
 
         try
         {
-            nuevaDietaId = await estrategia.ExecuteAsync(async () =>
+            persistencia = await estrategia.ExecuteAsync(async () =>
             {
                 _context.ChangeTracker.Clear();
 
-                await using var transaccion = await _context.Database.BeginTransactionAsync();
+                await using var transaccion = await ConcurrenciaDietaPaciente.IniciarTransaccionPacienteAsync(
+                    _context, pacienteId
+                );
+                var error = await ValidarContenidoAsync(nutricionistaId, contenido, bloquearAlimentos: true)
+                    ?? ValidarCamposContenido(contenido);
+                if (error is not null)
+                {
+                    return (0, error);
+                }
 
-                var siguienteVersion = await ConcurrenciaDietaPaciente.ObtenerSiguienteVersionAsync(
-                    _context,
-                    pacienteId
+                var siguienteVersion = await ConcurrenciaDietaPaciente.ObtenerSiguienteVersionConPacienteBloqueadoAsync(
+                    _context, pacienteId, CancellationToken.None
                 );
 
                 var nuevaDieta = new Dieta
@@ -588,9 +572,12 @@ public class PlantillaDietaService : IPlantillaDietaService
                 }
 
                 await _context.SaveChangesAsync();
-                await transaccion.CommitAsync();
+                if (transaccion is not null)
+                {
+                    await transaccion.CommitAsync();
+                }
 
-                return nuevaDieta.Id;
+                return (nuevaDieta.Id, (string?)null);
             });
         }
         catch (DbUpdateException ex) when (ConcurrenciaDietaPaciente.EsVersionDuplicada(ex))
@@ -603,7 +590,12 @@ public class PlantillaDietaService : IPlantillaDietaService
             );
         }
 
-        return await _dietaService.ObtenerPorIdAsync(nutricionistaId, pacienteId, nuevaDietaId);
+        if (persistencia.Error is not null)
+        {
+            return Error<DietaDetalleDto>(persistencia.Error, TipoErrorDieta.Validacion);
+        }
+
+        return await _dietaService.ObtenerPorIdAsync(nutricionistaId, pacienteId, persistencia.DietaId);
     }
 
     // ==========================================
@@ -641,7 +633,8 @@ public class PlantillaDietaService : IPlantillaDietaService
 
     private async Task<string?> ValidarContenidoAsync(
         int nutricionistaId,
-        PlantillaDietaContenidoDto contenido
+        PlantillaDietaContenidoDto contenido,
+        bool bloquearAlimentos = false
     )
     {
         var errorLimites = ValidarLimitesContenido(contenido);
@@ -738,6 +731,13 @@ public class PlantillaDietaService : IPlantillaDietaService
             .Concat(items.SelectMany(i => i.Alternativas).Select(a => a.AlimentoId))
             .Distinct()
             .ToList();
+        var idsQueDebenEstarActivos = items.Select(i => i.AlimentoId)
+            .Concat(items.SelectMany(i => i.Alternativas).Where(a => a.Activa).Select(a => a.AlimentoId))
+            .ToHashSet();
+        if (bloquearAlimentos)
+        {
+            await ConcurrenciaDietaPaciente.BloquearAlimentosAsync(_context, nutricionistaId, alimentosIds.ToArray());
+        }
 
         // ======================================
         // ALIMENTOS + OWNERSHIP
@@ -746,11 +746,11 @@ public class PlantillaDietaService : IPlantillaDietaService
         var alimentos = await _context
             .Alimentos.AsNoTracking()
             .Where(a =>
-                alimentosIds.Contains(a.Id) && a.NutricionistaId == nutricionistaId && a.Activo
+                alimentosIds.Contains(a.Id) && a.NutricionistaId == nutricionistaId
             )
             .ToDictionaryAsync(a => a.Id);
 
-        if (alimentos.Count != alimentosIds.Count)
+        if (alimentos.Count != alimentosIds.Count || idsQueDebenEstarActivos.Any(id => !alimentos[id].Activo))
         {
             return "La plantilla utiliza uno o más alimentos inexistentes, inactivos o pertenecientes a otro nutricionista.";
         }
@@ -902,7 +902,7 @@ public class PlantillaDietaService : IPlantillaDietaService
             // ======================================
 
             Comidas = dieta
-                .Comidas.OrderBy(c => c.Orden)
+                .Comidas.OrderBy(c => c.Orden).ThenBy(c => c.Id)
                 .Select(c => new PlantillaComidaDto
                 {
                     Nombre = c.Nombre,
@@ -924,7 +924,7 @@ public class PlantillaDietaService : IPlantillaDietaService
                     ObjetivoGrasas = c.ObjetivoGrasas,
 
                     Secciones = c
-                        .Secciones.OrderBy(s => s.Orden)
+                        .Secciones.OrderBy(s => s.Orden).ThenBy(s => s.Id)
                         .Select(s => new PlantillaSeccionDto
                         {
                             Nombre = s.Nombre,
@@ -936,10 +936,10 @@ public class PlantillaDietaService : IPlantillaDietaService
                             Observaciones = s.Observaciones,
 
                             Opciones = s
-                                .Opciones.OrderBy(o => o.Orden)
+                                .Opciones.OrderBy(o => o.Orden).ThenBy(o => o.Id)
                                 .Select(o => new PlantillaOpcionDto
                                 {
-                                    Nombre = o.Nombre,
+                                    Nombre = PresentacionMenu.Nombre(o.Nombre, o.Orden),
 
                                     Orden = o.Orden,
 
@@ -948,7 +948,7 @@ public class PlantillaDietaService : IPlantillaDietaService
                                     Observaciones = o.Observaciones,
 
                                     Items = o
-                                        .Items.OrderBy(i => i.Orden)
+                                        .Items.OrderBy(i => i.Orden).ThenBy(i => i.Id)
                                         .Select(i => new PlantillaItemDto
                                         {
                                             AlimentoId = i.AlimentoId,
@@ -962,7 +962,7 @@ public class PlantillaDietaService : IPlantillaDietaService
                                             Orden = i.Orden,
 
                                             Alternativas = i
-                                                .Alternativas.Select(
+                                                .Alternativas.OrderBy(a => a.Id).Select(
                                                     a => new PlantillaAlternativaDto
                                                     {
                                                         AlimentoId = a.AlimentoId,
@@ -1008,7 +1008,7 @@ public class PlantillaDietaService : IPlantillaDietaService
                     ObservacionesGenerales = dieta.Suplementacion.ObservacionesGenerales,
 
                     Items = dieta
-                        .Suplementacion.Items.OrderBy(i => i.Orden)
+                        .Suplementacion.Items.OrderBy(i => i.Orden).ThenBy(i => i.Id)
                         .Select(i => new PlantillaItemSuplementacionDto
                         {
                             Nombre = i.Nombre,
@@ -1103,6 +1103,11 @@ public class PlantillaDietaService : IPlantillaDietaService
             if (contenido is null || !EstructuraValida(contenido))
             {
                 return null;
+            }
+
+            foreach (var opcion in contenido.Comidas.SelectMany(c => c.Secciones).SelectMany(s => s.Opciones))
+            {
+                opcion.Nombre = PresentacionMenu.Nombre(opcion.Nombre, opcion.Orden);
             }
 
             return contenido;
@@ -1294,8 +1299,10 @@ public class PlantillaDietaService : IPlantillaDietaService
 
         foreach (var comida in contenido.Comidas)
         {
+            var usaMenusCompletos = comida.Secciones.Count == 1
+                && comida.Secciones[0].Tipo == (int)TipoSeccionComida.General;
             if (!NombreValido(comida.Nombre, 100)
-                || !OrdenValido(comida.Orden)
+                || !OrdenValido(comida.Orden, usaMenusCompletos)
                 || comida.Observaciones?.Length > 1000)
             {
                 return "La plantilla contiene datos de comida inválidos.";
@@ -1313,7 +1320,7 @@ public class PlantillaDietaService : IPlantillaDietaService
                 foreach (var opcion in seccion.Opciones)
                 {
                     if (!NombreValido(opcion.Nombre, 100)
-                        || !OrdenValido(opcion.Orden)
+                        || !OrdenValido(opcion.Orden, usaMenusCompletos)
                         || opcion.Observaciones?.Length > 1000)
                     {
                         return "La plantilla contiene una opción inválida.";
@@ -1323,9 +1330,9 @@ public class PlantillaDietaService : IPlantillaDietaService
                     {
                         if (item.AlimentoId <= 0
                             || item.Cantidad < 0.01m
-                            || item.Cantidad > 999999m
+                            || item.Cantidad > (usaMenusCompletos ? 99999999.99m : 999999m)
                             || decimal.Round(item.Cantidad, 2) != item.Cantidad
-                            || !OrdenValido(item.Orden)
+                            || !OrdenValido(item.Orden, usaMenusCompletos)
                             || item.Indicaciones?.Length > 1000)
                         {
                             return "La plantilla contiene un ítem alimenticio inválido.";
@@ -1396,9 +1403,9 @@ public class PlantillaDietaService : IPlantillaDietaService
             && nombre.Length <= longitudMaxima;
     }
 
-    private static bool OrdenValido(int orden)
+    private static bool OrdenValido(int orden, bool usaMenusCompletos = false)
     {
-        return orden >= 1 && orden <= 100;
+        return usaMenusCompletos ? orden >= 0 : orden >= 1 && orden <= 100;
     }
 
 

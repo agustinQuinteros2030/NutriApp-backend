@@ -73,16 +73,16 @@ public sealed class PlantillasInicialesService
             {
                 _context.ChangeTracker.Clear();
 
-                await using var transaccion =
-                    await _context.Database.BeginTransactionAsync(
-                        IsolationLevel.ReadCommitted,
+                await using var transaccion = _context.Database.IsRelational()
+                    ? await _context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, token)
+                    : null;
+                if (transaccion is not null)
+                {
+                    await _context.Database.ExecuteSqlInterpolatedAsync(
+                        $"SELECT pg_advisory_xact_lock({EspacioBloqueosCatalogo}, {nutricionistaId})",
                         token
                     );
-
-                await _context.Database.ExecuteSqlInterpolatedAsync(
-                    $"SELECT pg_advisory_xact_lock({EspacioBloqueosCatalogo}, {nutricionistaId})",
-                    token
-                );
+                }
 
                 var versionActual = await ObtenerVersionAsync(
                     nutricionistaId,
@@ -178,7 +178,10 @@ public sealed class PlantillasInicialesService
 
                 await _context.SaveChangesAsync(token);
 
-                await transaccion.CommitAsync(token);
+                if (transaccion is not null)
+                {
+                    await transaccion.CommitAsync(token);
+                }
 
                 return new ResultadoCargaPlantillas(
                     EstadoCargaPlantillas.Importadas,

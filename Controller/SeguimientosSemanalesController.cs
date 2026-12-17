@@ -12,10 +12,25 @@ namespace NutriApi.Controllers;
 public class SeguimientosSemanalesController : ControllerBase
 {
     private readonly ISeguimientoSemanalService _service;
+    private readonly IResumenSeguimientoSemanalService _resumen;
 
-    public SeguimientosSemanalesController(ISeguimientoSemanalService service)
+    public SeguimientosSemanalesController(ISeguimientoSemanalService service, IResumenSeguimientoSemanalService resumen)
     {
         _service = service;
+        _resumen = resumen;
+    }
+
+    [Authorize(Roles = Roles.Nutricionista)]
+    [HttpGet("pacientes/{pacienteId:int}/seguimiento/resumen-integral-semanal")]
+    public async Task<IActionResult> ObtenerResumenIntegral(int pacienteId, [FromQuery] DateOnly? fecha, CancellationToken token)
+    {
+        var nutricionistaId = ObtenerUsuarioId();
+        if (!nutricionistaId.HasValue)
+        {
+            return Unauthorized();
+        }
+
+        return Responder(await _resumen.ObtenerAsync(nutricionistaId.Value, pacienteId, fecha, token));
     }
 
     // ==========================================

@@ -1,19 +1,20 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using NutriApi.Configuracion;
 using NutriApi.DTOs.RegistroDiario;
 using NutriApp.Data;
 using NutriApp.Models.Seguimiento;
 
 namespace NutriApi.Services.RegistroDiario;
 
-public class RegistroDiarioService : IRegistroDiarioService
+public partial class RegistroDiarioService : IRegistroDiarioService, ISeguimientoDiarioService
 {
     private readonly NutriAppDbContext _context;
+    private readonly TimeProvider _reloj;
 
-    public RegistroDiarioService(NutriAppDbContext context)
+    public RegistroDiarioService(NutriAppDbContext context, TimeProvider? reloj = null)
     {
         _context = context;
+        _reloj = reloj ?? TimeProvider.System;
     }
 
     // ==========================================
@@ -50,7 +51,7 @@ public class RegistroDiarioService : IRegistroDiarioService
             );
         }
 
-        var hoy = ObtenerFechaLocalActual();
+        var hoy = HoySeguimiento();
 
         if (dto.Fecha > hoy)
         {
@@ -197,6 +198,8 @@ public class RegistroDiarioService : IRegistroDiarioService
 
                 CuelloCm = r.CuelloCm,
 
+                PesoKg = r.PesoKg,
+
                 Observaciones = r.Observaciones,
 
                 FechaCreacion = r.FechaCreacion,
@@ -288,6 +291,8 @@ public class RegistroDiarioService : IRegistroDiarioService
                 GemeloCm = r.GemeloCm,
 
                 CuelloCm = r.CuelloCm,
+
+                PesoKg = r.PesoKg,
 
                 Observaciones = r.Observaciones,
 
@@ -403,6 +408,8 @@ public class RegistroDiarioService : IRegistroDiarioService
 
             CuelloCm = registro.CuelloCm,
 
+            PesoKg = registro.PesoKg,
+
             Observaciones = registro.Observaciones,
 
             FechaCreacion = registro.FechaCreacion,
@@ -446,14 +453,4 @@ public class RegistroDiarioService : IRegistroDiarioService
         };
     }
 
-    private static DateOnly ObtenerFechaLocalActual()
-    {
-        var zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById(
-            ConfiguracionSeguimientoSemanal.ZonaHorariaId
-        );
-
-        var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria);
-
-        return DateOnly.FromDateTime(fechaLocal);
-    }
 }

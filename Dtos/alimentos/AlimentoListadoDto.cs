@@ -10,9 +10,21 @@ public class AlimentoListadoDto
 
     public string Categoria { get; set; } = string.Empty;
 
+    public int? GrupoNutricionalId { get; set; }
+
+    public string? GrupoNutricional { get; set; }
+
     public decimal CantidadBase { get; set; }
 
     public string UnidadBase { get; set; } = string.Empty;
+
+    public decimal? Calorias { get; set; }
+
+    public decimal? Proteinas { get; set; }
+
+    public decimal? Carbohidratos { get; set; }
+
+    public decimal? Grasas { get; set; }
 
     public bool Activo { get; set; }
 }

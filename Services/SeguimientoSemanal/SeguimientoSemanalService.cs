@@ -3,6 +3,7 @@ using Npgsql;
 using NutriApi.Configuracion;
 using NutriApi.DTOs.SeguimientoSemanal;
 using NutriApi.Services.Notificaciones;
+using NutriApi.Utilidades;
 using NutriApp.Data;
 using NutriApp.Enums.Notificaciones;
 using NutriApp.Enums.Seguimiento;
@@ -510,22 +511,8 @@ public class SeguimientoSemanalService : ISeguimientoSemanalService
     // SEMANA
     // ==========================================
 
-    private static (DateOnly Inicio, DateOnly Fin) ObtenerSemana(DateOnly fecha)
-    {
-        /*
-         * Semana lógica:
-         *
-         * lunes -> domingo
-         */
-
-        var diasDesdeLunes = (7 + (int)fecha.DayOfWeek - (int)DayOfWeek.Monday) % 7;
-
-        var inicio = fecha.AddDays(-diasDesdeLunes);
-
-        var fin = inicio.AddDays(6);
-
-        return (inicio, fin);
-    }
+    private static (DateOnly Inicio, DateOnly Fin) ObtenerSemana(DateOnly fecha) =>
+        CalendarioSeguimiento.LimitesSemanaSeguimiento(fecha);
 
     // ==========================================
     // DISPONIBILIDAD
@@ -566,16 +553,7 @@ public class SeguimientoSemanalService : ISeguimientoSemanalService
     // FECHA LOCAL
     // ==========================================
 
-    private static DateOnly ObtenerFechaLocalActual()
-    {
-        var zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById(
-            ConfiguracionSeguimientoSemanal.ZonaHorariaId
-        );
-
-        var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria);
-
-        return DateOnly.FromDateTime(fechaLocal);
-    }
+    private static DateOnly ObtenerFechaLocalActual() => CalendarioSeguimiento.FechaLocal(DateTime.UtcNow);
 
     // ==========================================
     // MAPPER

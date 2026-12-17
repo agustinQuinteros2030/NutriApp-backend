@@ -16,6 +16,8 @@
 
     public decimal? CuelloCm { get; set; }
 
+    public decimal? PesoKg { get; set; }
+
     public string? Observaciones { get; set; }
 
     public DateTime FechaCreacion { get; set; }

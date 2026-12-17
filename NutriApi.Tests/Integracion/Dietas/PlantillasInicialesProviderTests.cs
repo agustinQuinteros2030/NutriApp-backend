@@ -3,6 +3,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using NutriApi.Services.CatalogoInicial;
 using NutriApi.Services.PlantillasIniciales;
+using NutriApp.Enums;
 using Xunit;
 
 namespace NutriApi.Tests.Integracion.Dietas;
@@ -38,6 +39,7 @@ public sealed class PlantillasInicialesProviderTests
         foreach (var comida in plantilla.Contenido.Comidas)
         {
             var seccion = Assert.Single(comida.Secciones);
+            Assert.Equal((int)TipoSeccionComida.General, seccion.Tipo);
             Assert.Equal(2, seccion.Opciones.Count);
             Assert.Single(seccion.Opciones.Where(o => o.EsPredeterminada));
 

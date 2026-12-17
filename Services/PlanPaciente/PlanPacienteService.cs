@@ -2,6 +2,8 @@
 using NutriApi.Calculos;
 using NutriApi.DTOs.Dietas;
 using NutriApi.DTOs.PlanPaciente;
+using NutriApi.Services.Dietas;
+using NutriApi.Utilidades;
 using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Models.Alimentos;
@@ -22,7 +24,10 @@ public class PlanPacienteService : IPlanPacienteService
     // MI PLAN ACTIVO
     // ==========================================
 
-    public async Task<MiPlanDto?> ObtenerMiPlanAsync(
+    public Task<MiPlanDto?> ObtenerMiPlanAsync(int pacienteId) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context, () => ConsultarMiPlanAsync(pacienteId));
+
+    private async Task<MiPlanDto?> ConsultarMiPlanAsync(
      int pacienteId
  )
     {
@@ -161,6 +166,8 @@ public class PlanPacienteService : IPlanPacienteService
 
             ObservacionesGenerales = dieta.ObservacionesGenerales,
 
+            Objetivos = new(dieta.ObjetivoCalorias, dieta.ObjetivoProteinas, dieta.ObjetivoCarbohidratos, dieta.ObjetivoGrasas),
+
             Totales = MapearTotales(resultadoTotales),
 
             Comidas = dieta
@@ -213,6 +220,8 @@ public class PlanPacienteService : IPlanPacienteService
             Observaciones = comida.Observaciones,
 
             Totales = MapearTotales(resultadoTotales),
+
+            Objetivos = new(comida.ObjetivoCalorias, comida.ObjetivoProteinas, comida.ObjetivoCarbohidratos, comida.ObjetivoGrasas),
 
             Secciones = comida
                 .Secciones.OrderBy(s => s.Orden)
@@ -269,7 +278,7 @@ public class PlanPacienteService : IPlanPacienteService
         {
             Id = opcion.Id,
 
-            Nombre = opcion.Nombre,
+            Nombre = PresentacionMenu.Nombre(opcion.Nombre, opcion.Orden),
 
             Orden = opcion.Orden,
 
@@ -532,7 +541,12 @@ public class PlanPacienteService : IPlanPacienteService
     // OBTENER PLAN POR DIETA
     // ==========================================
 
-    public async Task<MiPlanDto?> ObtenerPlanPorDietaAsync(
+    public Task<MiPlanDto?> ObtenerPlanPorDietaAsync(int nutricionistaId, int pacienteId, int dietaId) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(
+            _context, () => ConsultarPlanPorDietaAsync(nutricionistaId, pacienteId, dietaId)
+        );
+
+    private async Task<MiPlanDto?> ConsultarPlanPorDietaAsync(
     int nutricionistaId,
     int pacienteId,
     int dietaId

@@ -15,7 +15,11 @@ public interface IAlimentoService
             int nutricionistaId,
             string? buscar,
             int? categoriaId,
-            bool incluirInactivos
+            bool incluirInactivos,
+            int? grupoNutricionalId = null,
+            bool? activo = null,
+            bool? sinClasificar = null,
+            CancellationToken cancellationToken = default
         );
 
     Task<ResultadoAlimento<AlimentoDetalleDto>>

@@ -1,19 +1,22 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NutriApi.Calculos;
 using NutriApi.DTOs.Dietas;
+using NutriApi.Services.RegistroDiario;
 using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Models.Dietas;
 
 namespace NutriApi.Services.Dietas;
 
-public class DietaService : IDietaService
+public partial class DietaService : IDietaService
 {
     private readonly NutriAppDbContext _context;
+    private readonly TimeProvider _reloj;
 
-    public DietaService(NutriAppDbContext context)
+    public DietaService(NutriAppDbContext context, TimeProvider? reloj = null)
     {
         _context = context;
+        _reloj = reloj ?? TimeProvider.System;
     }
 
     // ==========================================
@@ -48,11 +51,12 @@ public class DietaService : IDietaService
             {
                 _context.ChangeTracker.Clear();
 
-                await using var transaccion = await _context.Database.BeginTransactionAsync();
-
-                var siguienteVersion = await ConcurrenciaDietaPaciente.ObtenerSiguienteVersionAsync(
+                await using var transaccion = await ConcurrenciaDietaPaciente.IniciarTransaccionPacienteAsync(
                     _context,
                     pacienteId
+                );
+                var siguienteVersion = await ConcurrenciaDietaPaciente.ObtenerSiguienteVersionConPacienteBloqueadoAsync(
+                    _context, pacienteId, CancellationToken.None
                 );
 
                 var dieta = new Dieta
@@ -71,7 +75,10 @@ public class DietaService : IDietaService
                 _context.Dietas.Add(dieta);
 
                 await _context.SaveChangesAsync();
-                await transaccion.CommitAsync();
+                if (transaccion is not null)
+                {
+                    await transaccion.CommitAsync();
+                }
 
                 return new ResultadoDieta<DietaDetalleDto>
                 {
@@ -279,6 +286,87 @@ public class DietaService : IDietaService
         };
     }
 
+    public async Task<ResultadoDieta<DietaEditorDto>> ObtenerEditorAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var consulta = ConsultarDietaEditor(nutricionistaId, pacienteId, dietaId)
+            .AsNoTrackingWithIdentityResolution();
+
+        var dieta = _context.Database.IsRelational()
+            ? await ConcurrenciaDietaPaciente.LeerInstantaneaAsync(
+                _context,
+                () => consulta.FirstOrDefaultAsync(cancellationToken),
+                cancellationToken
+            )
+            : await consulta.FirstOrDefaultAsync(cancellationToken);
+
+        if (dieta is null || TieneReferenciasDeOtroCatalogo(dieta, nutricionistaId))
+        {
+            return new ResultadoDieta<DietaEditorDto>
+            {
+                Error = "Dieta no encontrada.",
+                TipoError = TipoErrorDieta.NoEncontrado
+            };
+        }
+
+        return new ResultadoDieta<DietaEditorDto>
+        {
+            Exitoso = true,
+            Datos = ProyectarEditor(dieta)
+        };
+    }
+
+    private IQueryable<Dieta> ConsultarDietaEditor(int nutricionistaId, int pacienteId, int dietaId)
+    {
+        return _context.Dietas
+            .Where(d =>
+                d.Id == dietaId
+                && d.PacienteId == pacienteId
+                && d.Paciente.NutricionistaId == nutricionistaId
+            )
+            .Include(d => d.Hidratacion)
+            .Include(d => d.Suplementacion)
+                .ThenInclude(s => s!.Items)
+            .Include(d => d.Comidas)
+                .ThenInclude(c => c.Secciones)
+                    .ThenInclude(s => s.Opciones)
+                        .ThenInclude(o => o.Items)
+                            .ThenInclude(i => i.Alimento)
+            .Include(d => d.Comidas)
+                .ThenInclude(c => c.Secciones)
+                    .ThenInclude(s => s.Opciones)
+                        .ThenInclude(o => o.Items)
+                            .ThenInclude(i => i.Alternativas)
+                                .ThenInclude(a => a.Alimento)
+            .Include(d => d.Comidas)
+                .ThenInclude(c => c.Secciones)
+                    .ThenInclude(s => s.Opciones)
+                        .ThenInclude(o => o.Items)
+                            .ThenInclude(i => i.Alternativas)
+                                .ThenInclude(a => a.GrupoEquivalencia)
+            .AsSplitQuery();
+    }
+
+    private static bool TieneReferenciasDeOtroCatalogo(Dieta dieta, int nutricionistaId)
+    {
+        return ItemsDelEditor(dieta).Any(i =>
+                (i.Alimento is not null && i.Alimento.NutricionistaId != nutricionistaId)
+                || i.Alternativas.Any(a =>
+                    a.Alimento?.NutricionistaId != nutricionistaId
+                    || a.GrupoEquivalencia?.NutricionistaId != nutricionistaId
+                )
+            );
+    }
+
+    private static IEnumerable<ItemOpcionComida> ItemsDelEditor(Dieta dieta) => dieta.Comidas
+        .SelectMany(c => c.Secciones)
+        .SelectMany(s => s.Opciones)
+        .SelectMany(o => o.Items);
+
     // ==========================================
     // EDITAR
     // ==========================================
@@ -371,26 +459,13 @@ public class DietaService : IDietaService
         }
 
         var origen = await ConcurrenciaDietaPaciente.LeerInstantaneaAsync(
-      _context,
-      () => _context
-          .Dietas.AsNoTracking()
-          .Include(d => d.Comidas)
-              .ThenInclude(c => c.Secciones)
-                  .ThenInclude(s => s.Opciones)
-                      .ThenInclude(o => o.Items)
-                          .ThenInclude(i => i.Alternativas)
-          .Include(d => d.Hidratacion)
-          .Include(d => d.Suplementacion)
-              .ThenInclude(s => s.Items)
-          .AsSplitQuery()
-          .FirstOrDefaultAsync(d =>
-              d.Id == dietaId
-              && d.PacienteId == pacienteOrigenId
-              && d.Paciente.NutricionistaId == nutricionistaId
-          )
-  );
+            _context,
+            () => ConsultarDietaEditor(nutricionistaId, pacienteOrigenId, dietaId)
+                .AsNoTrackingWithIdentityResolution()
+                .FirstOrDefaultAsync()
+        );
 
-        if (origen is null)
+        if (origen is null || TieneReferenciasDeOtroCatalogo(origen, nutricionistaId))
         {
             return DietaNoEncontrada();
         }
@@ -404,11 +479,11 @@ public class DietaService : IDietaService
             {
                 _context.ChangeTracker.Clear();
 
-                await using var transaccion = await _context.Database.BeginTransactionAsync();
-
-                var version = await ConcurrenciaDietaPaciente.ObtenerSiguienteVersionAsync(
-                    _context,
-                    pacienteDestinoId
+                await using var transaccion = await ConcurrenciaDietaPaciente.IniciarTransaccionPacienteAsync(
+                    _context, pacienteDestinoId
+                );
+                var version = await ConcurrenciaDietaPaciente.ObtenerSiguienteVersionConPacienteBloqueadoAsync(
+                    _context, pacienteDestinoId, CancellationToken.None
                 );
 
                 var nuevaDieta = new Dieta
@@ -455,7 +530,7 @@ public class DietaService : IDietaService
 
                     _context.SuplementacionesDietas.Add(nuevaSuplementacion);
 
-                    foreach (var item in origen.Suplementacion.Items.OrderBy(i => i.Orden))
+                    foreach (var item in origen.Suplementacion.Items.OrderBy(i => i.Orden).ThenBy(i => i.Id))
                     {
                         _context.ItemsSuplementacion.Add(
                             new ItemSuplementacion
@@ -472,7 +547,7 @@ public class DietaService : IDietaService
                     }
                 }
 
-                foreach (var comida in origen.Comidas.OrderBy(c => c.Orden))
+                foreach (var comida in origen.Comidas.OrderBy(c => c.Orden).ThenBy(c => c.Id))
                 {
                     var nuevaComida = new Comida
                     {
@@ -490,7 +565,7 @@ public class DietaService : IDietaService
 
                     _context.Comidas.Add(nuevaComida);
 
-                    foreach (var seccion in comida.Secciones.OrderBy(s => s.Orden))
+                    foreach (var seccion in comida.Secciones.OrderBy(s => s.Orden).ThenBy(s => s.Id))
                     {
                         var nuevaSeccion = new SeccionComida
                         {
@@ -503,7 +578,7 @@ public class DietaService : IDietaService
 
                         _context.SeccionesComidas.Add(nuevaSeccion);
 
-                        foreach (var opcion in seccion.Opciones.OrderBy(o => o.Orden))
+                        foreach (var opcion in seccion.Opciones.OrderBy(o => o.Orden).ThenBy(o => o.Id))
                         {
                             var nuevaOpcion = new OpcionSeccionComida
                             {
@@ -516,7 +591,7 @@ public class DietaService : IDietaService
 
                             _context.OpcionesSeccionesComidas.Add(nuevaOpcion);
 
-                            foreach (var item in opcion.Items.OrderBy(i => i.Orden))
+                            foreach (var item in opcion.Items.OrderBy(i => i.Orden).ThenBy(i => i.Id))
                             {
                                 var nuevoItem = new ItemOpcionComida
                                 {
@@ -530,7 +605,7 @@ public class DietaService : IDietaService
 
                                 _context.ItemsOpcionesComidas.Add(nuevoItem);
 
-                                foreach (var alternativa in item.Alternativas)
+                                foreach (var alternativa in item.Alternativas.OrderBy(a => a.Id))
                                 {
                                     _context.AlternativasItemsComidas.Add(
                                         new AlternativaItemComida
@@ -548,7 +623,10 @@ public class DietaService : IDietaService
                 }
 
                 await _context.SaveChangesAsync();
-                await transaccion.CommitAsync();
+                if (transaccion is not null)
+                {
+                    await transaccion.CommitAsync();
+                }
 
                 return nuevaDieta.Id;
             });
@@ -581,12 +659,8 @@ public class DietaService : IDietaService
         {
             _context.ChangeTracker.Clear();
 
-            await using var transaccion =
-                await _context.Database.BeginTransactionAsync();
-
-            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
-                _context,
-                pacienteId
+            await using var transaccion = await ConcurrenciaDietaPaciente.IniciarTransaccionPacienteAsync(
+                _context, pacienteId
             );
 
             var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
@@ -644,7 +718,10 @@ public class DietaService : IDietaService
 
             await _context.SaveChangesAsync();
 
-            await transaccion.CommitAsync();
+            if (transaccion is not null)
+            {
+                await transaccion.CommitAsync();
+            }
 
             return (ResultadoDieta<DietaDetalleDto>?)null;
         });
@@ -677,12 +754,8 @@ public class DietaService : IDietaService
         {
             _context.ChangeTracker.Clear();
 
-            await using var transaccion =
-                await _context.Database.BeginTransactionAsync();
-
-            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
-                _context,
-                pacienteId
+            await using var transaccion = await ConcurrenciaDietaPaciente.IniciarTransaccionPacienteAsync(
+                _context, pacienteId
             );
 
             var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
@@ -708,7 +781,10 @@ public class DietaService : IDietaService
 
             await _context.SaveChangesAsync();
 
-            await transaccion.CommitAsync();
+            if (transaccion is not null)
+            {
+                await transaccion.CommitAsync();
+            }
 
             return (ResultadoDieta<DietaDetalleDto>?)null;
         });
@@ -846,9 +922,6 @@ public class DietaService : IDietaService
         {
             _context.ChangeTracker.Clear();
 
-            await using var transaccion =
-                await _context.Database.BeginTransactionAsync();
-
             var pacientePertenece = await _context
                 .Pacientes.AsNoTracking()
                 .AnyAsync(p =>
@@ -861,9 +934,8 @@ public class DietaService : IDietaService
                 return DietaNoEncontrada();
             }
 
-            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
-                _context,
-                pacienteId
+            await using var transaccion = await ConcurrenciaDietaPaciente.IniciarTransaccionPacienteAsync(
+                _context, pacienteId
             );
 
             var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
@@ -884,16 +956,23 @@ public class DietaService : IDietaService
                 );
             }
 
+            var eraActiva = dieta.Estado == EstadoDieta.Activa;
             var ahora = DateTime.UtcNow;
-
             dieta.Estado = EstadoDieta.Archivada;
             dieta.FechaActivacionProgramada = null;
             dieta.FechaFin ??= DateOnly.FromDateTime(ahora);
             dieta.FechaActualizacion = ahora;
 
             await _context.SaveChangesAsync();
+            if (eraActiva)
+            {
+                await VigenciasComplementos.RegistrarPlanActualAsync(_context, pacienteId, _reloj);
+            }
 
-            await transaccion.CommitAsync();
+            if (transaccion is not null)
+            {
+                await transaccion.CommitAsync();
+            }
 
             return (ResultadoDieta<DietaDetalleDto>?)null;
         });
@@ -1062,13 +1141,8 @@ public class DietaService : IDietaService
 
                 _context.ChangeTracker.Clear();
 
-                await using var transaccion =
-                    await _context.Database.BeginTransactionAsync(token);
-
-                await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
-                    _context,
-                    pacienteId,
-                    token
+                await using var transaccion = await ConcurrenciaDietaPaciente.IniciarTransaccionPacienteAsync(
+                    _context, pacienteId, token
                 );
 
                 var destino = await _context.Dietas.FirstOrDefaultAsync(
@@ -1134,8 +1208,12 @@ public class DietaService : IDietaService
                 destino.FechaActualizacion = ahora;
 
                 await _context.SaveChangesAsync(token);
+                await VigenciasComplementos.RegistrarPlanActualAsync(_context, pacienteId, _reloj, token);
 
-                await transaccion.CommitAsync(token);
+                if (transaccion is not null)
+                {
+                    await transaccion.CommitAsync(token);
+                }
 
                 return true;
             },
@@ -1453,12 +1531,8 @@ public class DietaService : IDietaService
                 return DietaNoEncontrada();
             }
 
-            await using var transaccion =
-                await _context.Database.BeginTransactionAsync();
-
-            await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
-                _context,
-                pacienteId
+            await using var transaccion = await ConcurrenciaDietaPaciente.IniciarTransaccionPacienteAsync(
+                _context, pacienteId
             );
 
             var dieta = await _context.Dietas.FirstOrDefaultAsync(d =>
@@ -1487,8 +1561,15 @@ public class DietaService : IDietaService
             dieta.FechaActualizacion = DateTime.UtcNow;
 
             await _context.SaveChangesAsync();
+            if (dieta.Estado == EstadoDieta.Activa)
+            {
+                await VigenciasComplementos.RegistrarPlanActualAsync(_context, pacienteId, _reloj);
+            }
 
-            await transaccion.CommitAsync();
+            if (transaccion is not null)
+            {
+                await transaccion.CommitAsync();
+            }
 
             return (ResultadoDieta<DietaDetalleDto>?)null;
         });

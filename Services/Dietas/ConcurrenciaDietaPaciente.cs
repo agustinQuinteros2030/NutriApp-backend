@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NutriApp.Data;
 
@@ -39,6 +40,15 @@ internal static class ConcurrenciaDietaPaciente
             cancellationToken
         );
 
+        return await ObtenerSiguienteVersionConPacienteBloqueadoAsync(context, pacienteId, cancellationToken);
+    }
+
+    internal static async Task<int> ObtenerSiguienteVersionConPacienteBloqueadoAsync(
+        NutriAppDbContext context,
+        int pacienteId,
+        CancellationToken cancellationToken
+    )
+    {
         var ultimaVersion =
             await context
                 .Dietas.Where(d => d.PacienteId == pacienteId)
@@ -89,13 +99,7 @@ internal static class ConcurrenciaDietaPaciente
                 };
             }
 
-            await using var transaccion =
-                await context.Database.BeginTransactionAsync();
-
-            await BloquearPacienteAsync(
-                context,
-                pacienteId
-            );
+            await using var transaccion = await IniciarTransaccionPacienteAsync(context, pacienteId);
 
             var resultado = await operacion();
 
@@ -104,31 +108,84 @@ internal static class ConcurrenciaDietaPaciente
                 return resultado;
             }
 
-            await transaccion.CommitAsync();
+            if (transaccion is not null)
+            {
+                await transaccion.CommitAsync();
+            }
 
             return resultado;
         });
     }
 
-    public static async Task<T> LeerInstantaneaAsync<T>(
-    NutriAppDbContext context,
-    Func<Task<T>> lectura
-)
+    internal static async Task<IDbContextTransaction?> IniciarTransaccionPacienteAsync(
+        NutriAppDbContext context,
+        int pacienteId,
+        CancellationToken cancellationToken = default,
+        System.Data.IsolationLevel aislamiento = System.Data.IsolationLevel.Unspecified
+    )
     {
+        if (!context.Database.IsRelational())
+        {
+            return null;
+        }
+
+        var transaccion = await context.Database.BeginTransactionAsync(aislamiento, cancellationToken);
+        try
+        {
+            await BloquearPacienteAsync(context, pacienteId, cancellationToken);
+            return transaccion;
+        }
+        catch
+        {
+            await transaccion.DisposeAsync();
+            throw;
+        }
+    }
+
+    internal static Task BloquearAlimentosAsync(
+        NutriAppDbContext context, int nutricionistaId, int[] ids, CancellationToken cancellationToken = default
+    )
+    {
+        if (!context.Database.IsRelational() || ids.Length == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        return context.Database.ExecuteSqlInterpolatedAsync($"""
+            SELECT "Id" FROM "Alimentos"
+            WHERE "NutricionistaId" = {nutricionistaId} AND "Id" = ANY({ids})
+            ORDER BY "Id"
+            FOR SHARE
+            """, cancellationToken);
+    }
+
+    public static async Task<T> LeerInstantaneaAsync<T>(
+        NutriAppDbContext context,
+        Func<Task<T>> lectura,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!context.Database.IsRelational())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return await lectura();
+        }
+
         var estrategia = context.Database.CreateExecutionStrategy();
 
-        return await estrategia.ExecuteAsync(async () =>
+        return await estrategia.ExecuteAsync(async token =>
         {
             await using var transaccion =
                 await context.Database.BeginTransactionAsync(
-                    System.Data.IsolationLevel.RepeatableRead
+                    System.Data.IsolationLevel.RepeatableRead,
+                    token
                 );
 
             var resultado = await lectura();
 
-            await transaccion.CommitAsync();
+            await transaccion.CommitAsync(token);
 
             return resultado;
-        });
+        }, cancellationToken);
     }
 }

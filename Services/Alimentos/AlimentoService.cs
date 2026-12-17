@@ -118,14 +118,22 @@ public class AlimentoService : IAlimentoService
         int nutricionistaId,
         string? buscar,
         int? categoriaId,
-        bool incluirInactivos
+        bool incluirInactivos,
+        int? grupoNutricionalId = null,
+        bool? activo = null,
+        bool? sinClasificar = null,
+        CancellationToken cancellationToken = default
     )
     {
         var query = _context
             .Alimentos.AsNoTracking()
             .Where(a => a.NutricionistaId == nutricionistaId);
 
-        if (!incluirInactivos)
+        if (activo is bool estado)
+        {
+            query = query.Where(a => a.Activo == estado);
+        }
+        else if (!incluirInactivos)
         {
             query = query.Where(a => a.Activo);
         }
@@ -135,15 +143,29 @@ public class AlimentoService : IAlimentoService
             query = query.Where(a => a.CategoriaAlimentoId == categoriaId.Value);
         }
 
+        if (grupoNutricionalId is int grupoId)
+        {
+            query = query.Where(a => a.GrupoNutricionalId == grupoId);
+        }
+
+        if (sinClasificar is bool buscarSinGrupo)
+        {
+            query = buscarSinGrupo
+                ? query.Where(a => a.GrupoNutricionalId == null)
+                : query.Where(a => a.GrupoNutricionalId != null);
+        }
+
         if (!string.IsNullOrWhiteSpace(buscar))
         {
-            var termino = buscar.Trim();
-
-            query = query.Where(a => EF.Functions.ILike(a.Nombre, $"%{termino}%"));
+            var patron = $"%{buscar.Trim()}%";
+            query = _context.Database.IsNpgsql()
+                ? query.Where(a => EF.Functions.ILike(a.Nombre, patron))
+                : query.Where(a => EF.Functions.Like(a.Nombre.ToUpper(), patron.ToUpperInvariant()));
         }
 
         return await query
             .OrderBy(a => a.Nombre)
+            .ThenBy(a => a.Id)
             .Select(a => new AlimentoListadoDto
             {
                 Id = a.Id,
@@ -154,13 +176,22 @@ public class AlimentoService : IAlimentoService
 
                 Categoria = a.Categoria.Nombre,
 
+                GrupoNutricionalId = a.GrupoNutricionalId,
+
+                GrupoNutricional = a.GrupoNutricional == null ? null : a.GrupoNutricional.Nombre,
+
                 CantidadBase = a.CantidadBase,
 
                 UnidadBase = a.UnidadBase.ToString(),
 
+                Calorias = a.Calorias,
+                Proteinas = a.Proteinas,
+                Carbohidratos = a.Carbohidratos,
+                Grasas = a.Grasas,
+
                 Activo = a.Activo,
             })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 
     // =========================================
@@ -184,6 +215,10 @@ public class AlimentoService : IAlimentoService
                 CategoriaAlimentoId = a.CategoriaAlimentoId,
 
                 Categoria = a.Categoria.Nombre,
+
+                GrupoNutricionalId = a.GrupoNutricionalId,
+
+                GrupoNutricional = a.GrupoNutricional == null ? null : a.GrupoNutricional.Nombre,
 
                 CantidadBase = a.CantidadBase,
 
@@ -230,9 +265,8 @@ public class AlimentoService : IAlimentoService
         EditarAlimentoDto dto
     )
     {
-        var alimento = await _context.Alimentos.FirstOrDefaultAsync(a =>
-            a.Id == alimentoId && a.NutricionistaId == nutricionistaId
-        );
+        var alimento = await _context.Alimentos.Include(a => a.GrupoNutricional)
+            .FirstOrDefaultAsync(a => a.Id == alimentoId && a.NutricionistaId == nutricionistaId);
 
         if (alimento is null)
         {
@@ -375,6 +409,10 @@ public class AlimentoService : IAlimentoService
             CategoriaAlimentoId = alimento.CategoriaAlimentoId,
 
             Categoria = categoria,
+
+            GrupoNutricionalId = alimento.GrupoNutricionalId,
+
+            GrupoNutricional = alimento.GrupoNutricional?.Nombre,
 
             CantidadBase = alimento.CantidadBase,
 

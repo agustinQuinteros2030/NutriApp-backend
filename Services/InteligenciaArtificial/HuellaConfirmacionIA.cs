@@ -125,7 +125,7 @@ public static class HuellaConfirmacionIA
     // HASH SHA-256
     // ==========================================
 
-    private static string CalcularHash<T>(
+    internal static string CalcularHash<T>(
         T contenido
     )
     {

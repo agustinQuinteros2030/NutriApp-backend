@@ -1,5 +1,6 @@
 ﻿using NutriApi.DTOs.Dietas;
 using NutriApp.Models.Dietas;
+using NutriApi.Utilidades;
 
 namespace NutriApi.Calculos;
 
@@ -99,7 +100,7 @@ public static class CalculadoraComparacionAlternativas
                 new ComparacionAlternativaOpcionDto
                 {
                     OpcionId = opcion.Id,
-                    Nombre = opcion.Nombre,
+                    Nombre = PresentacionMenu.Nombre(opcion.Nombre, opcion.Orden),
                     EsPredeterminada = opcion.EsPredeterminada,
 
                     // No presentar un valor parcial como definitivo.

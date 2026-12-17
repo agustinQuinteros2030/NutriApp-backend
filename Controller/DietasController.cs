@@ -62,6 +62,113 @@ public class DietasController : ControllerBase
         return ConvertirResultado(resultado);
     }
 
+    [HttpGet("{dietaId:int}/editor")]
+    [ProducesResponseType<DietaEditorDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ObtenerEditor(
+        int pacienteId,
+        int dietaId,
+        CancellationToken cancellationToken
+    )
+    {
+        var resultado = await _dietaService.ObtenerEditorAsync(
+            ObtenerUsuarioIdActual(), pacienteId, dietaId, cancellationToken
+        );
+
+        if (resultado.Datos is not null)
+        {
+            Response.Headers.ETag = resultado.Datos.ETag;
+        }
+
+        return ConvertirResultado(resultado);
+    }
+
+    [HttpPost("editor")]
+    [RequestSizeLimit(1048576)]
+    [ProducesResponseType<DietaEditorDto>(StatusCodes.Status201Created)]
+    public async Task<IActionResult> CrearDesdeEditor(
+        int pacienteId, [FromBody] GuardarDietaEditorDto dto, CancellationToken cancellationToken
+    )
+    {
+        var resultado = await _dietaService.GuardarEditorAsync(
+            ObtenerUsuarioIdActual(), pacienteId, null, dto, null, cancellationToken
+        );
+        if (resultado.Datos is not { } datos)
+        {
+            return ConvertirEdicion(resultado);
+        }
+
+        Response.Headers.ETag = datos.ETag;
+        return CreatedAtAction(nameof(ObtenerEditor), new { pacienteId, dietaId = datos.Dieta.Id }, datos);
+    }
+
+    [HttpPut("{dietaId:int}/editor")]
+    [RequestSizeLimit(1048576)]
+    [ProducesResponseType<DietaEditorDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> GuardarEditor(
+        int pacienteId, int dietaId, [FromBody] GuardarDietaEditorDto dto, CancellationToken cancellationToken
+    )
+    {
+        var revision = Request.Headers.IfMatch.ToString();
+        if (string.IsNullOrWhiteSpace(revision))
+        {
+            return StatusCode(StatusCodes.Status428PreconditionRequired, new
+            {
+                errores = new[]
+                {
+                    new ErrorDietaEditorDto("RevisionRequerida", "If-Match", "Enviá el ETag de la dieta que estás editando.")
+                }
+            });
+        }
+
+        var resultado = await _dietaService.GuardarEditorAsync(
+            ObtenerUsuarioIdActual(), pacienteId, dietaId, dto, revision.Trim(), cancellationToken
+        );
+        if (resultado.Datos is { } datos)
+        {
+            Response.Headers.ETag = datos.ETag;
+        }
+
+        return ConvertirEdicion(resultado);
+    }
+
+    [HttpPost("editor/previsualizar")]
+    [HttpPost("{dietaId:int}/editor/previsualizar")]
+    [RequestSizeLimit(1048576)]
+    [ProducesResponseType<PrevisualizacionDietaEditorDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> PrevisualizarEditor(
+        int pacienteId, [FromRoute] int? dietaId, [FromBody] GuardarDietaEditorDto dto,
+        CancellationToken cancellationToken
+    )
+    {
+        var resultado = await _dietaService.PrevisualizarEditorAsync(
+            ObtenerUsuarioIdActual(), pacienteId, dietaId, dto, cancellationToken
+        );
+        return ConvertirEdicion(resultado);
+    }
+
+    private IActionResult ConvertirEdicion<T>(ResultadoEdicionDieta<T> resultado) where T : class
+    {
+        if (resultado.Datos is not null)
+        {
+            return Ok(resultado.Datos);
+        }
+
+        var estado = resultado.TipoError switch
+        {
+            TipoErrorDieta.Validacion => StatusCodes.Status400BadRequest,
+            TipoErrorDieta.NoEncontrado => StatusCodes.Status404NotFound,
+            TipoErrorDieta.Conflicto => StatusCodes.Status409Conflict,
+            TipoErrorDieta.PrecondicionFallida => StatusCodes.Status412PreconditionFailed,
+            TipoErrorDieta.GuardadoIncierto => StatusCodes.Status503ServiceUnavailable,
+            _ => StatusCodes.Status500InternalServerError
+        };
+        return StatusCode(estado, new
+        {
+            errores = resultado.Errores,
+            eliminacionesRequeridas = resultado.EliminacionesRequeridas
+        });
+    }
+
     // ==========================================
     // EDITAR
     // ==========================================

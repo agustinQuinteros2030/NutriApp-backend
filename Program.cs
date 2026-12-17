@@ -34,6 +34,7 @@ using NutriApi.Services.PlantillasDietas;
 using NutriApi.Services.PlantillasIniciales;
 using NutriApi.Services.RecuperacionPassword;
 using NutriApi.Services.RegistroDiario;
+using NutriApi.Services.SeguimientoIA;
 using NutriApi.Services.SeguimientoSemanal;
 using NutriApi.Services.SolicitudesCompetencias;
 using NutriApi.Services.SustitucionesNutricionales;
@@ -664,7 +665,7 @@ builder.Services
 // INTELIGENCIA ARTIFICIAL - GROQ
 // =====================================
 
-builder.Services
+ConfigurarTransporteGroq(builder.Services
     .AddHttpClient<IProveedorIA, GroqProvider>(
         (serviceProvider, client) =>
         {
@@ -674,26 +675,46 @@ builder.Services
                 >()
                 .Value;
 
-            client.BaseAddress = new Uri(
-                "https://api.groq.com/openai/v1/"
-            );
-
-            client.Timeout = TimeSpan.FromSeconds(
-                opciones.TimeoutSegundos
-            );
-
-            client.MaxResponseContentBufferSize = 262144;
+            ConfigurarClienteGroq(client, opciones.TimeoutSegundos);
         }
-    )
-    .ConfigurePrimaryHttpMessageHandler(() =>
-        new HttpClientHandler
-        {
-            AllowAutoRedirect = false
-        }
-    )
-    .RedactLoggedHeaders(
-        new[] { "Authorization" }
-    );
+    ));
+
+builder.Services.AddOptions<SeguimientoIAOpciones>()
+    .Bind(builder.Configuration.GetSection(SeguimientoIAOpciones.Seccion))
+    .Validate(o => o.EsValida(), "La configuración de análisis semanal con IA es inválida.")
+    .ValidateOnStart();
+
+ConfigurarTransporteGroq(builder.Services.AddHttpClient(SeguimientoIAOpciones.Seccion, (servicios, cliente) =>
+    ConfigurarClienteGroq(cliente, servicios.GetRequiredService<IOptions<SeguimientoIAOpciones>>().Value.TimeoutSegundos)));
+
+builder.Services.AddKeyedTransient<IProveedorIA>(SeguimientoIAOpciones.Seccion, (servicios, _) =>
+{
+    var semanal = servicios.GetRequiredService<IOptions<SeguimientoIAOpciones>>().Value;
+    var groq = servicios.GetRequiredService<IOptions<InteligenciaArtificialOpciones>>().Value;
+    var cliente = servicios.GetRequiredService<IHttpClientFactory>().CreateClient(SeguimientoIAOpciones.Seccion);
+    return new GroqProvider(cliente, Options.Create(new InteligenciaArtificialOpciones
+    {
+        Habilitada = semanal.Habilitada,
+        ApiKey = groq.ApiKey,
+        Modelo = semanal.Modelo,
+        MaxTokensSalida = semanal.MaxTokensSalida,
+        TimeoutSegundos = semanal.TimeoutSegundos
+    }));
+});
+builder.Services.AddScoped<ControlConsumoSeguimientoIA>();
+builder.Services.AddScoped<IHistorialSeguimientoIAService>(s => s.GetRequiredService<ControlConsumoSeguimientoIA>());
+builder.Services.AddScoped<IAnalisisSeguimientoIAService, AnalisisSeguimientoIAService>();
+
+static void ConfigurarClienteGroq(HttpClient cliente, int timeoutSegundos)
+{
+    cliente.BaseAddress = new Uri("https://api.groq.com/openai/v1/");
+    cliente.Timeout = TimeSpan.FromSeconds(timeoutSegundos);
+    cliente.MaxResponseContentBufferSize = 262144;
+}
+
+static IHttpClientBuilder ConfigurarTransporteGroq(IHttpClientBuilder cliente) => cliente
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RedactLoggedHeaders(new[] { "Authorization" });
 // =====================================
 // PACIENTES
 // =====================================
@@ -716,6 +737,8 @@ builder.Services.AddScoped<
     IAlimentoService,
     AlimentoService
 >();
+
+builder.Services.AddScoped<GrupoNutricionalService>();
 
 builder.Services.AddScoped<
     IEquivalenciaService,
@@ -809,6 +832,10 @@ builder.Services.AddScoped<
     RegistroDiarioService
 >();
 
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ISeguimientoDiarioService, RegistroDiarioService>();
+builder.Services.AddScoped<ComplementosSeguimientoService>();
+
 // =====================================
 // SEGUIMIENTO SEMANAL
 // =====================================
@@ -817,6 +844,7 @@ builder.Services.AddScoped<
     ISeguimientoSemanalService,
     SeguimientoSemanalService
 >();
+builder.Services.AddScoped<IResumenSeguimientoSemanalService, ResumenSeguimientoSemanalService>();
 
 // =====================================
 // RECUPERACIÓN DE CONTRASEÑA
@@ -1120,6 +1148,7 @@ builder.Services.AddCors(options =>
         {
             policy
                 .WithOrigins(allowedOrigins)
+                .WithExposedHeaders("ETag")
                 .AllowAnyHeader()
                 .AllowAnyMethod();
         }

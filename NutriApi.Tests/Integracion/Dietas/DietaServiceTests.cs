@@ -1,4 +1,5 @@
 ﻿using NutriApi.Calculos;
+using Microsoft.EntityFrameworkCore;
 using NutriApi.DTOs.Dietas;
 using NutriApi.Services.Dietas;
 using NutriApi.Tests.Infraestructura;
@@ -160,6 +161,267 @@ public class DietaServiceTests
         Assert.Equal(1, dieta.Totales.CantidadItems);
         Assert.Equal(0, dieta.Totales.ItemsSinCalculo);
         Assert.True(dieta.Totales.EsCompleto);
+    }
+
+    [Fact]
+    public async Task ObtenerEditorAsync_ProyectaMenusEnOrdenYUsaElPredeterminadoEnLosTotales()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var context = bd.CrearContexto();
+
+        var comida = await context.Comidas
+            .Include(c => c.Secciones)
+                .ThenInclude(s => s.Opciones)
+                    .ThenInclude(o => o.Items)
+                        .ThenInclude(i => i.Alimento)
+            .SingleAsync(c => c.Id == e.ComidaId);
+        var seccion = Assert.Single(comida.Secciones);
+        seccion.Tipo = TipoSeccionComida.General;
+        seccion.Nombre = "Menú completo";
+        seccion.Observaciones = "Elegir una opción";
+        var principal = Assert.Single(seccion.Opciones, o => o.EsPredeterminada);
+        var alternativo = Assert.Single(seccion.Opciones, o => !o.EsPredeterminada);
+        principal.Orden = 2;
+        alternativo.Orden = 1;
+        var primerItem = Assert.Single(principal.Items);
+        primerItem.Indicaciones = "Servir tibio";
+        var itemAlternativo = Assert.Single(alternativo.Items);
+        itemAlternativo.Alimento = new Alimento
+        {
+            NutricionistaId = e.NutricionistaId,
+            CategoriaAlimentoId = primerItem.Alimento.CategoriaAlimentoId,
+            Nombre = "Alimento con proteína desconocida",
+            CantidadBase = 100m,
+            UnidadBase = UnidadMedida.Gramos,
+            Calorias = 140m,
+            Carbohidratos = 0m,
+            Grasas = 10m
+        };
+
+        var desayuno = new Comida
+        {
+            DietaId = e.DietaActivaId,
+            Tipo = TipoComida.Desayuno,
+            Nombre = "Desayuno",
+            Orden = 0,
+            Secciones =
+            [
+                new SeccionComida
+                {
+                    Tipo = TipoSeccionComida.General,
+                    Opciones =
+                    [
+                        new OpcionSeccionComida
+                        {
+                            EsPredeterminada = true,
+                            Items =
+                            [
+                                new ItemOpcionComida
+                                {
+                                    Alimento = primerItem.Alimento,
+                                    Cantidad = 50.25m,
+                                    UnidadMedida = UnidadMedida.Gramos
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        };
+        var alternativa = new AlternativaItemComida
+        {
+            ItemOpcionComida = primerItem,
+            Alimento = itemAlternativo.Alimento,
+            GrupoEquivalencia = new GrupoEquivalencia { NutricionistaId = e.NutricionistaId },
+            Activa = false
+        };
+        context.AddRange(
+            desayuno,
+            alternativa,
+            new HidratacionDieta { DietaId = e.DietaActivaId, MililitrosDiarios = 2000 },
+            new SuplementacionDieta
+            {
+                DietaId = e.DietaActivaId,
+                Items = [new ItemSuplementacion { Nombre = "Suplemento de prueba" }]
+            }
+        );
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var servicio = new DietaService(context);
+        var resultado = await servicio.ObtenerEditorAsync(e.NutricionistaId, e.PacienteId, e.DietaActivaId);
+        var detalle = await servicio.ObtenerPorIdAsync(e.NutricionistaId, e.PacienteId, e.DietaActivaId);
+
+        Assert.True(resultado.Exitoso);
+        var editor = Assert.IsType<DietaEditorDto>(resultado.Datos);
+        Assert.Equal("Simple", editor.Modo);
+        Assert.True(editor.Editable);
+        Assert.Empty(editor.Incompatibilidades);
+        Assert.Equal(new[] { desayuno.Id, comida.Id }, editor.Comidas.Select(c => c.Id));
+        Assert.Equal(2000, editor.Hidratacion!.MililitrosDiarios);
+        Assert.Equal("Suplemento de prueba", Assert.Single(editor.Suplementacion!.Items).Nombre);
+
+        var almuerzo = editor.Comidas[1];
+        Assert.Equal("Menú completo", almuerzo.NombreSeccion);
+        Assert.Equal("Elegir una opción", almuerzo.ObservacionesSeccion);
+        Assert.Equal(new[] { alternativo.Id, principal.Id }, almuerzo.Menus.Select(m => m.Id));
+        Assert.Equal(200m, almuerzo.Totales.Calorias);
+        Assert.False(almuerzo.Menus[0].EsPredeterminado);
+        Assert.Equal(210m, almuerzo.Menus[0].Totales.Calorias);
+        Assert.Null(almuerzo.Menus[0].Totales.Proteinas);
+        Assert.False(almuerzo.Menus[0].Totales.EsCompleto);
+        var nutricionAlternativa = Assert.Single(almuerzo.Menus[0].Items).Nutricion!;
+        Assert.Null(nutricionAlternativa.Proteinas);
+        Assert.Equal(0m, nutricionAlternativa.Carbohidratos);
+        var item = Assert.Single(almuerzo.Menus[1].Items);
+        Assert.Equal(primerItem.Id, item.Id);
+        Assert.Equal("Alimento de prueba", item.Nombre);
+        Assert.Equal("Gramos", item.UnidadMedida);
+        Assert.Equal("Servir tibio", item.Indicaciones);
+        var alternativaLeida = Assert.Single(item.Alternativas);
+        Assert.Equal(alternativa.Id, alternativaLeida.Id);
+        Assert.False(alternativaLeida.Activa);
+        Assert.Equal(300.50m, editor.Dieta.Totales.Calorias);
+        Assert.Equivalent(detalle.Datos!.Totales, editor.Dieta.Totales, strict: true);
+        Assert.Empty(context.ChangeTracker.Entries());
+    }
+
+    [Theory]
+    [InlineData("SeccionNoGeneral")]
+    [InlineData("MultiplesSecciones")]
+    [InlineData("ComidaSinSeccion")]
+    [InlineData("ComidaSinMenus")]
+    [InlineData("SinPredeterminado")]
+    [InlineData("DosPredeterminados")]
+    [InlineData("MenuSinAlimentos")]
+    [InlineData("AlimentoIncompatible")]
+    public async Task ObtenerEditorAsync_FormaIncompatible_RetornaModoAvanzado(string escenario)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var context = bd.CrearContexto();
+        var comida = await context.Comidas
+            .Include(c => c.Secciones)
+                .ThenInclude(s => s.Opciones)
+                    .ThenInclude(o => o.Items)
+            .SingleAsync(c => c.Id == e.ComidaId);
+        var seccion = Assert.Single(comida.Secciones);
+        seccion.Tipo = TipoSeccionComida.General;
+        var principal = Assert.Single(seccion.Opciones, o => o.EsPredeterminada);
+        var codigo = escenario;
+
+        switch (escenario)
+        {
+            case "SeccionNoGeneral":
+                seccion.Tipo = TipoSeccionComida.Proteina;
+                break;
+            case "MultiplesSecciones":
+                comida.Secciones.Add(new SeccionComida { Nombre = "Guarnición", Tipo = TipoSeccionComida.Vegetales });
+                break;
+            case "ComidaSinSeccion":
+                comida.Secciones.Clear();
+                break;
+            case "ComidaSinMenus":
+                seccion.Opciones.Clear();
+                break;
+            case "SinPredeterminado":
+                principal.EsPredeterminada = false;
+                codigo = "MenuPredeterminadoInvalido";
+                break;
+            case "DosPredeterminados":
+                Assert.Single(seccion.Opciones, o => o != principal).EsPredeterminada = true;
+                codigo = "MenuPredeterminadoInvalido";
+                break;
+            case "MenuSinAlimentos":
+                principal.Items.Clear();
+                break;
+            case "AlimentoIncompatible":
+                Assert.Single(principal.Items).UnidadMedida = UnidadMedida.Mililitros;
+                break;
+        }
+
+        await context.SaveChangesAsync();
+        var servicio = new DietaService(context);
+
+        var resultado = await servicio.ObtenerEditorAsync(e.NutricionistaId, e.PacienteId, e.DietaActivaId);
+        var detalle = await servicio.ObtenerPorIdAsync(e.NutricionistaId, e.PacienteId, e.DietaActivaId);
+
+        Assert.True(resultado.Exitoso);
+        var editor = Assert.IsType<DietaEditorDto>(resultado.Datos);
+        Assert.Equal("Avanzado", editor.Modo);
+        Assert.False(editor.Editable);
+        Assert.Empty(editor.Comidas);
+        Assert.Equal(new IncompatibilidadDietaEditorDto(comida.Id, codigo), Assert.Single(editor.Incompatibilidades));
+        Assert.Equivalent(detalle.Datos!.Totales, editor.Dieta.Totales, strict: true);
+    }
+
+    [Theory]
+    [InlineData(EstadoDieta.Borrador, true)]
+    [InlineData(EstadoDieta.Archivada, false)]
+    public async Task ObtenerEditorAsync_DietaSinComidas_SePuedeLeer(EstadoDieta estado, bool editable)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var context = bd.CrearContexto();
+        var dieta = await context.Dietas.SingleAsync(d => d.PacienteId == e.PacienteId && d.Version == 1);
+        dieta.Estado = estado;
+        await context.SaveChangesAsync();
+        var servicio = new DietaService(context);
+
+        var resultado = await servicio.ObtenerEditorAsync(e.NutricionistaId, e.PacienteId, dieta.Id);
+
+        Assert.True(resultado.Exitoso);
+        var editor = Assert.IsType<DietaEditorDto>(resultado.Datos);
+        Assert.Equal("Simple", editor.Modo);
+        Assert.Equal(editable, editor.Editable);
+        Assert.Empty(editor.Comidas);
+    }
+
+    [Theory]
+    [InlineData("Alimento")]
+    [InlineData("Alternativa")]
+    [InlineData("Grupo")]
+    public async Task ObtenerEditorAsync_ReferenciaAOtroCatalogo_NoDevuelveDatos(string referencia)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var context = bd.CrearContexto();
+        var item = await context.ItemsOpcionesComidas.Include(i => i.Alimento)
+            .FirstAsync(i => i.OpcionSeccionComida.SeccionComida.ComidaId == e.ComidaId);
+        var ajeno = new Alimento
+        {
+            NutricionistaId = e.NutricionistaAjenoId,
+            Categoria = new CategoriaAlimento { NutricionistaId = e.NutricionistaAjenoId },
+            Nombre = "Alimento ajeno"
+        };
+
+        if (referencia == "Alimento")
+        {
+            item.Alimento = ajeno;
+        }
+        else
+        {
+            context.Add(new AlternativaItemComida
+            {
+                ItemOpcionComida = item,
+                Alimento = referencia == "Alternativa" ? ajeno : item.Alimento,
+                GrupoEquivalencia = new GrupoEquivalencia
+                {
+                    NutricionistaId = referencia == "Grupo" ? e.NutricionistaAjenoId : e.NutricionistaId
+                },
+                Activa = false
+            });
+        }
+
+        await context.SaveChangesAsync();
+        var servicio = new DietaService(context);
+
+        var resultado = await servicio.ObtenerEditorAsync(e.NutricionistaId, e.PacienteId, e.DietaActivaId);
+
+        Assert.False(resultado.Exitoso);
+        Assert.Null(resultado.Datos);
+        Assert.Equal(TipoErrorDieta.NoEncontrado, resultado.TipoError);
     }
 
     // ==========================================

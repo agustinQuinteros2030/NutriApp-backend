@@ -52,14 +52,27 @@ public class AlimentosController : ControllerBase
     public async Task<IActionResult> ObtenerTodos(
         [FromQuery] string? buscar,
         [FromQuery] int? categoriaId,
-        [FromQuery] bool incluirInactivos = false)
+        [FromQuery] bool incluirInactivos = false,
+        [FromQuery] int? grupoNutricionalId = null,
+        [FromQuery] bool? activo = null,
+        [FromQuery] bool? sinClasificar = null,
+        CancellationToken cancellationToken = default)
     {
+        if (grupoNutricionalId <= 0 || (grupoNutricionalId.HasValue && sinClasificar == true))
+        {
+            return BadRequest(new { mensaje = "El grupo debe ser válido y no puede combinarse con sinClasificar=true." });
+        }
+
         var alimentos =
             await _alimentoService.ObtenerTodosAsync(
                 ObtenerUsuarioIdActual(),
                 buscar,
                 categoriaId,
-                incluirInactivos
+                incluirInactivos,
+                grupoNutricionalId,
+                activo,
+                sinClasificar,
+                cancellationToken
             );
 
 

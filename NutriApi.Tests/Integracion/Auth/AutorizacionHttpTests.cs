@@ -22,7 +22,7 @@ using Xunit;
 namespace NutriApi.Tests.Integracion.Auth;
 
 [Trait("Categoria", "Integracion")]
-public class AutorizacionHttpTests
+public partial class AutorizacionHttpTests
 {
     private const string Password = "Prueba123";
 
@@ -35,6 +35,7 @@ public class AutorizacionHttpTests
     [InlineData("/api/pacientes")]
     [InlineData("/api/paciente/mi-plan")]
     [InlineData("/api/paciente/cobros/estado")]
+    [InlineData("/api/pacientes/1/dietas/1/editor")]
     public async Task EndpointProtegido_SinToken_Retorna401(
         string ruta)
     {
@@ -58,6 +59,7 @@ public class AutorizacionHttpTests
     [InlineData("Paciente", "/api/pacientes")]
     [InlineData("Nutricionista", "/api/paciente/mi-plan")]
     [InlineData("Nutricionista", "/api/paciente/cobros/estado")]
+    [InlineData("Paciente", "/api/pacientes/1/dietas/1/editor")]
     public async Task EndpointProtegido_RolIncorrecto_Retorna403(
         string rol,
         string ruta)
@@ -176,13 +178,18 @@ public class AutorizacionHttpTests
     // ==========================================
 
     [Theory]
-    [InlineData("Propia", 200)]
-    [InlineData("Ajena", 404)]
-    [InlineData("PacienteIncorrecto", 404)]
-    [InlineData("DietaInexistente", 404)]
+    [InlineData("Propia", 200, "")]
+    [InlineData("Ajena", 404, "")]
+    [InlineData("PacienteIncorrecto", 404, "")]
+    [InlineData("DietaInexistente", 404, "")]
+    [InlineData("Propia", 200, "/editor")]
+    [InlineData("Ajena", 404, "/editor")]
+    [InlineData("PacienteIncorrecto", 404, "/editor")]
+    [InlineData("DietaInexistente", 404, "/editor")]
     public async Task ObtenerDieta_ValidaPertenencia(
         string escenario,
-        int codigoEsperado)
+        int codigoEsperado,
+        string sufijo)
     {
         await using var factory = new ApiPruebasFactory();
 
@@ -218,9 +225,8 @@ public class AutorizacionHttpTests
                 throw new ArgumentException(nameof(escenario));
         }
 
-        using var respuesta = await client.GetAsync(
-            $"/api/pacientes/{pacienteId}/dietas/{dietaId}"
-        );
+        var ruta = $"/api/pacientes/{pacienteId}/dietas/{dietaId}{sufijo}";
+        using var respuesta = await client.GetAsync(ruta);
 
         Assert.Equal(
             (HttpStatusCode)codigoEsperado,
@@ -230,6 +236,18 @@ public class AutorizacionHttpTests
         if (codigoEsperado == 200)
         {
             var json = await LeerJsonAsync(respuesta);
+
+            if (sufijo == "/editor")
+            {
+                Assert.Equal("Simple", json.GetProperty("modo").GetString());
+                Assert.True(json.GetProperty("editable").GetBoolean());
+                Assert.Equal(0, json.GetProperty("comidas").GetArrayLength());
+                Assert.True(respuesta.Headers.CacheControl?.NoStore == true);
+                Assert.NotNull(respuesta.Headers.ETag);
+                using var repetida = await client.GetAsync(ruta);
+                Assert.Equal(respuesta.Headers.ETag, repetida.Headers.ETag);
+                json = json.GetProperty("dieta");
+            }
 
             Assert.Equal(
                 e.DietaId,
@@ -243,6 +261,7 @@ public class AutorizacionHttpTests
         }
         else
         {
+            Assert.Null(respuesta.Headers.ETag);
             var contenido =
                 await respuesta.Content.ReadAsStringAsync();
 

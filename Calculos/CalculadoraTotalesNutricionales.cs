@@ -108,7 +108,7 @@ public static class CalculadoraTotalesNutricionales
     // CÁLCULO DE ITEM
     // ==========================================
 
-    private static ResultadoCalculoNutricional?
+    internal static ResultadoCalculoNutricional?
         CalcularItem(
             ItemOpcionComida item)
     {

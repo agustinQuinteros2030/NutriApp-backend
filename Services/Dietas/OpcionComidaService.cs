@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NutriApi.Calculos;
 using NutriApi.DTOs.Dietas;
+using NutriApi.Utilidades;
 using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Models.Alimentos;
@@ -706,7 +707,7 @@ public class OpcionComidaService : IOpcionComidaService
 
             SeccionComidaId = opcion.SeccionComidaId,
 
-            Nombre = opcion.Nombre,
+            Nombre = PresentacionMenu.Nombre(opcion.Nombre, opcion.Orden),
 
             Orden = opcion.Orden,
 

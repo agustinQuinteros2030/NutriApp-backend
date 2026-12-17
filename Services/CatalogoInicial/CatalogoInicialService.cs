@@ -1,5 +1,4 @@
-﻿using System.Data;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Enums.Alimentos;
@@ -8,221 +7,77 @@ using NutriApp.Models.Catalogo;
 
 namespace NutriApi.Services.CatalogoInicial;
 
-public sealed class CatalogoInicialService : ICatalogoInicialService
+public sealed class CatalogoInicialService(NutriAppDbContext context, CatalogoInicialProvider provider)
+    : ICatalogoInicialService
 {
-    private readonly NutriAppDbContext _context;
-
-    private readonly CatalogoInicialProvider _provider;
-
-    private const int EspacioBloqueosCatalogo = 603214;
-
-    public CatalogoInicialService(NutriAppDbContext context, CatalogoInicialProvider provider)
-    {
-        _context = context;
-        _provider = provider;
-    }
-
-    // ==========================================
-    // INICIALIZAR CATÁLOGO
-    // ==========================================
-
-    public async Task<ResultadoCargaCatalogo> InicializarAsync(
+    public Task<ResultadoCargaCatalogo> InicializarAsync(
         int nutricionistaId,
         CancellationToken cancellationToken = default
     )
     {
-        if (nutricionistaId <= 0)
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(nutricionistaId);
+
+        return ConcurrenciaCatalogo.EjecutarAsync(context, nutricionistaId, async token =>
         {
-            throw new ArgumentOutOfRangeException(nameof(nutricionistaId));
-        }
-
-        // ======================================
-        // VERIFICACIÓN RÁPIDA
-        // ======================================
-
-        var estadoActual = await _context
-            .Nutricionistas.AsNoTracking()
-            .Where(n => n.Id == nutricionistaId)
-            .Select(n => new
-            {
-                VersionRegistrada = _context
-                    .Set<CatalogoInicializacion>()
-                    .Where(c => c.NutricionistaId == n.Id)
-                    .Select(c => c.VersionCatalogo)
-                    .FirstOrDefault(),
-
-                TieneCatalogo =
-                    _context.CategoriasAlimentos.Any(c => c.NutricionistaId == n.Id)
-                    || _context.Alimentos.Any(a => a.NutricionistaId == n.Id)
-                    || _context.GruposEquivalencias.Any(g => g.NutricionistaId == n.Id),
-            })
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (estadoActual is null)
-        {
-            throw new InvalidOperationException("Nutricionista no encontrado.");
-        }
-
-        if (estadoActual.VersionRegistrada is not null)
-        {
-            return new ResultadoCargaCatalogo(
-                EstadoCargaCatalogo.YaInicializado,
-                estadoActual.VersionRegistrada,
-                0,
-                0
-            );
-        }
-
-        // ======================================
-        // OBTENER CATÁLOGO MAESTRO
-        // ======================================
-
-        var catalogo = _provider.Obtener();
-
-        // ======================================
-        // CONSERVAR CATÁLOGO EXISTENTE
-        // ======================================
-
-        if (estadoActual.TieneCatalogo)
-        {
-            return new ResultadoCargaCatalogo(
-                EstadoCargaCatalogo.CatalogoExistente,
-                catalogo.Version,
-                0,
-                0
-            );
-        }
-
-        // ======================================
-        // ESTRATEGIA DE EJECUCIÓN
-        // ======================================
-
-        var estrategia = _context.Database.CreateExecutionStrategy();
-
-        return await estrategia.ExecuteAsync(async () =>
-        {
-            _context.ChangeTracker.Clear();
-
-            await using var transaccion = await _context.Database.BeginTransactionAsync(
-                IsolationLevel.ReadCommitted,
-                cancellationToken
-            );
-
-            // ==================================
-            // BLOQUEO POR NUTRICIONISTA
-            // ==================================
-
-            await _context.Database.ExecuteSqlInterpolatedAsync(
-                $"SELECT pg_advisory_xact_lock({EspacioBloqueosCatalogo}, {nutricionistaId})",
-                cancellationToken
-            );
-
-            // ==================================
-            // REVALIDAR INICIALIZACIÓN
-            // ==================================
-
-            var versionRegistrada = await ObtenerVersionAsync(nutricionistaId, cancellationToken);
-
-            if (versionRegistrada is not null)
-            {
-                return new ResultadoCargaCatalogo(
-                    EstadoCargaCatalogo.YaInicializado,
-                    versionRegistrada,
-                    0,
-                    0
-                );
-            }
-
-            // ==================================
-            // VERIFICAR NUTRICIONISTA
-            // ==================================
-
-            var existeNutricionista = await _context
-                .Nutricionistas.AsNoTracking()
-                .AnyAsync(n => n.Id == nutricionistaId, cancellationToken);
-
-            if (!existeNutricionista)
+            var existe = await context.Nutricionistas.AnyAsync(n => n.Id == nutricionistaId, token);
+            if (!existe)
             {
                 throw new InvalidOperationException("Nutricionista no encontrado.");
             }
 
-            // ==================================
-            // NO SOBRESCRIBIR CATÁLOGOS
-            // ==================================
+            var gruposNutricionales = await AsegurarGruposNutricionalesAsync(nutricionistaId, token);
+            var versionRegistrada = await context.CatalogosInicializados.AsNoTracking()
+                .Where(c => c.NutricionistaId == nutricionistaId)
+                .Select(c => c.VersionCatalogo)
+                .SingleOrDefaultAsync(token);
 
-            var hayDatos = await TieneCatalogoAsync(nutricionistaId, cancellationToken);
-
-            if (hayDatos)
+            if (versionRegistrada is not null)
             {
-                return new ResultadoCargaCatalogo(
-                    EstadoCargaCatalogo.CatalogoExistente,
-                    catalogo.Version,
-                    0,
-                    0
-                );
+                await GuardarGruposPendientesAsync(token);
+                return new ResultadoCargaCatalogo(EstadoCargaCatalogo.YaInicializado, versionRegistrada, 0, 0);
+            }
+
+            var catalogo = provider.Obtener();
+            if (await TieneCatalogoAsync(nutricionistaId, token))
+            {
+                await GuardarGruposPendientesAsync(token);
+                return new ResultadoCargaCatalogo(EstadoCargaCatalogo.CatalogoExistente, catalogo.Version, 0, 0);
             }
 
             var ahora = DateTime.UtcNow;
-
-            // ==================================
-            // CREAR CATEGORÍAS
-            // ==================================
-
             var categorias = catalogo.Categorias.ToDictionary(
                 c => c.Codigo,
                 c => new CategoriaAlimento
                 {
                     NutricionistaId = nutricionistaId,
-
                     Nombre = c.Nombre.Trim(),
-
                     Activa = true,
-
-                    FechaCreacion = ahora,
+                    FechaCreacion = ahora
                 },
                 StringComparer.OrdinalIgnoreCase
             );
-
-            _context.CategoriasAlimentos.AddRange(categorias.Values);
-
-            // ==================================
-            // CREAR ALIMENTOS
-            // ==================================
+            context.CategoriasAlimentos.AddRange(categorias.Values);
 
             var alimentos = catalogo.Alimentos.ToDictionary(
                 a => a.Codigo,
                 a => new Alimento
                 {
                     NutricionistaId = nutricionistaId,
-
                     Categoria = categorias[a.CategoriaCodigo],
-
+                    GrupoNutricional = ObtenerGrupoInicial(a, gruposNutricionales),
                     Nombre = a.Nombre.Trim(),
-
                     CantidadBase = a.CantidadBase,
-
                     UnidadBase = Enum.Parse<UnidadMedida>(a.UnidadBase),
-
                     Calorias = a.Calorias,
-
                     Proteinas = a.Proteinas,
-
                     Carbohidratos = a.Carbohidratos,
-
                     Grasas = a.Grasas,
-
                     Activo = true,
-
-                    FechaCreacion = ahora,
+                    FechaCreacion = ahora
                 },
                 StringComparer.OrdinalIgnoreCase
             );
-
-            _context.Alimentos.AddRange(alimentos.Values);
-
-            // ==================================
-            // CREAR GRUPOS Y EQUIVALENCIAS
-            // ==================================
+            context.Alimentos.AddRange(alimentos.Values);
 
             if (catalogo.ImportarEquivalencias)
             {
@@ -231,102 +86,104 @@ public sealed class CatalogoInicialService : ICatalogoInicialService
                     var grupo = new GrupoEquivalencia
                     {
                         NutricionistaId = nutricionistaId,
-
                         Nombre = grupoDatos.Nombre.Trim(),
-
                         Descripcion = "Grupo del catálogo nutricional inicial.",
-
                         Criterio = Enum.Parse<CriterioEquivalencia>(grupoDatos.Criterio),
-
                         Activo = true,
-
-                        FechaCreacion = ahora,
+                        FechaCreacion = ahora
                     };
 
                     foreach (var codigoAlimento in grupoDatos.AlimentosCodigos)
                     {
-                        grupo.Equivalencias.Add(
-                            new EquivalenciaAlimento
-                            {
-                                Alimento = alimentos[codigoAlimento],
-
-                                Activa = true,
-                            }
-                        );
+                        grupo.Equivalencias.Add(new EquivalenciaAlimento
+                        {
+                            Alimento = alimentos[codigoAlimento],
+                            Activa = true
+                        });
                     }
 
-                    _context.GruposEquivalencias.Add(grupo);
+                    context.GruposEquivalencias.Add(grupo);
                 }
             }
 
-            // ==================================
-            // REGISTRAR INICIALIZACIÓN
-            // ==================================
+            context.CatalogosInicializados.Add(new CatalogoInicializacion
+            {
+                NutricionistaId = nutricionistaId,
+                VersionCatalogo = catalogo.Version,
+                FechaInicializacion = ahora
+            });
 
-            _context
-                .Set<CatalogoInicializacion>()
-                .Add(
-                    new CatalogoInicializacion
-                    {
-                        NutricionistaId = nutricionistaId,
-
-                        VersionCatalogo = catalogo.Version,
-
-                        FechaInicializacion = ahora,
-                    }
-                );
-
-            // ==================================
-            // PERSISTENCIA
-            // ==================================
-
-            await _context.SaveChangesAsync(cancellationToken);
-
-            await transaccion.CommitAsync(cancellationToken);
-
-            return new ResultadoCargaCatalogo(
-                EstadoCargaCatalogo.Importado,
-                catalogo.Version,
-                categorias.Count,
-                alimentos.Count
-            );
-        });
+            await context.SaveChangesAsync(token);
+            return new ResultadoCargaCatalogo(EstadoCargaCatalogo.Importado, catalogo.Version, categorias.Count, alimentos.Count);
+        }, cancellationToken);
     }
 
-    // ==========================================
-    // CONSULTAR INICIALIZACIÓN
-    // ==========================================
-
-    private Task<string?> ObtenerVersionAsync(
-        int nutricionistaId,
-        CancellationToken cancellationToken
+    private async Task<Dictionary<string, GrupoNutricional>> AsegurarGruposNutricionalesAsync(
+        int nutricionistaId, CancellationToken cancellationToken
     )
     {
-        return _context
-            .Set<CatalogoInicializacion>()
-            .AsNoTracking()
-            .Where(c => c.NutricionistaId == nutricionistaId)
-            .Select(c => c.VersionCatalogo)
-            .SingleOrDefaultAsync(cancellationToken);
+        var grupos = await context.GruposNutricionales
+            .Where(g => g.NutricionistaId == nutricionistaId)
+            .ToListAsync(cancellationToken);
+        var porCodigo = grupos.Where(g => g.CodigoInicial is not null).ToDictionary(g => g.CodigoInicial!);
+        var porNombre = grupos.ToDictionary(g => g.NombreNormalizado);
+
+        foreach (var (codigo, nombre) in GruposNutricionalesIniciales.Definiciones)
+        {
+            if (porCodigo.ContainsKey(codigo))
+            {
+                continue;
+            }
+
+            var nombreCandidato = nombre;
+            var sufijo = 1;
+            while (porNombre.TryGetValue(nombreCandidato.ToUpperInvariant(), out var existente)
+                && existente.CodigoInicial is not null)
+            {
+                nombreCandidato = $"{nombre} ({++sufijo})";
+            }
+
+            var normalizado = nombreCandidato.ToUpperInvariant();
+            if (!porNombre.TryGetValue(normalizado, out var grupo))
+            {
+                grupo = new GrupoNutricional
+                {
+                    NutricionistaId = nutricionistaId,
+                    Nombre = nombreCandidato,
+                    NombreNormalizado = normalizado
+                };
+                context.GruposNutricionales.Add(grupo);
+                porNombre.Add(normalizado, grupo);
+            }
+
+            grupo.CodigoInicial = codigo;
+            porCodigo.Add(codigo, grupo);
+        }
+
+        return porCodigo;
     }
 
-    // ==========================================
-    // VERIFICAR CATÁLOGO EXISTENTE
-    // ==========================================
-
-    private async Task<bool> TieneCatalogoAsync(
-        int nutricionistaId,
-        CancellationToken cancellationToken
+    private static GrupoNutricional? ObtenerGrupoInicial(
+        CatalogoInicialProvider.AlimentoInicial alimento,
+        IReadOnlyDictionary<string, GrupoNutricional> gruposNutricionales
     )
     {
-        return await _context
-                .CategoriasAlimentos.AsNoTracking()
-                .AnyAsync(c => c.NutricionistaId == nutricionistaId, cancellationToken)
-            || await _context
-                .Alimentos.AsNoTracking()
-                .AnyAsync(a => a.NutricionistaId == nutricionistaId, cancellationToken)
-            || await _context
-                .GruposEquivalencias.AsNoTracking()
-                .AnyAsync(g => g.NutricionistaId == nutricionistaId, cancellationToken);
+        var codigo = GruposNutricionalesIniciales.Clasificar(alimento);
+        return codigo is not null && gruposNutricionales.TryGetValue(codigo, out var grupo) && grupo.Activo
+            ? grupo
+            : null;
     }
+
+    private async Task GuardarGruposPendientesAsync(CancellationToken cancellationToken)
+    {
+        if (context.ChangeTracker.HasChanges())
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    private async Task<bool> TieneCatalogoAsync(int nutricionistaId, CancellationToken cancellationToken) =>
+        await context.CategoriasAlimentos.AnyAsync(c => c.NutricionistaId == nutricionistaId, cancellationToken)
+        || await context.Alimentos.AnyAsync(a => a.NutricionistaId == nutricionistaId, cancellationToken)
+        || await context.GruposEquivalencias.AnyAsync(g => g.NutricionistaId == nutricionistaId, cancellationToken);
 }

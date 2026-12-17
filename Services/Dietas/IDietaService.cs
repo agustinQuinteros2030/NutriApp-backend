@@ -22,6 +22,30 @@ public interface IDietaService
         int dietaId
     );
 
+    Task<ResultadoDieta<DietaEditorDto>> ObtenerEditorAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<ResultadoEdicionDieta<DietaEditorDto>> GuardarEditorAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int? dietaId,
+        GuardarDietaEditorDto dto,
+        string? revision,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<ResultadoEdicionDieta<PrevisualizacionDietaEditorDto>> PrevisualizarEditorAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int? dietaId,
+        GuardarDietaEditorDto dto,
+        CancellationToken cancellationToken = default
+    );
+
     Task<ResultadoDieta<DietaDetalleDto>> EditarAsync(
         int nutricionistaId,
         int pacienteId,

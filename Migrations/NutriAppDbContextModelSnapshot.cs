@@ -17,7 +17,7 @@ namespace NutriApi.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -190,6 +190,9 @@ namespace NutriApi.Migrations
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<int?>("GrupoNutricionalId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasColumnType("text");
@@ -207,6 +210,8 @@ namespace NutriApi.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CategoriaAlimentoId");
+
+                    b.HasIndex("NutricionistaId", "GrupoNutricionalId");
 
                     b.HasIndex("NutricionistaId", "Nombre")
                         .IsUnique();
@@ -305,6 +310,45 @@ namespace NutriApi.Migrations
                     b.HasIndex("NutricionistaId");
 
                     b.ToTable("GruposEquivalencias");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Alimentos.GrupoNutricional", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("CodigoInicial")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("NombreNormalizado")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("NutricionistaId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NutricionistaId", "CodigoInicial")
+                        .IsUnique();
+
+                    b.HasIndex("NutricionistaId", "NombreNormalizado")
+                        .IsUnique();
+
+                    b.ToTable("GruposNutricionales");
                 });
 
             modelBuilder.Entity("NutriApp.Models.Catalogo.CatalogoInicializacion", b =>
@@ -940,6 +984,108 @@ namespace NutriApi.Migrations
                     b.ToTable("OperacionesGeneracionIA", (string)null);
                 });
 
+            modelBuilder.Entity("NutriApp.Models.InteligenciaArtificial.OperacionSeguimientoIA", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("CuentaParaCuota")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateOnly>("DesdeComparacion")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Estado")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FechaFinalizacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaReservaUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("HastaAnalizado")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("HastaComparacion")
+                        .HasColumnType("date");
+
+                    b.Property<string>("HuellaContexto")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("InformeJson")
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateOnly>("InicioSemana")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Modelo")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int>("NutricionistaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("ReservaHastaUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VersionPrompt")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int?>("VersionSemana")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FechaReservaUtc")
+                        .HasDatabaseName("IX_SeguimientoIA_ConsumoGlobal")
+                        .HasFilter("\"CuentaParaCuota\"");
+
+                    b.HasIndex("PacienteId");
+
+                    b.HasIndex("NutricionistaId", "FechaReservaUtc")
+                        .HasDatabaseName("IX_SeguimientoIA_ConsumoNutricionista")
+                        .HasFilter("\"CuentaParaCuota\"");
+
+                    b.HasIndex("NutricionistaId", "PacienteId", "FechaFinalizacionUtc", "Id")
+                        .IsDescending(false, false, true, true)
+                        .HasDatabaseName("IX_SeguimientoIA_Historial")
+                        .HasFilter("\"Estado\" = 2");
+
+                    b.HasIndex("NutricionistaId", "PacienteId", "InicioSemana", "HuellaContexto")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SeguimientoIA_HuellaProtegida")
+                        .HasFilter("\"Estado\" IN (1, 2, 4)");
+
+                    b.HasIndex("NutricionistaId", "PacienteId", "InicioSemana", "VersionSemana")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SeguimientoIA_VersionSemana")
+                        .HasFilter("\"Estado\" = 2");
+
+                    b.HasIndex("NutricionistaId", "PacienteId", "InicioSemana", "HuellaContexto", "FechaFinalizacionUtc")
+                        .HasDatabaseName("IX_SeguimientoIA_FallasRecientes")
+                        .HasFilter("\"Estado\" = 3 AND \"CuentaParaCuota\"");
+
+                    b.ToTable("OperacionesSeguimientoIA", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SeguimientoIA_Estado", "\"Estado\" IN (1, 2, 3, 4) AND (\"Estado\" = 1) = (\"FechaFinalizacionUtc\" IS NULL)\r\nAND \"ReservaHastaUtc\" > \"FechaReservaUtc\" AND \"FechaFinalizacionUtc\" >= \"FechaReservaUtc\"\r\nAND (\"CuentaParaCuota\" OR \"Estado\" = 3)");
+
+                            t.HasCheckConstraint("CK_SeguimientoIA_Huella", "\"HuellaContexto\" ~ '^[0-9A-F]{64}$'");
+
+                            t.HasCheckConstraint("CK_SeguimientoIA_Informe", "(\"Estado\" = 2 AND \"InformeJson\" IS NOT NULL AND jsonb_typeof(\"InformeJson\") = 'object'\r\n    AND \"VersionSemana\" IS NOT NULL AND \"VersionSemana\" > 0)\r\nOR (\"Estado\" <> 2 AND \"InformeJson\" IS NULL AND \"VersionSemana\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_SeguimientoIA_Periodos", "EXTRACT(ISODOW FROM \"InicioSemana\") = 1 AND \"HastaAnalizado\" BETWEEN \"InicioSemana\" AND \"InicioSemana\" + 6\r\nAND \"DesdeComparacion\" = \"InicioSemana\" - 7 AND \"HastaComparacion\" = \"HastaAnalizado\" - 7");
+                        });
+                });
+
             modelBuilder.Entity("NutriApp.Models.Mensajes.MensajePaciente", b =>
                 {
                     b.Property<int>("Id")
@@ -1324,6 +1470,192 @@ namespace NutriApi.Migrations
                     b.ToTable("PlantillasDietasInicializadas");
                 });
 
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.ComplementosDiaPaciente", b =>
+                {
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("ConsumoCeroDeclarado")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("HidratacionFijada")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("ObjetivoMililitros")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ObjetivoVasos")
+                        .HasColumnType("integer");
+
+                    b.Property<long?>("VigenciaSuplementacionId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("PacienteId", "Fecha");
+
+                    b.HasIndex("PacienteId", "VigenciaSuplementacionId");
+
+                    b.ToTable("ComplementosDiasPacientes", t =>
+                        {
+                            t.HasCheckConstraint("CK_ComplementosDia_Hidratacion", "(\"HidratacionFijada\" OR (\"ObjetivoMililitros\" IS NULL AND \"ObjetivoVasos\" IS NULL AND NOT \"ConsumoCeroDeclarado\"))\r\nAND (\"ObjetivoMililitros\" IS NULL OR \"ObjetivoMililitros\" > 0) AND (\"ObjetivoVasos\" IS NULL OR \"ObjetivoVasos\" > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.ConfiguracionSeguimientoDiarioPaciente", b =>
+                {
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DiasPesaje")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FrecuenciaPesaje")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ObjetivoDiarioPasos")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("RecordatoriosPesoHabilitados")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SeguimientoPasosHabilitado")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("PacienteId");
+
+                    b.ToTable("ConfiguracionesSeguimientoDiarioPacientes", t =>
+                        {
+                            t.HasCheckConstraint("CK_ConfiguracionDiaria_DiasPesaje", "\"DiasPesaje\" BETWEEN 0 AND 127");
+
+                            t.HasCheckConstraint("CK_ConfiguracionDiaria_ObjetivoPasos", "\"ObjetivoDiarioPasos\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.HistorialObjetivoPasos", b =>
+                {
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("FechaDesde")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("FechaCreacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ObjetivoPasos")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("SeguimientoHabilitado")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("PacienteId", "FechaDesde");
+
+                    b.ToTable("HistorialObjetivosPasos", t =>
+                        {
+                            t.HasCheckConstraint("CK_HistorialObjetivosPasos_Objetivo", "\"ObjetivoPasos\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.RegistroHidratacionPaciente", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ClaveIdempotencia")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("FechaActualizacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaCreacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaEliminacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Mililitros")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("MililitrosIniciales")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PacienteId", "ClaveIdempotencia")
+                        .IsUnique();
+
+                    b.HasIndex("PacienteId", "Fecha");
+
+                    b.ToTable("RegistrosHidratacionPacientes", t =>
+                        {
+                            t.HasCheckConstraint("CK_RegistroHidratacion_Mililitros", "\"Mililitros\" BETWEEN 1 AND 10000 AND \"MililitrosIniciales\" BETWEEN 1 AND 10000");
+                        });
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.RegistroPasosPaciente", b =>
+                {
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("FechaActualizacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaCreacion")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Pasos")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PacienteId", "Fecha");
+
+                    b.ToTable("RegistrosPasosPacientes", t =>
+                        {
+                            t.HasCheckConstraint("CK_RegistrosPasosPacientes_Pasos", "\"Pasos\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.RegistroTomaSuplementoPaciente", b =>
+                {
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ItemSuplementacionId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Estado")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("FechaActualizacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaCreacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("FechaEjecucionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PacienteId", "Fecha", "ItemSuplementacionId");
+
+                    b.ToTable("RegistrosTomasSuplementosPacientes", t =>
+                        {
+                            t.HasCheckConstraint("CK_RegistroToma_Estado", "\"Estado\" IN (0, 1, 2) AND (\"Estado\" = 1 OR \"FechaEjecucionUtc\" IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("NutriApp.Models.Seguimiento.SeguimientoSemanalPaciente", b =>
                 {
                     b.Property<int>("Id")
@@ -1395,6 +1727,57 @@ namespace NutriApi.Migrations
                     b.ToTable("SeguimientosSemanalesPacientes");
                 });
 
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.VigenciaComplementosPaciente", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int?>("DietaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FechaCreacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("FechaDesde")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("FinPlan")
+                        .HasColumnType("date");
+
+                    b.Property<string>("IndicacionesJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateOnly?>("InicioPlan")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("ObjetivoMililitros")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ObjetivoVasos")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("VersionDieta")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PacienteId", "FechaDesde", "Id");
+
+                    b.ToTable("VigenciasComplementosPacientes", t =>
+                        {
+                            t.HasCheckConstraint("CK_VigenciaComplementos_Indicaciones", "jsonb_typeof(\"IndicacionesJson\") = 'array'");
+
+                            t.HasCheckConstraint("CK_VigenciaComplementos_Objetivos", "\"ObjetivoMililitros\" > 0 AND \"ObjetivoVasos\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("RegistroDiarioPaciente", b =>
                 {
                     b.Property<int>("Id")
@@ -1407,6 +1790,9 @@ namespace NutriApi.Migrations
                         .HasPrecision(6, 2)
                         .HasColumnType("numeric(6,2)");
 
+                    b.Property<int?>("CalidadSueno")
+                        .HasColumnType("integer");
+
                     b.Property<decimal?>("CinturaCm")
                         .HasPrecision(6, 2)
                         .HasColumnType("numeric(6,2)");
@@ -1417,6 +1803,12 @@ namespace NutriApi.Migrations
 
                     b.Property<bool?>("CumplioPlan")
                         .HasColumnType("boolean");
+
+                    b.Property<int?>("Energia")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Estres")
+                        .HasColumnType("integer");
 
                     b.Property<DateOnly>("Fecha")
                         .HasColumnType("date");
@@ -1431,11 +1823,28 @@ namespace NutriApi.Migrations
                         .HasPrecision(6, 2)
                         .HasColumnType("numeric(6,2)");
 
+                    b.Property<decimal?>("HorasSueno")
+                        .HasColumnType("numeric");
+
                     b.Property<string>("Observaciones")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<string>("ObservacionesBienestar")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("PesoKg")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)");
+
+                    b.Property<int?>("RecuperacionFisica")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("RendimientoDeportivo")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
@@ -1443,7 +1852,22 @@ namespace NutriApi.Migrations
                     b.HasIndex("PacienteId", "Fecha")
                         .IsUnique();
 
-                    b.ToTable("RegistrosDiariosPacientes");
+                    b.ToTable("RegistrosDiariosPacientes", t =>
+                        {
+                            t.HasCheckConstraint("CK_RegistrosDiariosPacientes_CalidadSueno", "\"CalidadSueno\" BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_RegistrosDiariosPacientes_Energia", "\"Energia\" BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_RegistrosDiariosPacientes_Estres", "\"Estres\" BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_RegistrosDiariosPacientes_HorasSueno", "\"HorasSueno\" BETWEEN 0 AND 24");
+
+                            t.HasCheckConstraint("CK_RegistrosDiariosPacientes_PesoKg", "\"PesoKg\" > 0");
+
+                            t.HasCheckConstraint("CK_RegistrosDiariosPacientes_RecuperacionFisica", "\"RecuperacionFisica\" BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_RegistrosDiariosPacientes_RendimientoDeportivo", "\"RendimientoDeportivo\" BETWEEN 1 AND 5");
+                        });
                 });
 
             modelBuilder.Entity("Turno", b =>
@@ -1687,7 +2111,15 @@ namespace NutriApi.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("NutriApp.Models.Alimentos.GrupoNutricional", "GrupoNutricional")
+                        .WithMany()
+                        .HasForeignKey("NutricionistaId", "GrupoNutricionalId")
+                        .HasPrincipalKey("NutricionistaId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Categoria");
+
+                    b.Navigation("GrupoNutricional");
 
                     b.Navigation("Nutricionista");
                 });
@@ -1726,6 +2158,17 @@ namespace NutriApi.Migrations
                 {
                     b.HasOne("Nutricionista", "Nutricionista")
                         .WithMany("GruposEquivalencias")
+                        .HasForeignKey("NutricionistaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Nutricionista");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Alimentos.GrupoNutricional", b =>
+                {
+                    b.HasOne("Nutricionista", "Nutricionista")
+                        .WithMany()
                         .HasForeignKey("NutricionistaId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -1903,6 +2346,21 @@ namespace NutriApi.Migrations
                     b.Navigation("Dieta");
                 });
 
+            modelBuilder.Entity("NutriApp.Models.InteligenciaArtificial.OperacionSeguimientoIA", b =>
+                {
+                    b.HasOne("Nutricionista", null)
+                        .WithMany()
+                        .HasForeignKey("NutricionistaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NutriApp.Models.Usuarios.Paciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("NutriApp.Models.Mensajes.MensajePaciente", b =>
                 {
                     b.HasOne("Nutricionista", "Nutricionista")
@@ -2029,6 +2487,72 @@ namespace NutriApi.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.ComplementosDiaPaciente", b =>
+                {
+                    b.HasOne("NutriApp.Models.Usuarios.Paciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NutriApp.Models.Seguimiento.VigenciaComplementosPaciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId", "VigenciaSuplementacionId")
+                        .HasPrincipalKey("PacienteId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.ConfiguracionSeguimientoDiarioPaciente", b =>
+                {
+                    b.HasOne("NutriApp.Models.Usuarios.Paciente", "Paciente")
+                        .WithOne()
+                        .HasForeignKey("NutriApp.Models.Seguimiento.ConfiguracionSeguimientoDiarioPaciente", "PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Paciente");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.HistorialObjetivoPasos", b =>
+                {
+                    b.HasOne("NutriApp.Models.Usuarios.Paciente", "Paciente")
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Paciente");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.RegistroHidratacionPaciente", b =>
+                {
+                    b.HasOne("NutriApp.Models.Seguimiento.ComplementosDiaPaciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId", "Fecha")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.RegistroPasosPaciente", b =>
+                {
+                    b.HasOne("NutriApp.Models.Usuarios.Paciente", "Paciente")
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Paciente");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.RegistroTomaSuplementoPaciente", b =>
+                {
+                    b.HasOne("NutriApp.Models.Seguimiento.ComplementosDiaPaciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId", "Fecha")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("NutriApp.Models.Seguimiento.SeguimientoSemanalPaciente", b =>
                 {
                     b.HasOne("NutriApp.Models.Usuarios.Paciente", "Paciente")
@@ -2038,6 +2562,15 @@ namespace NutriApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Paciente");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Seguimiento.VigenciaComplementosPaciente", b =>
+                {
+                    b.HasOne("NutriApp.Models.Usuarios.Paciente", null)
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("RegistroDiarioPaciente", b =>

@@ -82,16 +82,8 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                     );
                 }
 
-                await using var transaction =
-                    await _context.Database.BeginTransactionAsync(
-                        IsolationLevel.ReadCommitted,
-                        cancellationToken
-                    );
-
-                await ConcurrenciaDietaPaciente.BloquearPacienteAsync(
-                    _context,
-                    pacienteId,
-                    cancellationToken
+                await using var transaction = await ConcurrenciaDietaPaciente.IniciarTransaccionPacienteAsync(
+                    _context, pacienteId, cancellationToken, IsolationLevel.ReadCommitted
                 );
 
                 // ==================================
@@ -402,7 +394,10 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                 // ==================================
 
                 await _context.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                if (transaction is not null)
+                {
+                    await transaction.CommitAsync(cancellationToken);
+                }
 
                 // ==================================
                 // RESPUESTA

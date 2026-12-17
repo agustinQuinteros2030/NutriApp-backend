@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NutriApi.DTOs.Dietas;
+using NutriApi.Services.RegistroDiario;
 using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Models.Dietas;
@@ -9,10 +10,12 @@ namespace NutriApi.Services.Dietas;
 public class ComplementoDietaService : IComplementoDietaService
 {
     private readonly NutriAppDbContext _context;
+    private readonly TimeProvider _reloj;
 
-    public ComplementoDietaService(NutriAppDbContext context)
+    public ComplementoDietaService(NutriAppDbContext context, TimeProvider? reloj = null)
     {
         _context = context;
+        _reloj = reloj ?? TimeProvider.System;
     }
 
     // ==========================================
@@ -26,11 +29,9 @@ public class ComplementoDietaService : IComplementoDietaService
         GuardarHidratacionDietaDto dto
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
-            _context,
+        return EjecutarConVigenciaAsync(
             nutricionistaId,
             pacienteId,
-            "Dieta no encontrada.",
             () => GuardarHidratacionInternaAsync(
                 nutricionistaId,
                 pacienteId,
@@ -47,11 +48,9 @@ public class ComplementoDietaService : IComplementoDietaService
         GuardarSuplementacionDietaDto dto
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
-            _context,
+        return EjecutarConVigenciaAsync(
             nutricionistaId,
             pacienteId,
-            "Dieta no encontrada.",
             () => GuardarSuplementacionInternaAsync(
                 nutricionistaId,
                 pacienteId,
@@ -68,11 +67,9 @@ public class ComplementoDietaService : IComplementoDietaService
         CrearItemSuplementacionDto dto
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
-            _context,
+        return EjecutarConVigenciaAsync(
             nutricionistaId,
             pacienteId,
-            "Dieta no encontrada.",
             () => AgregarItemSuplementacionInternoAsync(
                 nutricionistaId,
                 pacienteId,
@@ -90,11 +87,9 @@ public class ComplementoDietaService : IComplementoDietaService
         EditarItemSuplementacionDto dto
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
-            _context,
+        return EjecutarConVigenciaAsync(
             nutricionistaId,
             pacienteId,
-            "Dieta no encontrada.",
             () => EditarItemSuplementacionInternoAsync(
                 nutricionistaId,
                 pacienteId,
@@ -112,11 +107,9 @@ public class ComplementoDietaService : IComplementoDietaService
         int itemId
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
-            _context,
+        return EjecutarConVigenciaAsync(
             nutricionistaId,
             pacienteId,
-            "Dieta no encontrada.",
             () => EliminarItemSuplementacionInternoAsync(
                 nutricionistaId,
                 pacienteId,
@@ -125,6 +118,17 @@ public class ComplementoDietaService : IComplementoDietaService
             )
         );
     }
+
+    private Task<ResultadoDieta<T>> EjecutarConVigenciaAsync<T>(int nutricionistaId, int pacienteId, Func<Task<ResultadoDieta<T>>> guardar) =>
+        ConcurrenciaDietaPaciente.EjecutarModificacionAsync(_context, nutricionistaId, pacienteId, "Dieta no encontrada.", async () =>
+        {
+            var resultado = await guardar();
+            if (resultado.Exitoso)
+            {
+                await VigenciasComplementos.RegistrarPlanActualAsync(_context, pacienteId, _reloj);
+            }
+            return resultado;
+        });
 
     // ==========================================
     // OBTENER HIDRATACIÓN
@@ -599,7 +603,7 @@ public class ComplementoDietaService : IComplementoDietaService
     // MAPPERS
     // ==========================================
 
-    private static HidratacionDietaDto MapearHidratacion(HidratacionDieta hidratacion)
+    internal static HidratacionDietaDto MapearHidratacion(HidratacionDieta hidratacion)
     {
         return new HidratacionDietaDto
         {
@@ -615,7 +619,7 @@ public class ComplementoDietaService : IComplementoDietaService
         };
     }
 
-    private static SuplementacionDietaDto MapearSuplementacion(SuplementacionDieta suplementacion)
+    internal static SuplementacionDietaDto MapearSuplementacion(SuplementacionDieta suplementacion)
     {
         return new SuplementacionDietaDto
         {

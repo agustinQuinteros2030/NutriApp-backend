@@ -21,5 +21,9 @@ public enum TipoErrorDieta
 
     ErrorInterno = 3,
 
-    Conflicto = 4
+    Conflicto = 4,
+
+    PrecondicionFallida = 5,
+
+    GuardadoIncierto = 6
 }

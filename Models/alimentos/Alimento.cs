@@ -17,6 +17,8 @@ public class Alimento
 
     public int CategoriaAlimentoId { get; set; }
 
+    public int? GrupoNutricionalId { get; set; }
+
     public string Nombre { get; set; } = string.Empty;
 
     public decimal CantidadBase { get; set; }
@@ -43,6 +45,8 @@ public class Alimento
     public Nutricionista Nutricionista { get; set; } = null!;
 
     public CategoriaAlimento Categoria { get; set; } = null!;
+
+    public GrupoNutricional? GrupoNutricional { get; set; }
 
     public ICollection<EquivalenciaAlimento> Equivalencias { get; set; } = [];
 

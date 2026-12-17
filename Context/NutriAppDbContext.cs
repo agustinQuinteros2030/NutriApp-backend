@@ -48,6 +48,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
     public DbSet<Alimento> Alimentos { get; set; }
 
+    public DbSet<GrupoNutricional> GruposNutricionales { get; set; }
+
     public DbSet<GrupoEquivalencia> GruposEquivalencias { get; set; }
 
     public DbSet<EquivalenciaAlimento> EquivalenciasAlimentos { get; set; }
@@ -81,6 +83,20 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
     // =========================
 
     public DbSet<RegistroDiarioPaciente> RegistrosDiariosPacientes { get; set; }
+
+    public DbSet<RegistroPasosPaciente> RegistrosPasosPacientes { get; set; }
+
+    public DbSet<ConfiguracionSeguimientoDiarioPaciente> ConfiguracionesSeguimientoDiarioPacientes { get; set; }
+
+    public DbSet<HistorialObjetivoPasos> HistorialObjetivosPasos { get; set; }
+
+    public DbSet<VigenciaComplementosPaciente> VigenciasComplementosPacientes { get; set; }
+
+    public DbSet<ComplementosDiaPaciente> ComplementosDiasPacientes { get; set; }
+
+    public DbSet<RegistroHidratacionPaciente> RegistrosHidratacionPacientes { get; set; }
+
+    public DbSet<RegistroTomaSuplementoPaciente> RegistrosTomasSuplementosPacientes { get; set; }
 
     public DbSet<SeguimientoSemanalPaciente> SeguimientosSemanalesPacientes { get; set; }
 
@@ -132,6 +148,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         set;
     }
 
+    public DbSet<OperacionSeguimientoIA> OperacionesSeguimientoIA { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // MUY IMPORTANTE porque usamos Identity
@@ -148,6 +166,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         ConfigurarDecimales(modelBuilder);
 
         ConfigurarSeguimiento(modelBuilder);
+        ConfigurarComplementosSeguimiento(modelBuilder);
 
         ConfigurarNotificaciones(modelBuilder);
 
@@ -169,6 +188,103 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         ConfigurarPlantillasDietaInicializacion(modelBuilder);
 
         ConfigurarOperacionesGeneracionIA(modelBuilder);
+        ConfigurarOperacionesSeguimientoIA(modelBuilder);
+    }
+
+    private static void ConfigurarComplementosSeguimiento(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<VigenciaComplementosPaciente>(vigencia =>
+        {
+            vigencia.HasKey(v => v.Id);
+            vigencia.HasAlternateKey(v => new { v.PacienteId, v.Id });
+            vigencia.HasIndex(v => new { v.PacienteId, v.FechaDesde, v.Id });
+            vigencia.HasOne<Paciente>().WithMany().HasForeignKey(v => v.PacienteId).OnDelete(DeleteBehavior.Restrict);
+            vigencia.Property(v => v.IndicacionesJson).HasColumnType("jsonb");
+            vigencia.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_VigenciaComplementos_Objetivos", "\"ObjetivoMililitros\" > 0 AND \"ObjetivoVasos\" > 0");
+                t.HasCheckConstraint("CK_VigenciaComplementos_Indicaciones", "jsonb_typeof(\"IndicacionesJson\") = 'array'");
+            });
+        });
+
+        modelBuilder.Entity<ComplementosDiaPaciente>(dia =>
+        {
+            dia.HasKey(d => new { d.PacienteId, d.Fecha });
+            dia.HasOne<Paciente>().WithMany().HasForeignKey(d => d.PacienteId).OnDelete(DeleteBehavior.Restrict);
+            dia.HasOne<VigenciaComplementosPaciente>().WithMany().HasForeignKey(d => new { d.PacienteId, d.VigenciaSuplementacionId })
+                .HasPrincipalKey(v => new { v.PacienteId, v.Id }).OnDelete(DeleteBehavior.Restrict);
+            dia.ToTable(t => t.HasCheckConstraint("CK_ComplementosDia_Hidratacion", """
+                ("HidratacionFijada" OR ("ObjetivoMililitros" IS NULL AND "ObjetivoVasos" IS NULL AND NOT "ConsumoCeroDeclarado"))
+                AND ("ObjetivoMililitros" IS NULL OR "ObjetivoMililitros" > 0) AND ("ObjetivoVasos" IS NULL OR "ObjetivoVasos" > 0)
+                """));
+        });
+
+        modelBuilder.Entity<RegistroHidratacionPaciente>(agua =>
+        {
+            agua.HasKey(r => r.Id);
+            agua.Property(r => r.Id).ValueGeneratedNever();
+            agua.HasIndex(r => new { r.PacienteId, r.ClaveIdempotencia }).IsUnique();
+            agua.HasOne<ComplementosDiaPaciente>().WithMany().HasForeignKey(r => new { r.PacienteId, r.Fecha }).OnDelete(DeleteBehavior.Restrict);
+            agua.ToTable(t => t.HasCheckConstraint("CK_RegistroHidratacion_Mililitros", """
+                "Mililitros" BETWEEN 1 AND 10000 AND "MililitrosIniciales" BETWEEN 1 AND 10000
+                """));
+        });
+
+        modelBuilder.Entity<RegistroTomaSuplementoPaciente>(toma =>
+        {
+            toma.HasKey(r => new { r.PacienteId, r.Fecha, r.ItemSuplementacionId });
+            toma.HasOne<ComplementosDiaPaciente>().WithMany().HasForeignKey(r => new { r.PacienteId, r.Fecha }).OnDelete(DeleteBehavior.Restrict);
+            toma.ToTable(t => t.HasCheckConstraint("CK_RegistroToma_Estado", """
+                "Estado" IN (0, 1, 2) AND ("Estado" = 1 OR "FechaEjecucionUtc" IS NULL)
+                """));
+        });
+    }
+
+    private static void ConfigurarOperacionesSeguimientoIA(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<OperacionSeguimientoIA>(operacion =>
+        {
+            operacion.ToTable("OperacionesSeguimientoIA", tabla =>
+            {
+                tabla.HasCheckConstraint("CK_SeguimientoIA_Estado", """
+                    "Estado" IN (1, 2, 3, 4) AND ("Estado" = 1) = ("FechaFinalizacionUtc" IS NULL)
+                    AND "ReservaHastaUtc" > "FechaReservaUtc" AND "FechaFinalizacionUtc" >= "FechaReservaUtc"
+                    AND ("CuentaParaCuota" OR "Estado" = 3)
+                    """);
+                tabla.HasCheckConstraint("CK_SeguimientoIA_Informe", """
+                    ("Estado" = 2 AND "InformeJson" IS NOT NULL AND jsonb_typeof("InformeJson") = 'object'
+                        AND "VersionSemana" IS NOT NULL AND "VersionSemana" > 0)
+                    OR ("Estado" <> 2 AND "InformeJson" IS NULL AND "VersionSemana" IS NULL)
+                    """);
+                tabla.HasCheckConstraint("CK_SeguimientoIA_Periodos", """
+                    EXTRACT(ISODOW FROM "InicioSemana") = 1 AND "HastaAnalizado" BETWEEN "InicioSemana" AND "InicioSemana" + 6
+                    AND "DesdeComparacion" = "InicioSemana" - 7 AND "HastaComparacion" = "HastaAnalizado" - 7
+                    """);
+                tabla.HasCheckConstraint("CK_SeguimientoIA_Huella", "\"HuellaContexto\" ~ '^[0-9A-F]{64}$'");
+            });
+
+            operacion.HasKey(o => o.Id);
+            operacion.Property(o => o.Id).ValueGeneratedNever();
+            operacion.Property(o => o.HuellaContexto).HasMaxLength(64);
+            operacion.Property(o => o.VersionPrompt).HasMaxLength(80);
+            operacion.Property(o => o.Modelo).HasMaxLength(160);
+            operacion.Property(o => o.InformeJson).HasColumnType("jsonb");
+            operacion.HasOne<Paciente>().WithMany().HasForeignKey(o => o.PacienteId).OnDelete(DeleteBehavior.Restrict);
+            operacion.HasOne<Nutricionista>().WithMany().HasForeignKey(o => o.NutricionistaId).OnDelete(DeleteBehavior.Restrict);
+
+            operacion.HasIndex(o => new { o.NutricionistaId, o.PacienteId, o.InicioSemana, o.HuellaContexto })
+                .IsUnique().HasFilter("\"Estado\" IN (1, 2, 4)").HasDatabaseName("UX_SeguimientoIA_HuellaProtegida");
+            operacion.HasIndex(o => new { o.NutricionistaId, o.PacienteId, o.InicioSemana, o.HuellaContexto, o.FechaFinalizacionUtc })
+                .HasFilter("\"Estado\" = 3 AND \"CuentaParaCuota\"").HasDatabaseName("IX_SeguimientoIA_FallasRecientes");
+            operacion.HasIndex(o => new { o.NutricionistaId, o.PacienteId, o.InicioSemana, o.VersionSemana })
+                .IsUnique().HasFilter("\"Estado\" = 2").HasDatabaseName("UX_SeguimientoIA_VersionSemana");
+            operacion.HasIndex(o => new { o.NutricionistaId, o.PacienteId, o.FechaFinalizacionUtc, o.Id })
+                .IsDescending(false, false, true, true).HasFilter("\"Estado\" = 2").HasDatabaseName("IX_SeguimientoIA_Historial");
+            operacion.HasIndex(o => new { o.NutricionistaId, o.FechaReservaUtc })
+                .HasFilter("\"CuentaParaCuota\"").HasDatabaseName("IX_SeguimientoIA_ConsumoNutricionista");
+            operacion.HasIndex(o => o.FechaReservaUtc)
+                .HasFilter("\"CuentaParaCuota\"").HasDatabaseName("IX_SeguimientoIA_ConsumoGlobal");
+        });
     }
 
     private static void ConfigurarSolicitudesCompetencias(ModelBuilder modelBuilder)
@@ -412,6 +528,28 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
     private static void ConfigurarAlimentos(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<GrupoNutricional>(grupo =>
+        {
+            grupo.Property(g => g.Nombre).IsRequired().HasMaxLength(100);
+            grupo.Property(g => g.NombreNormalizado).IsRequired().HasMaxLength(100);
+            grupo.Property(g => g.CodigoInicial).HasMaxLength(30);
+
+            grupo.HasOne(g => g.Nutricionista)
+                .WithMany()
+                .HasForeignKey(g => g.NutricionistaId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            grupo.HasIndex(g => new { g.NutricionistaId, g.NombreNormalizado }).IsUnique();
+            grupo.HasIndex(g => new { g.NutricionistaId, g.CodigoInicial }).IsUnique();
+        });
+
+        modelBuilder.Entity<Alimento>()
+            .HasOne(a => a.GrupoNutricional)
+            .WithMany()
+            .HasForeignKey(a => new { a.NutricionistaId, a.GrupoNutricionalId })
+            .HasPrincipalKey(g => new { g.NutricionistaId, g.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+
         // Nutricionista 1 ---- N Categorias
 
         modelBuilder
@@ -709,6 +847,53 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
     private static void ConfigurarSeguimiento(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<RegistroPasosPaciente>(registro =>
+        {
+            registro.HasKey(r => new { r.PacienteId, r.Fecha });
+            registro.HasOne(r => r.Paciente)
+                .WithMany()
+                .HasForeignKey(r => r.PacienteId)
+                .OnDelete(DeleteBehavior.Restrict);
+            registro.ToTable(t => t.HasCheckConstraint("CK_RegistrosPasosPacientes_Pasos", "\"Pasos\" >= 0"));
+        });
+
+        modelBuilder.Entity<ConfiguracionSeguimientoDiarioPaciente>(configuracion =>
+        {
+            configuracion.HasKey(c => c.PacienteId);
+            configuracion.HasOne(c => c.Paciente)
+                .WithOne()
+                .HasForeignKey<ConfiguracionSeguimientoDiarioPaciente>(c => c.PacienteId)
+                .OnDelete(DeleteBehavior.Restrict);
+            configuracion.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_ConfiguracionDiaria_ObjetivoPasos", "\"ObjetivoDiarioPasos\" >= 0");
+                t.HasCheckConstraint("CK_ConfiguracionDiaria_DiasPesaje", "\"DiasPesaje\" BETWEEN 0 AND 127");
+            });
+        });
+
+        modelBuilder.Entity<HistorialObjetivoPasos>(historial =>
+        {
+            historial.HasKey(h => new { h.PacienteId, h.FechaDesde });
+            historial.HasOne(h => h.Paciente).WithMany().HasForeignKey(h => h.PacienteId).OnDelete(DeleteBehavior.Restrict);
+            historial.ToTable(t => t.HasCheckConstraint("CK_HistorialObjetivosPasos_Objetivo", "\"ObjetivoPasos\" >= 0"));
+        });
+
+        modelBuilder.Entity<RegistroDiarioPaciente>(registro =>
+        {
+            registro.Property(r => r.PesoKg).HasPrecision(6, 2);
+            registro.Property(r => r.ObservacionesBienestar).HasMaxLength(1000);
+            registro.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_RegistrosDiariosPacientes_PesoKg", "\"PesoKg\" > 0");
+                t.HasCheckConstraint("CK_RegistrosDiariosPacientes_HorasSueno", "\"HorasSueno\" BETWEEN 0 AND 24");
+                t.HasCheckConstraint("CK_RegistrosDiariosPacientes_CalidadSueno", "\"CalidadSueno\" BETWEEN 1 AND 5");
+                t.HasCheckConstraint("CK_RegistrosDiariosPacientes_Energia", "\"Energia\" BETWEEN 1 AND 5");
+                t.HasCheckConstraint("CK_RegistrosDiariosPacientes_Estres", "\"Estres\" BETWEEN 1 AND 5");
+                t.HasCheckConstraint("CK_RegistrosDiariosPacientes_RecuperacionFisica", "\"RecuperacionFisica\" BETWEEN 1 AND 5");
+                t.HasCheckConstraint("CK_RegistrosDiariosPacientes_RendimientoDeportivo", "\"RendimientoDeportivo\" BETWEEN 1 AND 5");
+            });
+        });
+
         // ==========================================
         // REGISTRO DIARIO
         // ==========================================

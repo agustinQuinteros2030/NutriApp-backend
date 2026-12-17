@@ -32,6 +32,10 @@ public sealed class ApiPruebasFactory
 
     public const string Audience = "THRESH.Tests.Client";
 
+    public TimeProvider? Reloj { get; init; }
+
+    public Action<IServiceCollection>? ConfigurarServiciosDePrueba { get; init; }
+
     public string ClaveJwt { get; } =
         Convert.ToBase64String(
             RandomNumberGenerator.GetBytes(64)
@@ -93,6 +97,11 @@ public sealed class ApiPruebasFactory
     {
         builder.ConfigureTestServices(servicios =>
         {
+            if (Reloj is not null)
+            {
+                servicios.AddSingleton<TimeProvider>(Reloj);
+            }
+
             // ======================================
             // REEMPLAZAR POSTGRESQL POR INMEMORY
             // ======================================
@@ -160,6 +169,8 @@ public sealed class ApiPruebasFactory
             servicios.AddSingleton<IDataProtectionProvider>(
                 new EphemeralDataProtectionProvider()
             );
+
+            ConfigurarServiciosDePrueba?.Invoke(servicios);
         });
     }
 

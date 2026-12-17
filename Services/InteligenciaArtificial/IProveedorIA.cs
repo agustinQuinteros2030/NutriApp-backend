@@ -27,10 +27,15 @@ public sealed record ResultadoProveedorIA(
 )
 {
     public bool Exitoso => Estado == EstadoProveedorIA.Exito;
+
+    // Solo se marca false cuando el adaptador puede asegurar que no inició el envío.
+    public bool? SolicitudEnviada { get; init; }
 }
 
 public interface IProveedorIA
 {
+    EstadoProveedorIA DisponibilidadLocal => EstadoProveedorIA.Exito;
+
     Task<ResultadoProveedorIA> GenerarAsync(
         SolicitudProveedorIA solicitud,
         CancellationToken cancellationToken = default

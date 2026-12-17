@@ -14,6 +14,8 @@ public class MiPlanComidaDto
 
     public string? Observaciones { get; set; }
 
+    internal ObjetivosPlanNutricional? Objetivos { get; init; }
+
     public PlanTotalesNutricionalesDto Totales { get; set; }
         = new();
 

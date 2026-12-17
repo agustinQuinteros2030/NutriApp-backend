@@ -11,24 +11,14 @@ public class DietaPdfDocument
 {
     private readonly DietaPdfDatos _datos;
 
-    private const string VerdeOscuro = "#10130F";
-
-    private const string Verde = "#C8FF00";
-
-    private const string VerdeClaro = "#1A2310";
-
-    private const string Fondo = "#151815";
-
-    private const string Texto = "#F1F4EC";
-
-    private const string TextoSecundario = "#ADB5A5";
-
-    private const string Borde = "#303A29";
-
-    // Paleta inspirada en la referencia: negro grafito + lima neón.
-    private const string FondoPagina = "#090B09";
-
-    private const string Tarjeta = "#121512";
+    private const string FondoPagina = "#101113";
+    private const string Tarjeta = "#191A1E";
+    private const string Fondo = "#222329";
+    private const string FondoDestacado = "#302027";
+    private const string Acento = "#FF7079";
+    private const string Texto = "#F4F4F5";
+    private const string TextoSecundario = "#BFC1C9";
+    private const string Borde = "#3D3F48";
 
     public DietaPdfDocument(DietaPdfDatos datos)
     {
@@ -43,7 +33,8 @@ public class DietaPdfDocument
             {
                 page.Size(PageSizes.A4);
 
-                page.Margin(30);
+                page.MarginHorizontal(30);
+                page.MarginVertical(26);
 
                 page.PageColor(FondoPagina);
 
@@ -52,10 +43,10 @@ public class DietaPdfDocument
                 page.Header().Element(ConstruirEncabezado);
 
                 page.Content()
-                    .PaddingVertical(16)
+                    .PaddingVertical(12)
                     .Column(columna =>
                     {
-                        columna.Spacing(14);
+                        columna.Spacing(10);
 
                         columna.Item().Element(ConstruirResumen);
 
@@ -69,16 +60,14 @@ public class DietaPdfDocument
                             columna.Item().Element(ConstruirSuplementacion);
                         }
 
-                        foreach (var comida in _datos.Plan.Comidas)
-                        {
-                            columna
-                                .Item()
-                                .Element(contenedor => ConstruirComida(contenedor, comida));
-                        }
-
                         if (!string.IsNullOrWhiteSpace(_datos.Plan.ObservacionesGenerales))
                         {
                             columna.Item().Element(ConstruirObservaciones);
+                        }
+
+                        foreach (var comida in _datos.Plan.Comidas)
+                        {
+                            columna.Item().Element(contenedor => ConstruirComida(contenedor, comida));
                         }
                     });
 
@@ -122,37 +111,25 @@ public class DietaPdfDocument
     private void ConstruirEncabezado(IContainer container)
     {
         container
-            .Background(VerdeOscuro)
-            .BorderBottom(3)
-            .BorderColor(Verde)
-            .Padding(18)
+            .Background(Tarjeta)
+            .BorderBottom(2)
+            .BorderColor(Acento)
+            .PaddingHorizontal(14)
+            .PaddingVertical(9)
             .Row(fila =>
             {
                 fila.RelativeItem()
+                    .PaddingRight(12)
                     .Column(columna =>
                     {
-                        columna
-                            .Item()
-                            .Text("NUTRIPOWER · PLAN PERSONALIZADO")
-                            .FontSize(9)
-                            .SemiBold()
-                            .FontColor(Verde);
-
-                        columna
-                            .Item()
-                            .PaddingTop(3)
-                            .Text("PLAN NUTRICIONAL")
-                            .FontSize(14)
-                            .SemiBold()
-                            .FontColor(Texto);
-
-                        columna
-                            .Item()
-                            .PaddingTop(3)
-                            .Text(_datos.NombrePaciente.ToUpperInvariant())
-                            .FontSize(23)
-                            .Bold()
-                            .FontColor(Verde);
+                        columna.Spacing(3);
+                        columna.Item().Text(texto =>
+                        {
+                            texto.DefaultTextStyle(estilo => estilo.FontSize(9));
+                            texto.Span("THRESH").Bold().FontColor(Acento);
+                            texto.Span(" · PLAN NUTRICIONAL").SemiBold().FontColor(TextoSecundario);
+                        });
+                        columna.Item().Text(_datos.NombrePaciente).FontSize(17).Bold();
                     });
 
                 fila.AutoItem()
@@ -160,7 +137,7 @@ public class DietaPdfDocument
                     .Text($"VERSIÓN {_datos.Plan.Version}")
                     .FontSize(9)
                     .SemiBold()
-                    .FontColor(Verde);
+                    .FontColor(Acento);
             });
     }
 
@@ -174,12 +151,12 @@ public class DietaPdfDocument
             .Border(1)
             .BorderColor(Borde)
             .Background(Fondo)
-            .Padding(14)
+            .Padding(12)
             .Column(columna =>
             {
-                columna.Spacing(7);
+                columna.Spacing(5);
 
-                columna.Item().Text(_datos.Plan.Nombre).FontSize(16).Bold().FontColor(Verde);
+                columna.Item().Text(_datos.Plan.Nombre).FontSize(16).Bold();
 
                 if (!string.IsNullOrWhiteSpace(_datos.Plan.Descripcion))
                 {
@@ -200,6 +177,11 @@ public class DietaPdfDocument
                     );
 
                 columna.Item().PaddingTop(5).Element(ConstruirTotales);
+                var objetivos = FormatearObjetivos(_datos.Plan.Objetivos);
+                if (objetivos is not null)
+                {
+                    columna.Item().Text($"Objetivos diarios · {objetivos}").FontSize(9).FontColor(TextoSecundario);
+                }
             });
     }
 
@@ -208,8 +190,8 @@ public class DietaPdfDocument
         var totales = _datos.Plan.Totales;
 
         container
-            .Background(VerdeClaro)
-            .Padding(10)
+            .Background(FondoDestacado)
+            .Padding(8)
             .Row(fila =>
             {
                 CrearMetrica(fila, FormatearNumero(totales.Calorias), "kcal");
@@ -228,7 +210,7 @@ public class DietaPdfDocument
             .AlignCenter()
             .Column(columna =>
             {
-                columna.Item().AlignCenter().Text(valor).Bold().FontSize(14).FontColor(Verde);
+                columna.Item().AlignCenter().Text(valor).Bold().FontSize(14).FontColor(Acento);
 
                 columna.Item().AlignCenter().Text(label).FontSize(8).FontColor(TextoSecundario);
             });
@@ -241,6 +223,7 @@ public class DietaPdfDocument
     private void ConstruirComida(IContainer container, MiPlanComidaDto comida)
     {
         container
+            .EnsureSpace(86)
             .Border(1)
             .BorderColor(Borde)
             .Background(Tarjeta)
@@ -248,31 +231,37 @@ public class DietaPdfDocument
             {
                 columna
                     .Item()
-                    .Background(VerdeOscuro)
-                    .BorderLeft(3)
-                    .BorderColor(Verde)
-                    .Padding(10)
+                    .Background(Fondo)
+                    .BorderLeft(2)
+                    .BorderColor(Acento)
+                    .Padding(8)
                     .Row(fila =>
                     {
-                        fila.RelativeItem()
+                        fila.RelativeItem().PaddingRight(8)
                             .Text(comida.Nombre)
                             .FontSize(15)
                             .Bold()
                             .FontColor(Colors.White);
 
-                        fila.AutoItem().Text(comida.Tipo).FontSize(9).FontColor(Verde);
+                        fila.AutoItem().Text(comida.Tipo).FontSize(9).FontColor(TextoSecundario);
                     });
 
                 columna
                     .Item()
-                    .Padding(12)
+                    .Padding(10)
                     .Column(contenido =>
                     {
-                        contenido.Spacing(10);
+                        contenido.Spacing(8);
 
                         if (!string.IsNullOrWhiteSpace(comida.Observaciones))
                         {
                             contenido.Item().Text(comida.Observaciones).FontColor(TextoSecundario);
+                        }
+
+                        var objetivos = FormatearObjetivos(comida.Objetivos);
+                        if (objetivos is not null)
+                        {
+                            contenido.Item().Text($"Objetivos · {objetivos}").FontSize(9).FontColor(TextoSecundario);
                         }
 
                         foreach (var seccion in comida.Secciones)
@@ -285,11 +274,11 @@ public class DietaPdfDocument
 
     private void ConstruirSeccion(IContainer container, MiPlanSeccionDto seccion)
     {
-        container.Column(columna =>
+        container.EnsureSpace(58).Column(columna =>
         {
             columna.Spacing(7);
 
-            columna.Item().Text(seccion.Nombre).SemiBold().FontSize(11).FontColor(Verde);
+            columna.Item().Text(seccion.Nombre).SemiBold().FontSize(11).FontColor(Acento);
 
             if (!string.IsNullOrWhiteSpace(seccion.Observaciones))
             {
@@ -306,65 +295,62 @@ public class DietaPdfDocument
     private void ConstruirOpcion(IContainer container, MiPlanOpcionDto opcion)
     {
         container
-            .PreventPageBreak()
+            .EnsureSpace(60)
             .Border(1)
-            .BorderColor(opcion.EsPredeterminada ? Verde : Borde)
-            .Background(opcion.EsPredeterminada ? VerdeClaro : Fondo)
-            .Padding(10)
-            .Column(columna =>
+            .BorderColor(opcion.EsPredeterminada ? Acento : Borde)
+            .Background(opcion.EsPredeterminada ? FondoDestacado : Fondo)
+            .Padding(8)
+            .Decoration(decoracion =>
             {
-                columna.Spacing(6);
+                decoracion.Before().Row(fila =>
+                {
+                    fila.RelativeItem().PaddingRight(8).Text(opcion.Nombre).SemiBold();
 
-                columna
-                    .Item()
-                    .Row(fila =>
+                    if (opcion.EsPredeterminada)
                     {
-                        fila.RelativeItem().Text(opcion.Nombre).SemiBold().FontColor(Texto);
+                        fila.AutoItem()
+                            .Text("MENÚ PRINCIPAL")
+                            .FontSize(8)
+                            .SemiBold()
+                            .FontColor(Acento);
+                    }
+                });
 
-                        if (opcion.EsPredeterminada)
-                        {
-                            fila.AutoItem()
-                                .Text("MENÚ PRINCIPAL")
-                                .FontSize(8)
-                                .SemiBold()
-                                .FontColor(Verde);
-                        }
-                    });
-
-                if (!string.IsNullOrWhiteSpace(opcion.Observaciones))
+                decoracion.Content().Column(columna =>
                 {
-                    columna
-                        .Item()
-                        .Text(opcion.Observaciones)
-                        .FontSize(9)
-                        .FontColor(TextoSecundario);
-                }
+                    if (!string.IsNullOrWhiteSpace(opcion.Observaciones))
+                    {
+                        columna.Item().PaddingTop(5)
+                            .Text(opcion.Observaciones).FontSize(9).FontColor(TextoSecundario);
+                    }
 
-                foreach (var item in opcion.Items)
-                {
-                    columna.Item().Element(c => ConstruirItem(c, item));
-                }
+                    foreach (var item in opcion.Items)
+                    {
+                        columna.Item().PaddingTop(4).Element(c => ConstruirItem(c, item));
+                    }
+                });
             });
     }
 
     private void ConstruirItem(IContainer container, MiPlanItemDto item)
     {
         container
-            .PaddingVertical(3)
+            .EnsureSpace(25)
+            .PaddingVertical(2)
             .Column(columna =>
             {
                 columna
                     .Item()
                     .Row(fila =>
                     {
-                        fila.RelativeItem().Text(item.Alimento).SemiBold();
+                        fila.RelativeItem().PaddingRight(8).Text(item.Alimento).SemiBold();
 
                         fila.AutoItem()
                             .Text(
                                 $"{FormatearNumero(item.Cantidad)} {FormatearUnidad(item.UnidadMedida)}"
                             )
                             .SemiBold()
-                            .FontColor(Verde);
+                            .FontColor(Acento);
                     });
 
                 if (!string.IsNullOrWhiteSpace(item.Indicaciones))
@@ -380,7 +366,7 @@ public class DietaPdfDocument
                         .Text("Equivalencias")
                         .FontSize(8)
                         .SemiBold()
-                        .FontColor(Verde);
+                        .FontColor(Acento);
 
                     foreach (var alternativa in item.Alternativas)
                     {
@@ -408,13 +394,14 @@ public class DietaPdfDocument
         var hidratacion = _datos.Plan.Hidratacion!;
 
         container
-            .Background(VerdeClaro)
+            .EnsureSpace(44)
+            .Background(Fondo)
             .Border(1)
             .BorderColor(Borde)
-            .Padding(12)
+            .Padding(9)
             .Column(columna =>
             {
-                columna.Item().Text("HIDRATACIÓN").Bold().FontSize(13).FontColor(Verde);
+                columna.Item().Text("HIDRATACIÓN").Bold().FontSize(11).FontColor(Acento);
 
                 var pauta = new List<string>();
                 if (hidratacion.MililitrosDiarios.HasValue)
@@ -444,15 +431,16 @@ public class DietaPdfDocument
         var suplementacion = _datos.Plan.Suplementacion!;
 
         container
-            .Background(VerdeClaro)
+            .EnsureSpace(48)
+            .Background(Fondo)
             .Border(1)
             .BorderColor(Borde)
-            .Padding(12)
+            .Padding(9)
             .Column(columna =>
             {
-                columna.Spacing(5);
+                columna.Spacing(4);
 
-                columna.Item().Text("SUPLEMENTACIÓN").Bold().FontSize(13).FontColor(Verde);
+                columna.Item().Text("SUPLEMENTACIÓN").Bold().FontSize(11).FontColor(Acento);
 
                 if (!string.IsNullOrWhiteSpace(suplementacion.ObservacionesGenerales))
                 {
@@ -499,12 +487,14 @@ public class DietaPdfDocument
     private void ConstruirObservaciones(IContainer container)
     {
         container
-            .BorderTop(1)
+            .EnsureSpace(40)
+            .Background(Tarjeta)
+            .BorderLeft(2)
             .BorderColor(Borde)
-            .PaddingTop(10)
+            .Padding(9)
             .Column(columna =>
             {
-                columna.Item().Text("INDICACIONES GENERALES").Bold().FontColor(Verde);
+                columna.Item().Text("INDICACIONES GENERALES").Bold().FontColor(Acento);
 
                 columna.Item().PaddingTop(4).Text(_datos.Plan.ObservacionesGenerales!);
             });
@@ -513,6 +503,26 @@ public class DietaPdfDocument
     // ==========================================
     // FORMATOS
     // ==========================================
+
+    private static string? FormatearObjetivos(ObjetivosPlanNutricional? objetivos)
+    {
+        if (objetivos is null)
+        {
+            return null;
+        }
+
+        (decimal? Cantidad, string Unidad)[] valores =
+        [
+            (objetivos.Calorias, "kcal"),
+            (objetivos.Proteinas, "g de proteínas"),
+            (objetivos.Carbohidratos, "g de carbohidratos"),
+            (objetivos.Grasas, "g de grasas")
+        ];
+        var definidos = valores.Where(v => v.Cantidad.HasValue)
+            .Select(v => $"{FormatearNumero(v.Cantidad)} {v.Unidad}")
+            .ToArray();
+        return definidos.Length == 0 ? null : string.Join(" · ", definidos);
+    }
 
     private static string FormatearNumero(decimal? numero)
     {
