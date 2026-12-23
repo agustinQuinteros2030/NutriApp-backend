@@ -55,17 +55,7 @@ public sealed class RecordatorioCuotaWorker
                 }
                 catch (PostgresException ex)
                 {
-                    _logger.LogError(
-                        "Error PostgreSQL en el worker de recordatorios. "
-                        + "SQLState: {SqlState}. "
-                        + "Tabla: {Tabla}. "
-                        + "Columna: {Columna}. "
-                        + "Restricción: {Restriccion}.",
-                        ex.SqlState,
-                        ex.TableName,
-                        ex.ColumnName,
-                        ex.ConstraintName
-                    );
+                    _logger.LogError("Error PostgreSQL en recordatorios. SQLSTATE {SqlState}.", ex.SqlState);
                 }
                 catch (Exception ex)
                 {

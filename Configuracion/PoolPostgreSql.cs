@@ -11,6 +11,8 @@ internal static class PoolPostgreSql
     {
         var conexion = new NpgsqlConnectionStringBuilder(cadena)
         {
+            IncludeErrorDetail = false,
+            LogParameters = false,
             Pooling = true,
             MinPoolSize = 0,
             ConnectionIdleLifetime = 30

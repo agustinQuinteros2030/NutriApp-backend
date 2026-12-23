@@ -20,9 +20,10 @@ public class GestionCobrosService : IGestionCobrosService
     // DASHBOARD FINANCIERO
     // ==========================================
     public async Task<ResultadoPago<DashboardCobrosDto>> ObtenerDashboardAsync(
-       int nutricionistaId,
-       DateOnly? periodo = null
-   )
+        int nutricionistaId,
+        DateOnly? periodo = null,
+        CancellationToken cancellationToken = default
+    )
     {
         var hoy = ObtenerHoy();
 
@@ -68,7 +69,7 @@ public class GestionCobrosService : IGestionCobrosService
 
                 PagosSinMonto = g.Count(p => !p.Monto.HasValue),
             })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         var ingresosPorMes = pagosAgrupados.ToDictionary(
             p => new DateOnly(p.Anio, p.Mes, 1),
@@ -111,7 +112,7 @@ public class GestionCobrosService : IGestionCobrosService
         // ==========================================
 
         var dashboard = await ConsultarResumenCuotas(nutricionistaId, mes, hoy)
-            .SingleOrDefaultAsync() ?? new DashboardCobrosDto();
+            .SingleOrDefaultAsync(cancellationToken) ?? new DashboardCobrosDto();
 
         var ingresoPeriodo = ingresos[^1];
         dashboard.Periodo = mes;
@@ -171,13 +172,14 @@ public class GestionCobrosService : IGestionCobrosService
     public async Task<ResultadoPago<List<DeudorPacienteDto>>> ObtenerDeudoresAsync(
         int nutricionistaId,
         string? buscar = null,
-        bool? activo = null
+        bool? activo = null,
+        CancellationToken cancellationToken = default
     )
     {
         var hoy = ObtenerHoy();
 
         var pendientes = await ConsultarCuotasPendientes(nutricionistaId, buscar, activo, hoy)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         var deudores = pendientes
             .GroupBy(c => c.PacienteId)
@@ -234,7 +236,8 @@ public class GestionCobrosService : IGestionCobrosService
 
     public async Task<ResultadoPago<List<CuotaPendienteCobroDto>>> ObtenerVencimientosAsync(
         int nutricionistaId,
-        int dias = 7
+        int dias = 7,
+        CancellationToken cancellationToken = default
     )
     {
         if (dias < 1 || dias > 90)
@@ -252,7 +255,7 @@ public class GestionCobrosService : IGestionCobrosService
             .OrderBy(c => c.FechaVencimiento)
             .ThenBy(c => c.CuotaId)
             .Select(c => MapearCuota(c))
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         return Exito(cuotas);
     }
@@ -266,7 +269,8 @@ public class GestionCobrosService : IGestionCobrosService
         DateOnly? periodo = null,
         string? buscar = null,
         bool? activo = null,
-        string? estado = null
+        string? estado = null,
+        CancellationToken cancellationToken = default
     )
     {
         var hoy = ObtenerHoy();
@@ -291,7 +295,7 @@ public class GestionCobrosService : IGestionCobrosService
         // PACIENTES Y CUOTAS DEL PERÍODO
         // ==========================================
 
-        var filas = await ConsultarGestionMensual(nutricionistaId, mes, hoy).ToListAsync();
+        var filas = await ConsultarGestionMensual(nutricionistaId, mes, hoy).ToListAsync(cancellationToken);
 
         // ==========================================
         // RESUMEN FINANCIERO DEL PERÍODO

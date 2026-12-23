@@ -8,6 +8,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/nutricionista/calendario")]
 [Authorize(Roles = "Nutricionista")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class CalendarioController : ControllerBase
 {
     private readonly ICalendarioService _calendarioService;

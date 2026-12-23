@@ -16,7 +16,10 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
         _context = context;
     }
 
-    public async Task<DashboardNutricionistaDto> ObtenerAsync(int nutricionistaId)
+    public async Task<DashboardNutricionistaDto> ObtenerAsync(
+        int nutricionistaId,
+        CancellationToken cancellationToken = default
+    )
     {
         var hoy = ObtenerFechaActualArgentina();
 
@@ -44,7 +47,7 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
                     p.Activo && p.PasswordHash == null
                 ),
             })
-            .SingleOrDefaultAsync(); ;
+            .SingleOrDefaultAsync(cancellationToken); ;
 
         var totalPacientes = resumenPacientes?.Total ?? 0;
 
@@ -81,7 +84,7 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
                     d.Estado == EstadoDieta.Archivada
                 ),
             })
-            .SingleOrDefaultAsync();
+            .SingleOrDefaultAsync(cancellationToken);
 
         var dietasBorrador = resumenDietas?.Borradores ?? 0;
 
@@ -110,7 +113,7 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             );
 
         var cantidadSeguimientosPendientes =
-            await seguimientosPendientesQuery.CountAsync();
+            await seguimientosPendientesQuery.CountAsync(cancellationToken);
 
         /*
          * Para la lista del dashboard mostramos
@@ -137,7 +140,7 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
 
                 FechaRespuesta = s.FechaRespuesta,
             })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         // ======================================
         // ESTADO ACTUAL DE COBROS POR PACIENTE
@@ -167,10 +170,10 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
                     })
                     .First()
             )
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         var cuotas = await ConsultarVencimientosPorPaciente(nutricionistaId)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         // Incluso una cuota anulada identifica al paciente como usuario
         // del nuevo sistema: no se recuperan vencimientos históricos.
@@ -310,7 +313,7 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
 
                 FechaCreacion = p.FechaCreacion,
             })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         // ======================================
         // RESPUESTA

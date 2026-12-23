@@ -532,14 +532,7 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
         }
         catch (Exception ex)
         {
-            _logger.LogError(
-                ex,
-                "No se pudo notificar la solicitud de competencia {SolicitudId} "
-                    + "al usuario {UsuarioId}. Tipo: {TipoNotificacion}.",
-                solicitudId,
-                destinatarioId,
-                tipo
-            );
+            _logger.LogError("No se pudo notificar la solicitud de competencia. Tipo de error {TipoError}.", ex.GetType().Name);
         }
     }
 

@@ -9,6 +9,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/nutricionista/cobros")]
 [Authorize(Roles = "Nutricionista")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class GestionCobrosController : ControllerBase
 {
     private readonly IGestionCobrosService _service;
@@ -27,7 +28,7 @@ public class GestionCobrosController : ControllerBase
     [HttpGet("dashboard")]
     public Task<IActionResult> ObtenerDashboard([FromQuery] DateOnly? periodo = null)
     {
-        return EjecutarAsync(id => _service.ObtenerDashboardAsync(id, periodo));
+        return EjecutarAsync(id => _service.ObtenerDashboardAsync(id, periodo, HttpContext.RequestAborted));
     }
 
     // ==========================================
@@ -40,7 +41,7 @@ public class GestionCobrosController : ControllerBase
         [FromQuery] bool? activo = null
     )
     {
-        return EjecutarAsync(id => _service.ObtenerDeudoresAsync(id, buscar, activo));
+        return EjecutarAsync(id => _service.ObtenerDeudoresAsync(id, buscar, activo, HttpContext.RequestAborted));
     }
 
     // ==========================================
@@ -50,7 +51,7 @@ public class GestionCobrosController : ControllerBase
     [HttpGet("vencimientos")]
     public Task<IActionResult> ObtenerVencimientos([FromQuery] int dias = 7)
     {
-        return EjecutarAsync(id => _service.ObtenerVencimientosAsync(id, dias));
+        return EjecutarAsync(id => _service.ObtenerVencimientosAsync(id, dias, HttpContext.RequestAborted));
     }
 
     // ==========================================
@@ -66,7 +67,7 @@ public class GestionCobrosController : ControllerBase
     )
     {
         return EjecutarAsync(id =>
-            _service.ObtenerPacientesMensualAsync(id, periodo, buscar, activo, estado)
+            _service.ObtenerPacientesMensualAsync(id, periodo, buscar, activo, estado, HttpContext.RequestAborted)
         );
     }
 

@@ -77,9 +77,6 @@ public class AuthService : IAuthService
                 scope.ServiceProvider
                     .GetRequiredService<ITokenService>();
 
-            await using var transaction =
-                await context.Database.BeginTransactionAsync();
-
             // ======================================
             // VALIDAR EMAIL
             // ======================================
@@ -123,6 +120,9 @@ public class AuthService : IAuthService
 
                 FechaCreacion = DateTime.UtcNow,
             };
+
+            await using var transaction =
+                await context.Database.BeginTransactionAsync();
 
             var resultadoCreacion =
                 await userManager.CreateAsync(
@@ -376,11 +376,7 @@ public class AuthService : IAuthService
 
         try
         {
-            _logger.LogInformation(
-                "Verificando catálogo del nutricionista "
-                + "{NutricionistaId}.",
-                nutricionistaId
-            );
+            _logger.LogInformation("Verificando catálogo.");
 
             await using var scope =
                 _scopeFactory.CreateAsyncScope();
@@ -395,12 +391,11 @@ public class AuthService : IAuthService
                 );
 
             _logger.LogInformation(
-                "Catálogo del nutricionista {NutricionistaId}. "
+                "Catálogo inicial. "
                 + "Estado: {Estado}. Versión: {Version}. "
                 + "Categorías creadas: {Categorias}. "
                 + "Alimentos creados: {Alimentos}. "
                 + "Tiempo: {TiempoMs} ms.",
-                nutricionistaId,
                 resultado.Estado,
                 resultado.Version,
                 resultado.Categorias,
@@ -410,12 +405,7 @@ public class AuthService : IAuthService
         }
         catch (Exception ex)
         {
-            _logger.LogError(
-                ex,
-                "No se pudo inicializar el catálogo "
-                + "del nutricionista {NutricionistaId}.",
-                nutricionistaId
-            );
+            _logger.LogError("No se pudo inicializar el catálogo. Tipo de error {TipoError}.", ex.GetType().Name);
         }
     }
 
@@ -428,11 +418,7 @@ public class AuthService : IAuthService
 
         try
         {
-            _logger.LogInformation(
-                "Verificando plantillas iniciales del nutricionista "
-                + "{NutricionistaId}.",
-                nutricionistaId
-            );
+            _logger.LogInformation("Verificando plantillas iniciales.");
 
             await using var scope =
                 _scopeFactory.CreateAsyncScope();
@@ -450,10 +436,9 @@ public class AuthService : IAuthService
                 || resultado.Estado == EstadoCargaPlantillas.YaInicializadas)
             {
                 _logger.LogInformation(
-                    "Plantillas del nutricionista {NutricionistaId}. "
+                    "Plantillas iniciales. "
                     + "Estado: {Estado}. Versión: {Version}. "
                     + "Cantidad: {Cantidad}. Tiempo: {TiempoMs} ms.",
-                    nutricionistaId,
                     resultado.Estado,
                     resultado.Version,
                     resultado.Cantidad,
@@ -462,24 +447,12 @@ public class AuthService : IAuthService
             }
             else
             {
-                _logger.LogWarning(
-                    "Inicialización de plantillas pendiente "
-                    + "para el nutricionista {NutricionistaId}. "
-                    + "Estado: {Estado}. Motivo: {Mensaje}.",
-                    nutricionistaId,
-                    resultado.Estado,
-                    resultado.Mensaje
-                );
+                _logger.LogWarning("Inicialización de plantillas pendiente. Estado {Estado}.", resultado.Estado);
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(
-                ex,
-                "No se pudieron inicializar las plantillas "
-                + "del nutricionista {NutricionistaId}.",
-                nutricionistaId
-            );
+            _logger.LogError("No se pudieron inicializar las plantillas. Tipo de error {TipoError}.", ex.GetType().Name);
         }
     }
 

@@ -45,13 +45,22 @@ public interface ITurnoService
     // NUTRICIONISTA - PRÓXIMOS
     // ==========================================
 
-    Task<ResultadoTurno<List<TurnoDto>>> ObtenerProximosNutricionistaAsync(int nutricionistaId);
+    Task<ResultadoTurno<List<TurnoDto>>> ObtenerProximosNutricionistaAsync(
+        int nutricionistaId,
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
+    );
 
     // ==========================================
     // NUTRICIONISTA - TURNOS DE UN PACIENTE
     // ==========================================
 
-    Task<ResultadoTurno<List<TurnoDto>>> ObtenerPacienteAsync(int nutricionistaId, int pacienteId);
+    Task<ResultadoTurno<List<TurnoDto>>> ObtenerPacienteAsync(
+        int nutricionistaId,
+        int pacienteId,
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
+    );
 
     // ==========================================
     // NUTRICIONISTA - DETALLE
@@ -60,18 +69,26 @@ public interface ITurnoService
     Task<ResultadoTurno<TurnoDto>> ObtenerDetalleAsync(
         int nutricionistaId,
         int pacienteId,
-        int turnoId
+        int turnoId,
+        CancellationToken cancellationToken = default
     );
 
     // ==========================================
     // PACIENTE - MIS TURNOS
     // ==========================================
 
-    Task<ResultadoTurno<List<TurnoDto>>> ObtenerPropiosAsync(int pacienteId);
+    Task<ResultadoTurno<List<TurnoDto>>> ObtenerPropiosAsync(
+        int pacienteId,
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
+    );
 
     // ==========================================
     // PACIENTE - PRÓXIMO TURNO
     // ==========================================
 
-    Task<ResultadoTurno<ProximoTurnoDto?>> ObtenerProximoPacienteAsync(int pacienteId);
+    Task<ResultadoTurno<ProximoTurnoDto?>> ObtenerProximoPacienteAsync(
+        int pacienteId,
+        CancellationToken cancellationToken = default
+    );
 }

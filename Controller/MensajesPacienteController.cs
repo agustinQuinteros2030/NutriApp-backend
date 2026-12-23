@@ -36,14 +36,17 @@ public class MensajesPacienteController : ControllerBase
 
     [HttpGet("pacientes/{pacienteId:int}/mensajes")]
     [Authorize(Roles = Roles.Nutricionista)]
-    public async Task<IActionResult> ObtenerPaciente(int pacienteId)
+    public async Task<IActionResult> ObtenerPaciente(
+        int pacienteId,
+        [FromQuery] PaginacionOpcional? paginacion = null
+    )
     {
         var nutricionistaId = ObtenerUsuarioIdActual();
 
         var resultado = await _service.ObtenerPacienteAsync(
             nutricionistaId,
             pacienteId,
-            HttpContext.RequestAborted
+            HttpContext.RequestAborted, paginacion
         );
 
         return ConvertirResultado(resultado);
@@ -81,11 +84,13 @@ public class MensajesPacienteController : ControllerBase
 
     [HttpGet("paciente/mensajes")]
     [Authorize(Roles = Roles.Paciente)]
-    public async Task<IActionResult> ObtenerPropios()
+    public async Task<IActionResult> ObtenerPropios(
+        [FromQuery] PaginacionOpcional? paginacion = null
+    )
     {
         var pacienteId = ObtenerUsuarioIdActual();
 
-        var resultado = await _service.ObtenerPropiosAsync(pacienteId, HttpContext.RequestAborted);
+        var resultado = await _service.ObtenerPropiosAsync(pacienteId, HttpContext.RequestAborted, paginacion);
 
         return ConvertirResultado(resultado);
     }

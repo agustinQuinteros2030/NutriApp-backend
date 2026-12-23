@@ -44,6 +44,7 @@ public partial class AutorizacionHttpTests
         Assert.Equal(HttpStatusCode.Created, alta.StatusCode);
         Assert.NotNull(alta.Headers.Location);
         Assert.False(alta.Headers.ETag!.IsWeak);
+        Assert.True(alta.Headers.CacheControl?.NoStore);
         var editor = (await alta.Content.ReadFromJsonAsync<DietaEditorDto>())!;
         Assert.Equal("Borrador", editor.Dieta.Estado);
         Assert.Equal(2, editor.Dieta.Version);
@@ -55,6 +56,7 @@ public partial class AutorizacionHttpTests
         using var lectura = await cliente.GetAsync(alta.Headers.Location);
         Assert.Equal(HttpStatusCode.OK, lectura.StatusCode);
         Assert.Equal(alta.Headers.ETag, lectura.Headers.ETag);
+        Assert.True(lectura.Headers.CacheControl?.NoStore);
 
         var incompleta = dto with
         {
@@ -68,6 +70,35 @@ public partial class AutorizacionHttpTests
         Assert.Contains(parcial.Advertencias, a => a.Codigo == "MenuSinAlimentos");
         using var altaIncompleta = await cliente.PostAsJsonAsync(ruta, incompleta);
         Assert.Equal(HttpStatusCode.BadRequest, altaIncompleta.StatusCode);
+    }
+
+    [Fact]
+    public async Task EditorDietas_CombinaAlimentosRepetidosConUnoNuevoSinCambiarIds()
+    {
+        await using var factory = new ApiPruebasFactory();
+        var e = await CrearEscenarioAsync(factory);
+        var (actual, nuevo) = await CrearCatalogoEditorAsync(factory, e.NutricionistaId);
+        using var cliente = CrearCliente(factory, e.TokenNutricionista);
+        using var alta = await cliente.PostAsJsonAsync(
+            $"/api/pacientes/{e.PacienteId}/dietas/editor", SolicitudEditor(actual, actual)
+        );
+        Assert.Equal(HttpStatusCode.Created, alta.StatusCode);
+        var original = (await alta.Content.ReadFromJsonAsync<DietaEditorDto>())!;
+        var dto = ConvertirSolicitudEditor(original);
+        var comida = dto.Comidas![0]!;
+        var segundo = comida.Menus![1]!;
+        var item = segundo.Items![0]!;
+        var cambio = segundo with { Items = [item with { AlimentoId = nuevo }] };
+        var editada = dto with { Comidas = [comida with { Menus = [comida.Menus[0], cambio] }] };
+        using var respuesta = await EnviarGuardadoEditorAsync(
+            cliente, alta.Headers.Location!, alta.Headers.ETag!.ToString(), editada
+        );
+        Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        var guardada = (await respuesta.Content.ReadFromJsonAsync<DietaEditorDto>())!;
+        var menus = guardada.Comidas[0].Menus;
+        Assert.Equal(actual, menus[0].Items[0].AlimentoId);
+        Assert.Equal(nuevo, menus[1].Items[0].AlimentoId);
+        Assert.Equal(item.Id, menus[1].Items[0].Id);
     }
 
     [Fact]

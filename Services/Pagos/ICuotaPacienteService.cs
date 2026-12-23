@@ -12,13 +12,16 @@ public interface ICuotaPacienteService
 
     Task<ResultadoPago<List<CuotaPacienteDto>>> ObtenerTodasAsync(
         int nutricionistaId,
-        int pacienteId
+        int pacienteId,
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
     );
 
     Task<ResultadoPago<CuotaPacienteDto>> ObtenerPorIdAsync(
         int nutricionistaId,
         int pacienteId,
-        int cuotaId
+        int cuotaId,
+        CancellationToken cancellationToken = default
     );
 
     Task<ResultadoPago<CuotaPacienteDto>> EditarAsync(

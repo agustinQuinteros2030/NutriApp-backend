@@ -148,41 +148,7 @@ public class BrevoEmailService : IEmailService
             }
             var codigo = (int)respuesta.StatusCode;
 
-            string? codigoBrevo = null;
-
-            try
-            {
-                var contenido = await respuesta.Content
-                    .ReadAsStringAsync(cancellationToken);
-
-                using var documento =
-                    System.Text.Json.JsonDocument.Parse(contenido);
-
-                if (
-                    documento.RootElement.ValueKind
-                        == System.Text.Json.JsonValueKind.Object
-                    && documento.RootElement.TryGetProperty(
-                        "code",
-                        out var propiedad
-                    )
-                    && propiedad.ValueKind
-                        == System.Text.Json.JsonValueKind.String
-                )
-                {
-                    codigoBrevo = propiedad.GetString();
-                }
-            }
-            catch (System.Text.Json.JsonException)
-            {
-                // La respuesta no contiene un JSON válido.
-            }
-
-            _logger.LogWarning(
-                "Brevo respondió con HTTP {Codigo}. "
-                    + "Código del proveedor: {CodigoBrevo}.",
-                codigo,
-                codigoBrevo ?? "No disponible"
-            );
+            _logger.LogWarning("Brevo respondió con HTTP {Codigo}.", codigo);
 
             if (
                 codigo >= 400

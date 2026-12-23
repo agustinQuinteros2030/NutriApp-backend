@@ -48,11 +48,9 @@ public class TurnoService : ITurnoService
             // Bloqueamos la agenda del nutricionista.
             await BloquearAgendaAsync(nutricionistaId);
 
-            var paciente = await _context
-                .Pacientes.AsNoTracking()
-                .FirstOrDefaultAsync(p =>
-                    p.Id == pacienteId && p.NutricionistaId == nutricionistaId
-                );
+            var fechaHoraUtc = dto.FechaHora.UtcDateTime;
+            var paciente = await ConsultarAlta(nutricionistaId, pacienteId, fechaHoraUtc)
+                .FirstOrDefaultAsync();
 
             if (paciente is null)
             {
@@ -74,12 +72,7 @@ public class TurnoService : ITurnoService
                 return Error<TurnoDto>(errorValidacion, TipoErrorTurno.Validacion);
             }
 
-            var fechaHoraUtc = dto.FechaHora.UtcDateTime;
-
-            // Comprobamos la colisión dentro de la transacción.
-            var horarioOcupado = await ExisteColisionAsync(nutricionistaId, fechaHoraUtc);
-
-            if (horarioOcupado)
+            if (paciente.HorarioOcupado)
             {
                 return Error<TurnoDto>(
                     "Ya existe otro turno programado en ese horario.",
@@ -157,15 +150,12 @@ public class TurnoService : ITurnoService
                 // Bloqueamos la agenda antes de consultar el turno.
                 await BloquearAgendaAsync(nutricionistaId);
 
-                var turno = await _context
-                    .Turnos.Include(t => t.Paciente)
-                    .FirstOrDefaultAsync(t =>
-                        t.Id == turnoId
-                        && t.PacienteId == pacienteId
-                        && t.Paciente.NutricionistaId == nutricionistaId
-                    );
+                var nuevaFechaHoraUtc = dto.FechaHora.UtcDateTime;
+                var agenda = await ConsultarEdicion(
+                    nutricionistaId, pacienteId, turnoId, nuevaFechaHoraUtc
+                ).FirstOrDefaultAsync();
 
-                if (turno is null)
+                if (agenda is null)
                 {
                     return (
                         Resultado: Error<TurnoDto>(
@@ -176,7 +166,7 @@ public class TurnoService : ITurnoService
                     );
                 }
 
-                if (!turno.Paciente.Activo)
+                if (!agenda.Activo)
                 {
                     return (
                         Resultado: Error<TurnoDto>(
@@ -187,6 +177,7 @@ public class TurnoService : ITurnoService
                     );
                 }
 
+                var turno = agenda.Turno;
                 if (turno.Estado != EstadoTurno.Programado)
                 {
                     return (
@@ -208,15 +199,7 @@ public class TurnoService : ITurnoService
                     );
                 }
 
-                var nuevaFechaHoraUtc = dto.FechaHora.UtcDateTime;
-
-                var horarioOcupado = await ExisteColisionAsync(
-                    nutricionistaId,
-                    nuevaFechaHoraUtc,
-                    turno.Id
-                );
-
-                if (horarioOcupado)
+                if (agenda.HorarioOcupado)
                 {
                     return (
                         Resultado: Error<TurnoDto>(
@@ -248,7 +231,7 @@ public class TurnoService : ITurnoService
                 await transaccion.CommitAsync();
 
                 return (
-                    Resultado: Exito(Mapear(turno, turno.Paciente.Nombre, turno.Paciente.Apellido)),
+                    Resultado: Exito(Mapear(turno, agenda.Nombre, agenda.Apellido)),
                     FechaModificada: fechaModificada
                 );
             });
@@ -427,8 +410,10 @@ public class TurnoService : ITurnoService
     // ==========================================
 
     public async Task<ResultadoTurno<List<TurnoDto>>> ObtenerProximosNutricionistaAsync(
-     int nutricionistaId
- )
+        int nutricionistaId,
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
+    )
     {
         var ahora = DateTime.UtcNow;
 
@@ -441,25 +426,11 @@ public class TurnoService : ITurnoService
             )
             .OrderBy(t => t.FechaHora)
             .ThenBy(t => t.Id)
-            .Select(t => new
-            {
-                Turno = t,
+            .Paginar(paginacion)
+            .Select(t => Mapear(t, t.Paciente.Nombre, t.Paciente.Apellido))
+            .ToListAsync(cancellationToken);
 
-                Nombre = t.Paciente.Nombre,
-
-                Apellido = t.Paciente.Apellido,
-            })
-            .ToListAsync();
-
-        return Exito(
-            turnos
-                .Select(t => Mapear(
-                    t.Turno,
-                    t.Nombre,
-                    t.Apellido
-                ))
-                .ToList()
-        );
+        return Exito(turnos);
     }
 
     // ==========================================
@@ -467,13 +438,16 @@ public class TurnoService : ITurnoService
     // ==========================================
 
     public async Task<ResultadoTurno<List<TurnoDto>>> ObtenerPacienteAsync(
-    int nutricionistaId,
-    int pacienteId
-)
+        int nutricionistaId,
+        int pacienteId,
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
+    )
     {
         var pertenece = await PacientePerteneceAsync(
             nutricionistaId,
-            pacienteId
+            pacienteId,
+            cancellationToken
         );
 
         if (!pertenece)
@@ -492,25 +466,11 @@ public class TurnoService : ITurnoService
             )
             .OrderByDescending(t => t.FechaHora)
             .ThenByDescending(t => t.Id)
-            .Select(t => new
-            {
-                Turno = t,
+            .Paginar(paginacion)
+            .Select(t => Mapear(t, t.Paciente.Nombre, t.Paciente.Apellido))
+            .ToListAsync(cancellationToken);
 
-                Nombre = t.Paciente.Nombre,
-
-                Apellido = t.Paciente.Apellido,
-            })
-            .ToListAsync();
-
-        return Exito(
-            turnos
-                .Select(t => Mapear(
-                    t.Turno,
-                    t.Nombre,
-                    t.Apellido
-                ))
-                .ToList()
-        );
+        return Exito(turnos);
     }
 
     // ==========================================
@@ -518,10 +478,11 @@ public class TurnoService : ITurnoService
     // ==========================================
 
     public async Task<ResultadoTurno<TurnoDto>> ObtenerDetalleAsync(
-     int nutricionistaId,
-     int pacienteId,
-     int turnoId
- )
+        int nutricionistaId,
+        int pacienteId,
+        int turnoId,
+        CancellationToken cancellationToken = default
+    )
     {
         var turno = await _context
             .Turnos.AsNoTracking()
@@ -538,7 +499,7 @@ public class TurnoService : ITurnoService
 
                 Apellido = t.Paciente.Apellido,
             })
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (turno is null)
         {
@@ -561,12 +522,14 @@ public class TurnoService : ITurnoService
     // ==========================================
 
     public async Task<ResultadoTurno<List<TurnoDto>>> ObtenerPropiosAsync(
-    int pacienteId
-)
+        int pacienteId,
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
+    )
     {
         var pacienteExiste = await _context
             .Pacientes.AsNoTracking()
-            .AnyAsync(p => p.Id == pacienteId);
+            .AnyAsync(p => p.Id == pacienteId, cancellationToken);
 
         if (!pacienteExiste)
         {
@@ -581,36 +544,25 @@ public class TurnoService : ITurnoService
             .Where(t => t.PacienteId == pacienteId)
             .OrderByDescending(t => t.FechaHora)
             .ThenByDescending(t => t.Id)
-            .Select(t => new
-            {
-                Turno = t,
+            .Paginar(paginacion)
+            .Select(t => Mapear(t, t.Paciente.Nombre, t.Paciente.Apellido))
+            .ToListAsync(cancellationToken);
 
-                Nombre = t.Paciente.Nombre,
-
-                Apellido = t.Paciente.Apellido,
-            })
-            .ToListAsync();
-
-        return Exito(
-            turnos
-                .Select(t => Mapear(
-                    t.Turno,
-                    t.Nombre,
-                    t.Apellido
-                ))
-                .ToList()
-        );
+        return Exito(turnos);
     }
 
     // ==========================================
     // PACIENTE - PRÓXIMO TURNO
     // ==========================================
 
-    public async Task<ResultadoTurno<ProximoTurnoDto?>> ObtenerProximoPacienteAsync(int pacienteId)
+    public async Task<ResultadoTurno<ProximoTurnoDto?>> ObtenerProximoPacienteAsync(
+        int pacienteId,
+        CancellationToken cancellationToken = default
+    )
     {
         var pacienteExiste = await _context
             .Pacientes.AsNoTracking()
-            .AnyAsync(p => p.Id == pacienteId);
+            .AnyAsync(p => p.Id == pacienteId, cancellationToken);
 
         if (!pacienteExiste)
         {
@@ -628,7 +580,7 @@ public class TurnoService : ITurnoService
             )
             .OrderBy(t => t.FechaHora)
             .ThenBy(t => t.Id)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (turno is null)
         {
@@ -661,31 +613,60 @@ public class TurnoService : ITurnoService
     // COLISIÓN DE AGENDA
     // ==========================================
 
-    private async Task<bool> ExisteColisionAsync(
-        int nutricionistaId,
-        DateTime fechaHoraUtc,
-        int? turnoExcluirId = null
+    private IQueryable<Turno> ProgramadosEn(int nutricionistaId, DateTime fechaHoraUtc) =>
+        _context.Turnos.Where(t =>
+            t.Paciente.NutricionistaId == nutricionistaId
+            && t.Estado == EstadoTurno.Programado
+            && t.FechaHora == fechaHoraUtc
+        );
+
+    internal sealed record DatosAlta(string Nombre, string Apellido, bool Activo, bool HorarioOcupado);
+
+    internal IQueryable<DatosAlta> ConsultarAlta(
+        int nutricionistaId, int pacienteId, DateTime fechaHoraUtc
     )
     {
-        return await _context
-            .Turnos.AsNoTracking()
-            .AnyAsync(t =>
-                t.Paciente.NutricionistaId == nutricionistaId
-                && t.Estado == EstadoTurno.Programado
-                && t.FechaHora == fechaHoraUtc
-                && (!turnoExcluirId.HasValue || t.Id != turnoExcluirId.Value)
-            );
+        var programados = ProgramadosEn(nutricionistaId, fechaHoraUtc);
+        return _context.Pacientes
+            .Where(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId)
+            .Select(p => new DatosAlta(p.Nombre, p.Apellido, p.Activo, programados.Any()));
+    }
+
+    internal sealed record DatosEdicion(
+        Turno Turno, string Nombre, string Apellido, bool Activo, bool HorarioOcupado
+    );
+
+    internal IQueryable<DatosEdicion> ConsultarEdicion(
+        int nutricionistaId, int pacienteId, int turnoId, DateTime fechaHoraUtc
+    )
+    {
+        var programados = ProgramadosEn(nutricionistaId, fechaHoraUtc);
+        // EF conserva el seguimiento del turno y su versión xmin para la escritura.
+        return _context.Turnos
+            .Where(t => t.Id == turnoId && t.PacienteId == pacienteId
+                && t.Paciente.NutricionistaId == nutricionistaId)
+            .Select(t => new DatosEdicion(
+                t, t.Paciente.Nombre, t.Paciente.Apellido, t.Paciente.Activo,
+                programados.Any(otro => otro.Id != turnoId)
+            ));
     }
 
     // ==========================================
     // OWNERSHIP
     // ==========================================
 
-    private async Task<bool> PacientePerteneceAsync(int nutricionistaId, int pacienteId)
+    private async Task<bool> PacientePerteneceAsync(
+        int nutricionistaId,
+        int pacienteId,
+        CancellationToken cancellationToken
+    )
     {
         return await _context
             .Pacientes.AsNoTracking()
-            .AnyAsync(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId);
+            .AnyAsync(
+                p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId,
+                cancellationToken
+            );
     }
 
     // ==========================================
@@ -743,13 +724,7 @@ public class TurnoService : ITurnoService
              * una operación exitosa en un 500.
              */
 
-            _logger.LogError(
-                ex,
-                "No se pudo crear la notificación {TipoNotificacion} del turno {TurnoId} para el usuario {UsuarioId}.",
-                tipo,
-                recursoId,
-                usuarioId
-            );
+            _logger.LogError("No se pudo notificar el turno. Tipo de error {TipoError}.", ex.GetType().Name);
         }
     }
 

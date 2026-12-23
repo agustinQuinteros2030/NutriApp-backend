@@ -13,13 +13,16 @@ public interface IPacienteService
     Task<List<PacienteListadoDto>>
         ObtenerTodosAsync(
             int nutricionistaId,
-            string? buscar
+            string? buscar,
+            CancellationToken cancellationToken = default,
+            PaginacionOpcional? paginacion = null
         );
 
     Task<ResultadoPaciente<PacienteDetalleDto>>
         ObtenerPorIdAsync(
             int nutricionistaId,
-            int pacienteId
+            int pacienteId,
+            CancellationToken cancellationToken = default
         );
 
     Task<ResultadoPaciente<PacienteDetalleDto>>

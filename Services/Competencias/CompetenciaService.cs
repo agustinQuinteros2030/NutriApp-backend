@@ -651,10 +651,7 @@ public class CompetenciaService : ICompetenciaService
         {
             _context.Entry(competencia).State = EntityState.Detached;
 
-            _logger.LogWarning(
-                "Conflicto de concurrencia al modificar " + "la competencia {CompetenciaId}.",
-                competencia.Id
-            );
+            _logger.LogWarning("Conflicto de concurrencia al modificar la competencia.");
 
             return false;
         }
@@ -701,15 +698,7 @@ public class CompetenciaService : ICompetenciaService
         }
         catch (Exception ex)
         {
-            _logger.LogError(
-                ex,
-                "No se pudo crear la notificación "
-                    + "{TipoNotificacion} de la competencia "
-                    + "{CompetenciaId} para el paciente {PacienteId}.",
-                tipo,
-                competenciaId,
-                pacienteId
-            );
+            _logger.LogError("No se pudo notificar la competencia. Tipo de error {TipoError}.", ex.GetType().Name);
         }
     }
 }

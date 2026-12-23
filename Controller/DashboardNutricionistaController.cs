@@ -8,6 +8,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/nutricionista/dashboard")]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class DashboardNutricionistaController : ControllerBase
 {
     private readonly IDashboardNutricionistaService _service;
@@ -27,7 +28,7 @@ public class DashboardNutricionistaController : ControllerBase
             return Unauthorized();
         }
 
-        var dashboard = await _service.ObtenerAsync(nutricionistaId.Value);
+        var dashboard = await _service.ObtenerAsync(nutricionistaId.Value, HttpContext.RequestAborted);
 
         return Ok(dashboard);
     }

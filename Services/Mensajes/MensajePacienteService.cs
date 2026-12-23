@@ -104,11 +104,7 @@ public class MensajePacienteService : IMensajePacienteService
              * aparezca como fallido.
              */
 
-            _logger.LogError(
-                ex,
-                "No se pudo crear la notificación del mensaje {MensajeId}.",
-                mensaje.Id
-            );
+            _logger.LogError("No se pudo crear la notificación del mensaje. Tipo de error {TipoError}.", ex.GetType().Name);
         }
 
         return Exito(Mapear(mensaje));
@@ -121,7 +117,8 @@ public class MensajePacienteService : IMensajePacienteService
     public async Task<ResultadoMensajePaciente<List<MensajePacienteDto>>> ObtenerPacienteAsync(
         int nutricionistaId,
         int pacienteId,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
     )
     {
         var pertenece = await PacientePerteneceAsync(nutricionistaId, pacienteId, cancellationToken);
@@ -138,9 +135,11 @@ public class MensajePacienteService : IMensajePacienteService
             .MensajesPacientes.AsNoTracking()
             .Where(m => m.PacienteId == pacienteId && m.NutricionistaId == nutricionistaId)
             .OrderByDescending(m => m.FechaCreacion)
+            .Paginar(paginacion, m => m.Id)
+            .Select(m => Mapear(m))
             .ToListAsync(cancellationToken);
 
-        return Exito(mensajes.Select(Mapear).ToList());
+        return Exito(mensajes);
     }
 
     // ==========================================
@@ -149,7 +148,8 @@ public class MensajePacienteService : IMensajePacienteService
 
     public async Task<ResultadoMensajePaciente<List<MensajePacienteDto>>> ObtenerPropiosAsync(
         int pacienteId,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
     )
     {
         var pacienteExiste = await _context
@@ -168,9 +168,11 @@ public class MensajePacienteService : IMensajePacienteService
             .MensajesPacientes.AsNoTracking()
             .Where(m => m.PacienteId == pacienteId)
             .OrderByDescending(m => m.FechaCreacion)
+            .Paginar(paginacion, m => m.Id)
+            .Select(m => Mapear(m))
             .ToListAsync(cancellationToken);
 
-        return Exito(mensajes.Select(Mapear).ToList());
+        return Exito(mensajes);
     }
 
     // ==========================================
@@ -266,11 +268,7 @@ public class MensajePacienteService : IMensajePacienteService
         }
         catch (Exception ex)
         {
-            _logger.LogError(
-                ex,
-                "No se pudo actualizar la notificación del mensaje {MensajeId}.",
-                mensaje.Id
-            );
+            _logger.LogError("No se pudo actualizar la notificación del mensaje. Tipo de error {TipoError}.", ex.GetType().Name);
         }
 
         return Exito(Mapear(mensaje));
@@ -324,11 +322,7 @@ public class MensajePacienteService : IMensajePacienteService
         }
         catch (Exception ex)
         {
-            _logger.LogError(
-                ex,
-                "No se pudo eliminar la notificación del mensaje {MensajeId}.",
-                mensaje.Id
-            );
+            _logger.LogError("No se pudo eliminar la notificación del mensaje. Tipo de error {TipoError}.", ex.GetType().Name);
         }
 
         return Exito(true);
@@ -378,11 +372,7 @@ public class MensajePacienteService : IMensajePacienteService
         }
         catch (Exception ex)
         {
-            _logger.LogError(
-                ex,
-                "No se pudo marcar como leída la notificación del mensaje {MensajeId}.",
-                mensaje.Id
-            );
+            _logger.LogError("No se pudo marcar como leída la notificación del mensaje. Tipo de error {TipoError}.", ex.GetType().Name);
         }
 
         return Exito(Mapear(mensaje));

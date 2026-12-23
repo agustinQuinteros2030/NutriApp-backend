@@ -22,13 +22,15 @@ public class NotificacionService : INotificacionService
 
     public async Task<List<NotificacionDto>> ObtenerAsync(
         int usuarioId,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
     )
     {
         return await _context
             .Notificaciones.AsNoTracking()
             .Where(n => n.UsuarioId == usuarioId)
             .OrderByDescending(n => n.FechaCreacion)
+            .Paginar(paginacion, n => n.Id)
             .Select(n => new NotificacionDto
             {
                 Id = n.Id,

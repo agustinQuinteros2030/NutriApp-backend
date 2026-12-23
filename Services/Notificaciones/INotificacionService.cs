@@ -7,7 +7,8 @@ public interface INotificacionService
 {
     Task<List<NotificacionDto>> ObtenerAsync(
         int usuarioId,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
     );
 
     Task<ResumenNotificacionesDto> ObtenerResumenAsync(

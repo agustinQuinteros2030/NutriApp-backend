@@ -36,10 +36,13 @@ public class CuotasPacientesController : ControllerBase
     // ==========================================
 
     [HttpGet]
-    public Task<IActionResult> ObtenerTodas(int pacienteId)
+    public Task<IActionResult> ObtenerTodas(
+        int pacienteId,
+        [FromQuery] PaginacionOpcional? paginacion = null
+    )
     {
         return EjecutarAsync(nutricionistaId =>
-            _cuotaService.ObtenerTodasAsync(nutricionistaId, pacienteId)
+            _cuotaService.ObtenerTodasAsync(nutricionistaId, pacienteId, HttpContext.RequestAborted, paginacion)
         );
     }
 
@@ -51,7 +54,7 @@ public class CuotasPacientesController : ControllerBase
     public Task<IActionResult> ObtenerPorId(int pacienteId, int cuotaId)
     {
         return EjecutarAsync(nutricionistaId =>
-            _cuotaService.ObtenerPorIdAsync(nutricionistaId, pacienteId, cuotaId)
+            _cuotaService.ObtenerPorIdAsync(nutricionistaId, pacienteId, cuotaId, HttpContext.RequestAborted)
         );
     }
 

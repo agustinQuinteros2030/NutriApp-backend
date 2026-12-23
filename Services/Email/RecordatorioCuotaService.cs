@@ -263,11 +263,7 @@ public class RecordatorioCuotaService
                     cancellationToken
                 );
 
-                _logger.LogInformation(
-                    "Recordatorio de cuota {CuotaId}: {Estado}.",
-                    candidato.Id,
-                    estado
-                );
+                _logger.LogInformation("Recordatorio de cuota. Estado {Estado}.", estado);
             }
             catch (OperationCanceledException)
                 when (cancellationToken.IsCancellationRequested)
@@ -276,12 +272,7 @@ public class RecordatorioCuotaService
             }
             catch (Exception ex)
             {
-                _logger.LogError(
-                    "Error procesando recordatorio de cuota "
-                    + "{CuotaId}: {Tipo}.",
-                    candidato.Id,
-                    ex.GetType().Name
-                );
+                _logger.LogError("Error procesando recordatorio de cuota. Tipo {Tipo}.", ex.GetType().Name);
             }
         }
     }

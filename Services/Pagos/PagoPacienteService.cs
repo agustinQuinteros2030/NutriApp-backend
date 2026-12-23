@@ -76,10 +76,12 @@ public class PagoPacienteService : IPagoPacienteService
 
     public async Task<ResultadoPago<List<PagoPacienteDto>>> ObtenerTodosAsync(
         int nutricionistaId,
-        int pacienteId
+        int pacienteId,
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
     )
     {
-        var pacienteExiste = await PacientePerteneceAsync(nutricionistaId, pacienteId);
+        var pacienteExiste = await PacientePerteneceAsync(nutricionistaId, pacienteId, cancellationToken);
 
         if (!pacienteExiste)
         {
@@ -94,6 +96,7 @@ public class PagoPacienteService : IPagoPacienteService
             .Where(p => p.PacienteId == pacienteId && p.Paciente.NutricionistaId == nutricionistaId)
             .OrderByDescending(p => p.FechaPago)
             .ThenByDescending(p => p.Id)
+            .Paginar(paginacion)
             .Select(p => new PagoPacienteDto
             {
                 Id = p.Id,
@@ -114,7 +117,7 @@ public class PagoPacienteService : IPagoPacienteService
 
                 FechaCreacion = p.FechaCreacion,
             })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         return new ResultadoPago<List<PagoPacienteDto>>
         {
@@ -132,10 +135,11 @@ public class PagoPacienteService : IPagoPacienteService
 
     public async Task<ResultadoPago<EstadoPagoPacienteDto>> ObtenerEstadoAsync(
         int nutricionistaId,
-        int pacienteId
+        int pacienteId,
+        CancellationToken cancellationToken = default
     )
     {
-        if (!await PacientePerteneceAsync(nutricionistaId, pacienteId))
+        if (!await PacientePerteneceAsync(nutricionistaId, pacienteId, cancellationToken))
         {
             return Error<EstadoPagoPacienteDto>(
                 "Paciente no encontrado.",
@@ -150,7 +154,7 @@ public class PagoPacienteService : IPagoPacienteService
             .Where(p => p.PacienteId == pacienteId && p.Paciente.NutricionistaId == nutricionistaId)
             .OrderByDescending(p => p.FechaPago)
             .ThenByDescending(p => p.Id)
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
 
         var cuotas = await _context
             .CuotasPacientes.AsNoTracking()
@@ -161,7 +165,7 @@ public class PagoPacienteService : IPagoPacienteService
                 c.FechaVencimiento,
                 Saldo = c.Monto - (c.Pagos.Sum(p => p.Monto) ?? 0m),
             })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         var dto = new EstadoPagoPacienteDto
         {
@@ -293,11 +297,18 @@ public class PagoPacienteService : IPagoPacienteService
     // OWNERSHIP
     // ==========================================
 
-    private async Task<bool> PacientePerteneceAsync(int nutricionistaId, int pacienteId)
+    private async Task<bool> PacientePerteneceAsync(
+        int nutricionistaId,
+        int pacienteId,
+        CancellationToken cancellationToken = default
+    )
     {
         return await _context
             .Pacientes.AsNoTracking()
-            .AnyAsync(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId);
+            .AnyAsync(
+                p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId,
+                cancellationToken
+            );
     }
 
     // ==========================================

@@ -13,6 +13,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/pacientes")]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class PacientesController : ControllerBase
 {
     private readonly IPacienteService _pacienteService;
@@ -55,7 +56,9 @@ public class PacientesController : ControllerBase
 
     [HttpGet]
     public async Task<IActionResult> ObtenerTodos(
-        [FromQuery] string? buscar)
+        [FromQuery] string? buscar,
+        [FromQuery] PaginacionOpcional? paginacion = null
+    )
     {
         var nutricionistaId =
             ObtenerUsuarioIdActual();
@@ -65,7 +68,8 @@ public class PacientesController : ControllerBase
             await _pacienteService
                 .ObtenerTodosAsync(
                     nutricionistaId,
-                    buscar
+                    buscar,
+                    HttpContext.RequestAborted, paginacion
                 );
 
 
@@ -85,7 +89,8 @@ public class PacientesController : ControllerBase
             await _pacienteService
                 .ObtenerPorIdAsync(
                     ObtenerUsuarioIdActual(),
-                    id
+                    id,
+                    HttpContext.RequestAborted
                 );
 
 

@@ -43,7 +43,10 @@ public class PagosController : ControllerBase
     // ==========================================
 
     [HttpGet]
-    public async Task<IActionResult> ObtenerTodos(int pacienteId)
+    public async Task<IActionResult> ObtenerTodos(
+        int pacienteId,
+        [FromQuery] PaginacionOpcional? paginacion = null
+    )
     {
         var nutricionistaId = ObtenerNutricionistaId();
 
@@ -52,7 +55,7 @@ public class PagosController : ControllerBase
             return Unauthorized();
         }
 
-        var resultado = await _service.ObtenerTodosAsync(nutricionistaId.Value, pacienteId);
+        var resultado = await _service.ObtenerTodosAsync(nutricionistaId.Value, pacienteId, HttpContext.RequestAborted, paginacion);
 
         return Responder(resultado);
     }
@@ -71,7 +74,7 @@ public class PagosController : ControllerBase
             return Unauthorized();
         }
 
-        var resultado = await _service.ObtenerEstadoAsync(nutricionistaId.Value, pacienteId);
+        var resultado = await _service.ObtenerEstadoAsync(nutricionistaId.Value, pacienteId, HttpContext.RequestAborted);
 
         return Responder(resultado);
     }

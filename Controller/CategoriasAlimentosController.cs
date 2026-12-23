@@ -12,6 +12,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/categorias-alimentos")]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class CategoriasAlimentosController
     : ControllerBase
 {

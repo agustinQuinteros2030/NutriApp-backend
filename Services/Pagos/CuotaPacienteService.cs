@@ -78,7 +78,12 @@ public class CuotaPacienteService : ICuotaPacienteService
                             p.Id == pacienteId
                             && p.NutricionistaId == nutricionistaId
                         )
-                        .Select(p => new { p.Activo })
+                        .Select(p => new
+                        {
+                            p.Activo,
+                            Duplicada = _context.CuotasPacientes.Any(c =>
+                                c.PacienteId == p.Id && c.Periodo == dto.Periodo)
+                        })
                         .FirstOrDefaultAsync();
 
                     if (paciente is null)
@@ -116,13 +121,7 @@ public class CuotaPacienteService : ICuotaPacienteService
                         );
                     }
 
-                    var existe = await _context
-                        .CuotasPacientes.AnyAsync(c =>
-                            c.PacienteId == pacienteId
-                            && c.Periodo == dto.Periodo
-                        );
-
-                    if (existe)
+                    if (paciente.Duplicada)
                     {
                         return (
                             Error<CuotaPacienteDto>(
@@ -329,10 +328,12 @@ public class CuotaPacienteService : ICuotaPacienteService
 
     public async Task<ResultadoPago<List<CuotaPacienteDto>>> ObtenerTodasAsync(
         int nutricionistaId,
-        int pacienteId
+        int pacienteId,
+        CancellationToken cancellationToken = default,
+        PaginacionOpcional? paginacion = null
     )
     {
-        if (!await PacientePerteneceAsync(nutricionistaId, pacienteId))
+        if (!await PacientePerteneceAsync(nutricionistaId, pacienteId, cancellationToken))
         {
             return Error<List<CuotaPacienteDto>>(
                 "Paciente no encontrado.",
@@ -340,18 +341,15 @@ public class CuotaPacienteService : ICuotaPacienteService
             );
         }
 
-        var cuotas = await _context
-            .CuotasPacientes.AsNoTracking()
-            .Include(c => c.Pagos)
-            .Where(c => c.PacienteId == pacienteId && c.Paciente.NutricionistaId == nutricionistaId)
-            .OrderByDescending(c => c.Periodo)
-            .ToListAsync();
-
         var hoy = ObtenerHoy();
+        var cuotas = await CuotasPropias(nutricionistaId, pacienteId)
+            .AsNoTracking()
+            .OrderByDescending(c => c.Periodo)
+            .Paginar(paginacion, c => c.Id)
+            .Select(c => MapearCuota(c, hoy, c.Pagos.Sum(p => p.Monto ?? 0m), c.Pagos.Count))
+            .ToListAsync(cancellationToken);
 
-        var resultado = cuotas.Select(c => MapearCuota(c, hoy)).ToList();
-
-        return Exito(resultado);
+        return Exito(cuotas);
     }
 
     // ==========================================
@@ -361,19 +359,22 @@ public class CuotaPacienteService : ICuotaPacienteService
     public async Task<ResultadoPago<CuotaPacienteDto>> ObtenerPorIdAsync(
         int nutricionistaId,
         int pacienteId,
-        int cuotaId
+        int cuotaId,
+        CancellationToken cancellationToken = default
     )
     {
         var cuota = await CuotasPropias(nutricionistaId, pacienteId)
             .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == cuotaId);
+            .Where(c => c.Id == cuotaId)
+            .Select(c => new { Cuota = c, Abonado = c.Pagos.Sum(p => p.Monto ?? 0m), Cantidad = c.Pagos.Count })
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (cuota is null)
         {
             return Error<CuotaPacienteDto>("Cuota no encontrada.", TipoErrorPago.NoEncontrado);
         }
 
-        return Exito(MapearCuota(cuota, ObtenerHoy()));
+        return Exito(MapearCuota(cuota.Cuota, ObtenerHoy(), cuota.Abonado, cuota.Cantidad));
     }
 
     // ==========================================
@@ -439,13 +440,11 @@ public class CuotaPacienteService : ICuotaPacienteService
             ),
             async () =>
             {
-                var cuota = await CuotasPropias(
-                        nutricionistaId,
-                        pacienteId
-                    )
-                    .FirstOrDefaultAsync(c => c.Id == cuotaId);
+                var datos = await ConsultarCobro(
+                    nutricionistaId, pacienteId, cuotaId, dto.ClaveIdempotencia
+                ).FirstOrDefaultAsync();
 
-                if (cuota is null)
+                if (datos is null)
                 {
                     return Error<CuotaPacienteDto>(
                         "Cuota no encontrada.",
@@ -485,14 +484,8 @@ public class CuotaPacienteService : ICuotaPacienteService
                 // VERIFICAR OPERACIÓN EXISTENTE
                 // ==========================================
 
-                var pagoExistente = await _context
-                    .PagosPacientes
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(p =>
-                        p.PacienteId == pacienteId
-                        && p.Paciente.NutricionistaId == nutricionistaId
-                        && p.ClaveIdempotencia == dto.ClaveIdempotencia
-                    );
+                var cuota = datos.Cuota;
+                var pagoExistente = datos.PagoExistente;
 
                 if (pagoExistente is not null)
                 {
@@ -512,7 +505,7 @@ public class CuotaPacienteService : ICuotaPacienteService
                         );
                     }
 
-                    return Exito(MapearCuota(cuota, hoy));
+                    return Exito(MapearCuota(cuota, hoy, datos.Abonado, datos.Cantidad));
                 }
 
                 // ==========================================
@@ -531,11 +524,7 @@ public class CuotaPacienteService : ICuotaPacienteService
                 // SALDO ACTUAL
                 // ==========================================
 
-                var montoAbonado = cuota.Pagos.Sum(
-                    p => p.Monto ?? 0m
-                );
-
-                var saldoPendiente = cuota.Monto - montoAbonado;
+                var saldoPendiente = cuota.Monto - datos.Abonado;
 
                 if (saldoPendiente <= 0)
                 {
@@ -586,7 +575,7 @@ public class CuotaPacienteService : ICuotaPacienteService
 
                 await _context.SaveChangesAsync();
 
-                return Exito(MapearCuota(cuota, hoy));
+                return Exito(MapearCuota(cuota, hoy, datos.Abonado + dto.Monto, datos.Cantidad + 1));
             }
         );
     }
@@ -674,13 +663,12 @@ public class CuotaPacienteService : ICuotaPacienteService
             ),
             async () =>
             {
-                var cuota = await CuotasPropias(
-                        nutricionistaId,
-                        pacienteId
-                    )
-                    .FirstOrDefaultAsync(c => c.Id == cuotaId);
+                var datos = await CuotasPropias(nutricionistaId, pacienteId)
+                    .Where(c => c.Id == cuotaId)
+                    .Select(c => new { Cuota = c, TienePagos = c.Pagos.Any() })
+                    .FirstOrDefaultAsync();
 
-                if (cuota is null)
+                if (datos is null)
                 {
                     return Error<CuotaPacienteDto>(
                         "Cuota no encontrada.",
@@ -688,6 +676,7 @@ public class CuotaPacienteService : ICuotaPacienteService
                     );
                 }
 
+                var cuota = datos.Cuota;
                 if (cuota.Anulada)
                 {
                     return Error<CuotaPacienteDto>(
@@ -696,7 +685,7 @@ public class CuotaPacienteService : ICuotaPacienteService
                     );
                 }
 
-                if (cuota.Pagos.Any())
+                if (datos.TienePagos)
                 {
                     return Error<CuotaPacienteDto>(
                         "No se puede modificar o anular una cuota que tiene pagos registrados.",
@@ -727,20 +716,51 @@ public class CuotaPacienteService : ICuotaPacienteService
     // OWNERSHIP
     // ==========================================
 
+    internal sealed record PagoPrevio(
+        int? CuotaPacienteId, decimal? Monto, DateOnly FechaPago, string? MetodoPago, string? Observaciones
+    );
+
+    internal sealed record DatosCobro(CuotaPaciente Cuota, decimal Abonado, int Cantidad, PagoPrevio? PagoExistente);
+
+    internal IQueryable<DatosCobro> ConsultarCobro(
+        int nutricionistaId, int pacienteId, int cuotaId, Guid clave
+    ) =>
+        CuotasPropias(nutricionistaId, pacienteId)
+            .Where(c => c.Id == cuotaId)
+            .Select(c => new DatosCobro(
+                c,
+                c.Pagos.Sum(p => p.Monto ?? 0m),
+                c.Pagos.Count,
+                // La clave es única por paciente, incluso entre cuotas diferentes.
+                _context.PagosPacientes
+                    .Where(p => p.PacienteId == c.PacienteId && p.ClaveIdempotencia == clave)
+                    .Select(p => new PagoPrevio(
+                        p.CuotaPacienteId, p.Monto, p.FechaPago, p.MetodoPago, p.Observaciones
+                    ))
+                    .FirstOrDefault()
+            ));
+
     private IQueryable<CuotaPaciente> CuotasPropias(int nutricionistaId, int pacienteId)
     {
         return _context
-            .CuotasPacientes.Include(c => c.Pagos)
+            .CuotasPacientes
             .Where(c =>
                 c.PacienteId == pacienteId && c.Paciente.NutricionistaId == nutricionistaId
             );
     }
 
-    private Task<bool> PacientePerteneceAsync(int nutricionistaId, int pacienteId)
+    private Task<bool> PacientePerteneceAsync(
+        int nutricionistaId,
+        int pacienteId,
+        CancellationToken cancellationToken = default
+    )
     {
         return _context
             .Pacientes.AsNoTracking()
-            .AnyAsync(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId);
+            .AnyAsync(
+                p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId,
+                cancellationToken
+            );
     }
 
     // ==========================================

@@ -12,6 +12,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/equivalencias")]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class EquivalenciasController : ControllerBase
 {
     private readonly IEquivalenciaService

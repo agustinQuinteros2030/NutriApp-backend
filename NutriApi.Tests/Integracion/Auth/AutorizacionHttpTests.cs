@@ -148,6 +148,9 @@ public partial class AutorizacionHttpTests
     [InlineData("UsuarioIdInvalido")]
     [InlineData("UsuarioInexistente")]
     [InlineData("TokenMalformado")]
+    [InlineData("IdDuplicado")]
+    [InlineData("StampDuplicado")]
+    [InlineData("RolDuplicado")]
     public async Task Me_TokenInvalido_Retorna401(
         string escenario)
     {
@@ -381,6 +384,65 @@ public partial class AutorizacionHttpTests
     // ==========================================
     // REVOCACION DE SESIONES
     // ==========================================
+
+    [Theory]
+    [InlineData("SinRol")]
+    [InlineData("CambioRol")]
+    [InlineData("RolAdicional")]
+    public async Task SesionExistente_ExigeUnicoRolVigente(string cambio)
+    {
+        await using var factory = new ApiPruebasFactory();
+        var e = await CrearEscenarioAsync(factory);
+        using var paciente = CrearCliente(factory, e.TokenPaciente);
+        using var profesional = CrearCliente(factory, e.TokenNutricionista);
+        const string ruta = "/api/auth/me";
+        using var inicial = await paciente.GetAsync(ruta);
+        Assert.Equal(HttpStatusCode.OK, inicial.StatusCode);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<UserManager<UsuarioAplicacion>>();
+            var usuario = await manager.FindByIdAsync(e.PacienteId.ToString());
+            Assert.NotNull(usuario);
+            if (cambio != "RolAdicional")
+                VerificarIdentity(await manager.RemoveFromRoleAsync(usuario, Roles.Paciente));
+            if (cambio != "SinRol")
+                VerificarIdentity(await manager.AddToRoleAsync(usuario, Roles.Nutricionista));
+            Assert.Equal(e.SecurityStamp, usuario.SecurityStamp);
+        }
+
+        using var anterior = await paciente.GetAsync(ruta);
+        Assert.Equal(HttpStatusCode.Unauthorized, anterior.StatusCode);
+        using var independiente = await profesional.GetAsync(ruta);
+        Assert.Equal(HttpStatusCode.OK, independiente.StatusCode);
+    }
+
+    [Fact]
+    public async Task SesionExistente_RestablecerPasswordRevocaTodasLasSesionesAnteriores()
+    {
+        await using var factory = new ApiPruebasFactory();
+        var e = await CrearEscenarioAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<UserManager<UsuarioAplicacion>>();
+        var tokens = scope.ServiceProvider.GetRequiredService<ITokenService>();
+        var usuario = await manager.FindByIdAsync(e.PacienteId.ToString());
+        Assert.NotNull(usuario);
+        using var primera = CrearCliente(factory, e.TokenPaciente);
+        using var segunda = CrearCliente(factory, (await tokens.GenerarTokenAsync(usuario)).Token);
+        const string ruta = "/api/auth/me";
+        using var antes = await segunda.GetAsync(ruta);
+        Assert.Equal(HttpStatusCode.OK, antes.StatusCode);
+
+        var codigo = await manager.GeneratePasswordResetTokenAsync(usuario);
+        VerificarIdentity(await manager.ResetPasswordAsync(usuario, codigo, "NuevaPrueba456!"));
+        using var una = await primera.GetAsync(ruta);
+        using var otra = await segunda.GetAsync(ruta);
+        Assert.Equal(HttpStatusCode.Unauthorized, una.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, otra.StatusCode);
+        using var nueva = CrearCliente(factory, (await tokens.GenerarTokenAsync(usuario)).Token);
+        using var vigente = await nueva.GetAsync(ruta);
+        Assert.Equal(HttpStatusCode.OK, vigente.StatusCode);
+    }
 
     [Theory]
     [InlineData("SecurityStamp")]
@@ -677,6 +739,11 @@ public partial class AutorizacionHttpTests
                 usuarioId = int.MaxValue.ToString();
                 break;
 
+            case "IdDuplicado":
+            case "StampDuplicado":
+            case "RolDuplicado":
+                break;
+
             default:
                 throw new ArgumentException(nameof(escenario));
         }
@@ -701,6 +768,10 @@ public partial class AutorizacionHttpTests
                 new Claim("security_stamp", stamp)
             );
         }
+
+        if (escenario == "IdDuplicado") claims.Add(new Claim(ClaimTypes.NameIdentifier, usuarioId));
+        if (escenario == "StampDuplicado") claims.Add(new Claim("security_stamp", e.SecurityStamp));
+        if (escenario == "RolDuplicado") claims.Add(new Claim(ClaimTypes.Role, Roles.Paciente));
 
         var credenciales = new SigningCredentials(
             new SymmetricSecurityKey(

@@ -3,6 +3,7 @@ using NutriApi.Configuracion;
 using NutriApi.DTOs.Pagos;
 using NutriApi.Services.Pagos;
 using NutriApi.Tests.Infraestructura;
+using NutriApp.Data;
 using NutriApp.Enums.Pagos;
 using NutriApp.Models.Pagos;
 using NutriApp.Models.Usuarios;
@@ -13,6 +14,50 @@ namespace NutriApi.Tests.Integracion.Pagos;
 [Trait("Categoria", "Integracion")]
 public class CuotaPacienteServiceTests
 {
+    [Fact]
+    public void ConsultaCobro_NpgsqlAgregaPagosYBuscaClaveEnUnaConsulta()
+    {
+        using var db = new NutriAppDbContext(new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba").Options);
+        var sql = new CuotaPacienteService(db).ConsultarCobro(1, 3, 1, Guid.NewGuid()).ToQueryString();
+        Assert.Contains("sum(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("count(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ClaveIdempotencia", sql);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(null)]
+    public async Task ConsultaCobro_SeparaSaldoDeCuotaYClaveDelPaciente(int? cuotaPrevia)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        await CrearEscenarioAsync(bd);
+        await using var db = bd.CrearContexto();
+        var hoy = ObtenerHoy();
+        var mes = PrimerDiaMes(hoy);
+        var clave = Guid.NewGuid();
+        db.CuotasPacientes.AddRange(
+            CrearCuota(1, 3, mes, hoy, 30000m, false),
+            CrearCuota(2, 3, mes.AddMonths(1), hoy, 30000m, false));
+        var primero = CrearPago(1, 3, 1, 5000m, hoy);
+        var segundo = CrearPago(2, 3, 2, 7000m, hoy);
+        if (cuotaPrevia == 1) primero.ClaveIdempotencia = clave;
+        if (cuotaPrevia == 2) segundo.ClaveIdempotencia = clave;
+        db.PagosPacientes.AddRange(primero, segundo, CrearPago(3, 3, 1, null, hoy));
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var servicio = new CuotaPacienteService(db);
+        Assert.Null(await servicio.ConsultarCobro(2, 3, 1, clave).SingleOrDefaultAsync());
+        var datos = await servicio.ConsultarCobro(1, 3, 1, clave).SingleAsync();
+        Assert.Equal(5000m, datos.Abonado);
+        Assert.Equal(2, datos.Cantidad);
+        if (cuotaPrevia is null) Assert.Null(datos.PagoExistente);
+        else Assert.Equal(cuotaPrevia, datos.PagoExistente?.CuotaPacienteId);
+        Assert.Same(datos.Cuota, Assert.Single(db.ChangeTracker.Entries()).Entity);
+    }
+
     // ==========================================
     // ESTADOS FINANCIEROS
     // ==========================================

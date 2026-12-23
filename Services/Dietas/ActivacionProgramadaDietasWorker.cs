@@ -55,10 +55,7 @@ public class ActivacionProgramadaDietasWorker : BackgroundService
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(
-                        ex,
-                        "Error procesando activaciones programadas."
-                    );
+                    _logger.LogError("Error procesando activaciones programadas. Tipo de error {TipoError}.", ex.GetType().Name);
                 }
 
                 await Task.Delay(

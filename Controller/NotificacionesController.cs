@@ -23,7 +23,9 @@ public class NotificacionesController : ControllerBase
     // ==========================================
 
     [HttpGet]
-    public async Task<IActionResult> Obtener()
+    public async Task<IActionResult> Obtener(
+        [FromQuery] PaginacionOpcional? paginacion = null
+    )
     {
         var usuarioId = ObtenerUsuarioId();
 
@@ -32,7 +34,7 @@ public class NotificacionesController : ControllerBase
             return Unauthorized();
         }
 
-        var notificaciones = await _service.ObtenerAsync(usuarioId.Value, HttpContext.RequestAborted);
+        var notificaciones = await _service.ObtenerAsync(usuarioId.Value, HttpContext.RequestAborted, paginacion);
 
         return Ok(notificaciones);
     }

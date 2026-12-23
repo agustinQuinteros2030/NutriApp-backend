@@ -8,6 +8,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/catalogo-inicial")]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class CatalogoInicialController : ControllerBase
 {
     private readonly ICatalogoInicialService _servicio;

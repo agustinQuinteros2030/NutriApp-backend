@@ -130,8 +130,7 @@ public partial class DietaService
             return EditorNoEncontrado<DietaEditorDto>();
         }
 
-        var catalogo = await ConsultarAlimentosEditor(nutricionistaId, alimentosSolicitados)
-            .ToDictionaryAsync(a => a.Id, token);
+        var catalogo = await CompletarCatalogoEditorAsync(original, nutricionistaId, alimentosSolicitados, token);
         var (operacion, errorOperacion) = PlanificacionNutricionalEditor.LeerOperacion(dto);
         if (errorOperacion is not null) return RechazarCambiosEditor<DietaEditorDto>([errorOperacion]);
 
@@ -347,6 +346,36 @@ public partial class DietaService
 
     private Task<bool> PacienteDelEditorExisteAsync(int nutricionistaId, int pacienteId, CancellationToken token) =>
         _context.Pacientes.AnyAsync(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId, token);
+
+    private async Task<Dictionary<int, Alimento>> CompletarCatalogoEditorAsync(
+        Dieta? original, int nutricionistaId, int[] solicitados, CancellationToken token
+    )
+    {
+        if (solicitados.Length == 0) return [];
+        if (original is null)
+        {
+            return await ConsultarAlimentosEditor(nutricionistaId, solicitados)
+                .ToDictionaryAsync(a => a.Id, token);
+        }
+
+        // La revisión ya cargó estos alimentos bajo los bloqueos de este intento de guardado.
+        var pendientes = solicitados.ToHashSet();
+        var catalogo = new Dictionary<int, Alimento>(solicitados.Length);
+        foreach (var item in ItemsDelEditor(original))
+        {
+            if (item.Alimento is { } alimento && alimento.NutricionistaId == nutricionistaId
+                && pendientes.Remove(alimento.Id))
+            {
+                catalogo.Add(alimento.Id, alimento);
+                if (pendientes.Count == 0) return catalogo;
+            }
+        }
+
+        var restantes = await ConsultarAlimentosEditor(nutricionistaId, pendientes.ToArray())
+            .ToListAsync(token);
+        foreach (var alimento in restantes) catalogo.Add(alimento.Id, alimento);
+        return catalogo;
+    }
 
     private IQueryable<Alimento> ConsultarAlimentosEditor(int nutricionistaId, int[] ids) =>
         _context.Alimentos.Where(a => a.NutricionistaId == nutricionistaId && ids.Contains(a.Id));

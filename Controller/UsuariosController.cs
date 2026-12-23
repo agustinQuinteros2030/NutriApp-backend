@@ -9,6 +9,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api/usuarios")]
 [Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class UsuariosController : ControllerBase
 {
     private readonly UserManager<UsuarioAplicacion> _userManager;

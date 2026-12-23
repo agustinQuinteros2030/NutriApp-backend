@@ -148,9 +148,7 @@ public static class InicializadorUsuariosPrueba
             }
 
 
-            Console.WriteLine(
-                $"Usuario de prueba creado: {emailNutricionista}"
-            );
+            Console.WriteLine("Nutricionista de prueba creado.");
         }
         else
         {
@@ -288,9 +286,7 @@ public static class InicializadorUsuariosPrueba
             }
 
 
-            Console.WriteLine(
-                $"Usuario de prueba creado: {emailPaciente}"
-            );
+            Console.WriteLine("Paciente de prueba creado.");
         }
         else
         {

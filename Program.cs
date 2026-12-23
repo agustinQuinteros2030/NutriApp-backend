@@ -45,6 +45,17 @@ using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Estas categorías pueden incluir URLs, comandos o excepciones completas.
+builder.Logging
+    .AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning)
+    .AddFilter("Microsoft.AspNetCore.Mvc.ModelBinding", LogLevel.Warning)
+    .AddFilter("Microsoft.AspNetCore.Authentication.JwtBearer", LogLevel.Warning)
+    .AddFilter("Microsoft.AspNetCore.Identity", LogLevel.Warning)
+    .AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.None)
+    .AddFilter("Microsoft.EntityFrameworkCore.Update", LogLevel.None)
+    .AddFilter("Microsoft.EntityFrameworkCore.Query", LogLevel.None)
+    .AddFilter("Npgsql.Command", LogLevel.None);
+
 QuestPDF.Settings.License = LicenseType.Community;
 
 // =====================================
@@ -317,28 +328,18 @@ builder.Services
 
                 try
                 {
-                    var usuarioIdClaim =
-                        context.Principal?
-                            .FindFirst(ClaimTypes.NameIdentifier)?
-                            .Value;
-
-                    var stampToken =
-                        context.Principal?
-                            .FindFirst("security_stamp")?
-                            .Value;
-
-                    var rolesToken = context.Principal!
-                        .FindAll(ClaimTypes.Role)
-                            .Select(c => c.Value)
-                                     .ToArray();
-
-                    if (rolesToken.Length != 1
-                        || (rolesToken[0] != Roles.Nutricionista
-                            && rolesToken[0] != Roles.Paciente))
+                    static string? ClaimUnico(ClaimsPrincipal? principal, string tipo)
                     {
-                        context.Fail("Token inválido.");
-                        return;
+                        if (principal is null) return null;
+                        using var valores = principal.FindAll(tipo).GetEnumerator();
+                        if (!valores.MoveNext()) return null;
+                        var valor = valores.Current.Value;
+                        return valores.MoveNext() ? null : valor;
                     }
+
+                    var usuarioIdClaim = ClaimUnico(context.Principal, ClaimTypes.NameIdentifier);
+                    var stampToken = ClaimUnico(context.Principal, "security_stamp");
+                    var rolToken = ClaimUnico(context.Principal, ClaimTypes.Role);
 
                     // ======================================
                     // VALIDAR CLAIMS
@@ -348,6 +349,7 @@ builder.Services
                         !int.TryParse(usuarioIdClaim, out var usuarioId)
                         || usuarioId <= 0
                         || string.IsNullOrWhiteSpace(stampToken)
+                        || (rolToken != Roles.Nutricionista && rolToken != Roles.Paciente)
                     )
                     {
                         context.Fail("Token inválido.");
@@ -363,17 +365,14 @@ builder.Services
                         context.HttpContext.RequestServices
                             .GetRequiredService<NutriAppDbContext>();
 
-                    var usuario = await dbContext
-                        .Set<UsuarioAplicacion>()
-                        .AsNoTracking()
-                        .Where(u => u.Id == usuarioId)
-                        .Select(u => new
-                        {
-                            u.Activo,
-
-                            u.SecurityStamp,
-                        })
-                        .SingleOrDefaultAsync(cancellationToken);
+                    // Dos filas bastan para descartar asignaciones múltiples en la misma consulta.
+                    var sesiones = await (
+                        from u in dbContext.Users
+                        join asignacion in dbContext.UserRoles on u.Id equals asignacion.UserId
+                        join rol in dbContext.Roles on asignacion.RoleId equals rol.Id
+                        where u.Id == usuarioId
+                        select new { u.Activo, u.SecurityStamp, Rol = rol.Name }
+                    ).Take(2).ToListAsync(cancellationToken);
 
                     cancellationToken.ThrowIfCancellationRequested();
 
@@ -381,7 +380,7 @@ builder.Services
                     // VALIDAR EXISTENCIA
                     // ======================================
 
-                    if (usuario is null)
+                    if (sesiones.Count != 1 || sesiones[0].Rol != rolToken)
                     {
                         context.Fail("Usuario inválido.");
 
@@ -392,6 +391,7 @@ builder.Services
                     // VALIDAR ESTADO DE LA CUENTA
                     // ======================================
 
+                    var usuario = sesiones[0];
                     if (!usuario.Activo)
                     {
                         context.Fail("Usuario desactivado.");
@@ -652,9 +652,7 @@ builder.Services
             AllowAutoRedirect = false
         }
     )
-    .RedactLoggedHeaders(
-        new[] { "api-key" }
-    );
+    .RedactLoggedHeaders(_ => true);
 
 builder.Services
 .AddOptions<InteligenciaArtificialOpciones>()
@@ -734,7 +732,7 @@ static void ConfigurarClienteGroq(HttpClient cliente, int timeoutSegundos)
 
 static IHttpClientBuilder ConfigurarTransporteGroq(IHttpClientBuilder cliente) => cliente
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
-    .RedactLoggedHeaders(new[] { "Authorization" });
+    .RedactLoggedHeaders(_ => true);
 // =====================================
 // PACIENTES
 // =====================================
@@ -1197,28 +1195,12 @@ try
 }
 catch (Exception ex)
 {
-    Console.WriteLine(
-        "No se pudieron inicializar los roles."
-    );
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.Logger.LogError(
-            ex,
-            "Error durante la inicialización."
-        );
-    }
-    else
-    {
-        app.Logger.LogError(
-            "Error durante la inicialización. Tipo: {Tipo}",
-            ex.GetType().Name
-        );
-    }
+    app.Logger.LogError("No se pudieron inicializar los roles. Tipo {Tipo}.", ex.GetType().Name);
 
     if (!app.Environment.IsDevelopment())
     {
-        throw;
+        // El host imprime las excepciones de arranque antes de instalar el manejador HTTP.
+        throw new InvalidOperationException("No se pudieron inicializar los roles.");
     }
 }
 
@@ -1237,24 +1219,7 @@ if (app.Environment.IsDevelopment())
     }
     catch (Exception ex)
     {
-        Console.WriteLine(
-            "No se pudieron inicializar los usuarios de prueba."
-        );
-
-        if (app.Environment.IsDevelopment())
-        {
-            app.Logger.LogError(
-                ex,
-                "Error durante la inicialización."
-            );
-        }
-        else
-        {
-            app.Logger.LogError(
-                "Error durante la inicialización. Tipo: {Tipo}",
-                ex.GetType().Name
-            );
-        }
+        app.Logger.LogError("No se pudieron inicializar los usuarios de prueba. Tipo {Tipo}.", ex.GetType().Name);
     }
 }
 
@@ -1276,9 +1241,22 @@ if (proxyRender is not null)
 else if (app.Configuration.GetValue<bool>("RENDER"))
     app.Logger.LogWarning("Render sin proxies de confianza configurados. Se utilizará la IP de la conexión.");
 
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    SuppressDiagnosticsCallback = contexto =>
+    {
+        app.Logger.LogError(
+            "Error HTTP {Estado}. Tipo {TipoError}. Traza {TraceId}.",
+            contexto.HttpContext.Response.StatusCode,
+            contexto.Exception.GetType().Name,
+            contexto.HttpContext.TraceIdentifier
+        );
+        return true;
+    }
+});
+
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler();
     app.UseHsts();
 }
 // =====================================

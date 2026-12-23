@@ -9,6 +9,7 @@ namespace NutriApi.Controllers;
 [ApiController]
 [Route("api")]
 [Authorize]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class TurnosController : ControllerBase
 {
     private readonly ITurnoService _turnoService;
@@ -145,7 +146,9 @@ public class TurnosController : ControllerBase
 
     [Authorize(Roles = "Nutricionista")]
     [HttpGet("nutricionista/turnos/proximos")]
-    public async Task<IActionResult> ObtenerProximosNutricionista()
+    public async Task<IActionResult> ObtenerProximosNutricionista(
+        [FromQuery] PaginacionOpcional? paginacion = null
+    )
     {
         var nutricionistaId = ObtenerUsuarioId();
 
@@ -155,7 +158,8 @@ public class TurnosController : ControllerBase
         }
 
         var resultado = await _turnoService.ObtenerProximosNutricionistaAsync(
-            nutricionistaId.Value
+            nutricionistaId.Value,
+            HttpContext.RequestAborted, paginacion
         );
 
         if (!resultado.Exitoso)
@@ -172,7 +176,10 @@ public class TurnosController : ControllerBase
 
     [Authorize(Roles = "Nutricionista")]
     [HttpGet("pacientes/{pacienteId:int}/turnos")]
-    public async Task<IActionResult> ObtenerPaciente(int pacienteId)
+    public async Task<IActionResult> ObtenerPaciente(
+        int pacienteId,
+        [FromQuery] PaginacionOpcional? paginacion = null
+    )
     {
         var nutricionistaId = ObtenerUsuarioId();
 
@@ -181,7 +188,11 @@ public class TurnosController : ControllerBase
             return Unauthorized();
         }
 
-        var resultado = await _turnoService.ObtenerPacienteAsync(nutricionistaId.Value, pacienteId);
+        var resultado = await _turnoService.ObtenerPacienteAsync(
+            nutricionistaId.Value,
+            pacienteId,
+            HttpContext.RequestAborted, paginacion
+        );
 
         if (!resultado.Exitoso)
         {
@@ -209,7 +220,8 @@ public class TurnosController : ControllerBase
         var resultado = await _turnoService.ObtenerDetalleAsync(
             nutricionistaId.Value,
             pacienteId,
-            turnoId
+            turnoId,
+            HttpContext.RequestAborted
         );
 
         if (!resultado.Exitoso)
@@ -226,7 +238,9 @@ public class TurnosController : ControllerBase
 
     [Authorize(Roles = "Paciente")]
     [HttpGet("paciente/mis-turnos")]
-    public async Task<IActionResult> ObtenerMisTurnos()
+    public async Task<IActionResult> ObtenerMisTurnos(
+        [FromQuery] PaginacionOpcional? paginacion = null
+    )
     {
         var pacienteId = ObtenerUsuarioId();
 
@@ -235,7 +249,10 @@ public class TurnosController : ControllerBase
             return Unauthorized();
         }
 
-        var resultado = await _turnoService.ObtenerPropiosAsync(pacienteId.Value);
+        var resultado = await _turnoService.ObtenerPropiosAsync(
+            pacienteId.Value,
+            HttpContext.RequestAborted, paginacion
+        );
 
         if (!resultado.Exitoso)
         {
@@ -260,7 +277,10 @@ public class TurnosController : ControllerBase
             return Unauthorized();
         }
 
-        var resultado = await _turnoService.ObtenerProximoPacienteAsync(pacienteId.Value);
+        var resultado = await _turnoService.ObtenerProximoPacienteAsync(
+            pacienteId.Value,
+            HttpContext.RequestAborted
+        );
 
         if (!resultado.Exitoso)
         {

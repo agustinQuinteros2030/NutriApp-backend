@@ -15,14 +15,17 @@ public interface IPagoPacienteService
     Task<ResultadoPago<List<PagoPacienteDto>>>
         ObtenerTodosAsync(
             int nutricionistaId,
-            int pacienteId
+            int pacienteId,
+            CancellationToken cancellationToken = default,
+            PaginacionOpcional? paginacion = null
         );
 
 
     Task<ResultadoPago<EstadoPagoPacienteDto>>
         ObtenerEstadoAsync(
             int nutricionistaId,
-            int pacienteId
+            int pacienteId,
+            CancellationToken cancellationToken = default
         );
 
 

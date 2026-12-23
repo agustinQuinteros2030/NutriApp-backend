@@ -64,9 +64,6 @@ public class PacienteService : IPacienteService
                     .GetRequiredService<
                         UserManager<UsuarioAplicacion>>();
 
-            await using var transaction =
-                await context.Database.BeginTransactionAsync();
-
             // ==========================================
             // VALIDAR EMAIL
             // ==========================================
@@ -112,6 +109,9 @@ public class PacienteService : IPacienteService
 
                 FechaCreacion = DateTime.UtcNow,
             };
+
+            await using var transaction =
+                await context.Database.BeginTransactionAsync();
 
             var resultadoCreacion =
                 await userManager.CreateAsync(paciente);
@@ -212,7 +212,9 @@ public class PacienteService : IPacienteService
     public async Task<List<PacienteListadoDto>>
         ObtenerTodosAsync(
             int nutricionistaId,
-            string? buscar
+            string? buscar,
+            CancellationToken cancellationToken = default,
+            PaginacionOpcional? paginacion = null
         )
     {
         var query = _context
@@ -247,6 +249,7 @@ public class PacienteService : IPacienteService
         return await query
             .OrderBy(p => p.Apellido)
             .ThenBy(p => p.Nombre)
+            .Paginar(paginacion, p => p.Id)
             .Select(p => new PacienteListadoDto
             {
                 Id = p.Id,
@@ -268,7 +271,7 @@ public class PacienteService : IPacienteService
                         ? p.Perfil.ObjetivoNutricional.ToString()
                         : string.Empty,
             })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 
     // ==========================================
@@ -278,15 +281,16 @@ public class PacienteService : IPacienteService
     public async Task<ResultadoPaciente<PacienteDetalleDto>>
         ObtenerPorIdAsync(
             int nutricionistaId,
-            int pacienteId
+            int pacienteId,
+            CancellationToken cancellationToken = default
         )
     {
         var paciente = await _context
             .Pacientes.AsNoTracking()
             .Include(p => p.Perfil)
-            .FirstOrDefaultAsync(p =>
-                p.Id == pacienteId
-                && p.NutricionistaId == nutricionistaId
+            .FirstOrDefaultAsync(
+                p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId,
+                cancellationToken
             );
 
         if (paciente is null)

@@ -13,6 +13,7 @@ namespace NutriApi.Controllers;
         + "comidas/{comidaId:int}/items/{itemId:int}/aplicar-sustitucion"
 )]
 [Authorize(Roles = Roles.Nutricionista)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class AplicarSustitucionController : ControllerBase
 {
     private readonly IAplicarSustitucionService _service;
