@@ -702,6 +702,10 @@ namespace NutriApi.Migrations
                         .HasDatabaseName("UX_Dietas_UnaActivaPorPaciente")
                         .HasFilter("\"Estado\" = 2");
 
+                    b.HasIndex("FechaActivacionProgramada", "Id")
+                        .HasDatabaseName("IX_Dietas_ActivacionesPendientes")
+                        .HasFilter("\"Estado\" = 1 AND \"FechaActivacionProgramada\" IS NOT NULL");
+
                     b.HasIndex("PacienteId", "Version")
                         .IsUnique()
                         .HasDatabaseName("UX_Dietas_Paciente_Version");
@@ -1425,6 +1429,9 @@ namespace NutriApi.Migrations
                         .HasFilter("\"ClaveIdempotencia\" IS NOT NULL");
 
                     b.HasIndex("PacienteId", "ProximoVencimiento");
+
+                    b.HasIndex("PacienteId", "FechaPago", "Id")
+                        .IsDescending(false, true, true);
 
                     b.ToTable("PagosPacientes");
                 });

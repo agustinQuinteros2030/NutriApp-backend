@@ -5,7 +5,7 @@
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<UserSecretsId>8a581f95-459f-4032-9c1b-52f9b96c1376</UserSecretsId>
-		<DefaultItemExcludes>$(DefaultItemExcludes);NutriApi.Tests/**</DefaultItemExcludes>
+		<DefaultItemExcludes>$(DefaultItemExcludes);NutriApi.Tests/**;publish/**;publish-audit/**;TestResults/**</DefaultItemExcludes>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -32,6 +32,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Content Remove="Documentacion/**" />
 		<Content Update="appsettings.Development.json">
 			<CopyToPublishDirectory>Never</CopyToPublishDirectory>
 		</Content>

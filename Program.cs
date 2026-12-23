@@ -77,6 +77,7 @@ builder.Services.Configure<AplicacionOpciones>(
 builder.Services.AddControllers();
 
 builder.Services.AddProblemDetails();
+builder.Services.AddHealthChecks();
 
 builder.Services.AddOpenApi();
 
@@ -1285,6 +1286,12 @@ app.UseWhen(contexto => !EsLimitePorIp(contexto), rama => rama.UseRateLimiter())
 app.UseAuthorization();
 
 app.MapControllers();
+
+// La comprobación de vida no debe depender de PostgreSQL ni de proveedores externos.
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false
+}).AllowAnonymous();
 
 app.Run();
 

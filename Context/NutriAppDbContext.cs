@@ -522,6 +522,10 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         modelBuilder
             .Entity<PagoPaciente>()
             .HasIndex(p => new { p.PacienteId, p.ProximoVencimiento });
+
+        modelBuilder.Entity<PagoPaciente>()
+            .HasIndex(p => new { p.PacienteId, p.FechaPago, p.Id })
+            .IsDescending(false, true, true);
     }
 
     // ==========================================================
@@ -662,6 +666,11 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .IsUnique()
             .HasDatabaseName("UX_Dietas_UnaActivaPorPaciente")
             .HasFilter($"\"Estado\" = {(int)EstadoDieta.Activa}");
+
+        modelBuilder.Entity<Dieta>()
+            .HasIndex(d => new { d.FechaActivacionProgramada, d.Id })
+            .HasDatabaseName("IX_Dietas_ActivacionesPendientes")
+            .HasFilter($"\"Estado\" = {(int)EstadoDieta.Borrador} AND \"FechaActivacionProgramada\" IS NOT NULL");
 
         // DIETA - COMIDAS
 

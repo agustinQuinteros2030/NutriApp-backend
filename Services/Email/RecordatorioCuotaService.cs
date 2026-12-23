@@ -1,4 +1,5 @@
 ﻿using System.Net.Mail;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NutriApi.Configuracion;
@@ -126,26 +127,9 @@ public class RecordatorioCuotaService
         // BUSCAR CUOTAS ELEGIBLES
         // ==========================================
 
-        var candidatos = await CuotasElegibles(
-                vencimiento
-            )
-            .Where(c =>
-                !_context.RecordatoriosCuotas.Any(r =>
-                    r.CuotaPacienteId == c.Id
-                    && r.FechaVencimiento == vencimiento
-                )
-            )
-            .OrderBy(c => c.Id)
-            .Select(c => new
-            {
-                c.Id,
-                c.Paciente.Email
-            })
-            .ToListAsync(cancellationToken);
-
         var intentos = 0;
 
-        foreach (var candidato in candidatos)
+        await foreach (var candidato in LeerCandidatosAsync(vencimiento, cancellationToken))
         {
             cancellationToken
                 .ThrowIfCancellationRequested();
@@ -280,6 +264,38 @@ public class RecordatorioCuotaService
     // ==========================================
     // CUOTAS ELEGIBLES
     // ==========================================
+
+    internal async IAsyncEnumerable<(int Id, string? Email)> LeerCandidatosAsync(
+        DateOnly vencimiento, [EnumeratorCancellation] CancellationToken token
+    )
+    {
+        const int tamano = 40;
+        int? ultimoId = null;
+        var elegibles = CuotasElegibles(vencimiento)
+            .Where(c => !_context.RecordatoriosCuotas.Any(r =>
+                r.CuotaPacienteId == c.Id && r.FechaVencimiento == vencimiento));
+
+        while (true)
+        {
+            var consulta = elegibles;
+            if (ultimoId is int id) consulta = consulta.Where(c => c.Id > id);
+
+            // Cerrar el lector antes de reservar o enviar. Las reservas cambian el conjunto.
+            var lote = await consulta.OrderBy(c => c.Id)
+                .Take(tamano)
+                .Select(c => new { c.Id, c.Paciente.Email })
+                .ToListAsync(token);
+
+            foreach (var fila in lote)
+            {
+                token.ThrowIfCancellationRequested();
+                yield return (fila.Id, fila.Email);
+            }
+
+            if (lote.Count < tamano) yield break;
+            ultimoId = lote[^1].Id;
+        }
+    }
 
     private IQueryable<CuotaPaciente> CuotasElegibles(
      DateOnly vencimiento
