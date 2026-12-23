@@ -40,7 +40,11 @@ public class MensajesPacienteController : ControllerBase
     {
         var nutricionistaId = ObtenerUsuarioIdActual();
 
-        var resultado = await _service.ObtenerPacienteAsync(nutricionistaId, pacienteId);
+        var resultado = await _service.ObtenerPacienteAsync(
+            nutricionistaId,
+            pacienteId,
+            HttpContext.RequestAborted
+        );
 
         return ConvertirResultado(resultado);
     }
@@ -81,7 +85,7 @@ public class MensajesPacienteController : ControllerBase
     {
         var pacienteId = ObtenerUsuarioIdActual();
 
-        var resultado = await _service.ObtenerPropiosAsync(pacienteId);
+        var resultado = await _service.ObtenerPropiosAsync(pacienteId, HttpContext.RequestAborted);
 
         return ConvertirResultado(resultado);
     }
@@ -92,7 +96,11 @@ public class MensajesPacienteController : ControllerBase
     {
         var pacienteId = ObtenerUsuarioIdActual();
 
-        var resultado = await _service.ObtenerDetallePacienteAsync(pacienteId, mensajeId);
+        var resultado = await _service.ObtenerDetallePacienteAsync(
+            pacienteId,
+            mensajeId,
+            HttpContext.RequestAborted
+        );
 
         return ConvertirResultado(resultado);
     }

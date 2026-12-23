@@ -20,7 +20,10 @@ public class NotificacionService : INotificacionService
     // LISTAR
     // ==========================================
 
-    public async Task<List<NotificacionDto>> ObtenerAsync(int usuarioId)
+    public async Task<List<NotificacionDto>> ObtenerAsync(
+        int usuarioId,
+        CancellationToken cancellationToken = default
+    )
     {
         return await _context
             .Notificaciones.AsNoTracking()
@@ -56,18 +59,21 @@ public class NotificacionService : INotificacionService
                     ? n.EmisorNutricionista!.AvatarId
                     : null,
             })
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
     }
 
     // ==========================================
     // RESUMEN / NO LEÍDAS
     // ==========================================
 
-    public async Task<ResumenNotificacionesDto> ObtenerResumenAsync(int usuarioId)
+    public async Task<ResumenNotificacionesDto> ObtenerResumenAsync(
+        int usuarioId,
+        CancellationToken cancellationToken = default
+    )
     {
         var cantidad = await _context
             .Notificaciones.AsNoTracking()
-            .CountAsync(n => n.UsuarioId == usuarioId && !n.Leida);
+            .CountAsync(n => n.UsuarioId == usuarioId && !n.Leida, cancellationToken);
 
         return new ResumenNotificacionesDto { CantidadNoLeidas = cantidad };
     }

@@ -32,7 +32,7 @@ public class NotificacionesController : ControllerBase
             return Unauthorized();
         }
 
-        var notificaciones = await _service.ObtenerAsync(usuarioId.Value);
+        var notificaciones = await _service.ObtenerAsync(usuarioId.Value, HttpContext.RequestAborted);
 
         return Ok(notificaciones);
     }
@@ -51,7 +51,7 @@ public class NotificacionesController : ControllerBase
             return Unauthorized();
         }
 
-        var resumen = await _service.ObtenerResumenAsync(usuarioId.Value);
+        var resumen = await _service.ObtenerResumenAsync(usuarioId.Value, HttpContext.RequestAborted);
 
         return Ok(resumen);
     }

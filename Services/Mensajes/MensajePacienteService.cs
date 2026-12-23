@@ -120,10 +120,11 @@ public class MensajePacienteService : IMensajePacienteService
 
     public async Task<ResultadoMensajePaciente<List<MensajePacienteDto>>> ObtenerPacienteAsync(
         int nutricionistaId,
-        int pacienteId
+        int pacienteId,
+        CancellationToken cancellationToken = default
     )
     {
-        var pertenece = await PacientePerteneceAsync(nutricionistaId, pacienteId);
+        var pertenece = await PacientePerteneceAsync(nutricionistaId, pacienteId, cancellationToken);
 
         if (!pertenece)
         {
@@ -137,7 +138,7 @@ public class MensajePacienteService : IMensajePacienteService
             .MensajesPacientes.AsNoTracking()
             .Where(m => m.PacienteId == pacienteId && m.NutricionistaId == nutricionistaId)
             .OrderByDescending(m => m.FechaCreacion)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         return Exito(mensajes.Select(Mapear).ToList());
     }
@@ -147,12 +148,13 @@ public class MensajePacienteService : IMensajePacienteService
     // ==========================================
 
     public async Task<ResultadoMensajePaciente<List<MensajePacienteDto>>> ObtenerPropiosAsync(
-        int pacienteId
+        int pacienteId,
+        CancellationToken cancellationToken = default
     )
     {
         var pacienteExiste = await _context
             .Pacientes.AsNoTracking()
-            .AnyAsync(p => p.Id == pacienteId);
+            .AnyAsync(p => p.Id == pacienteId, cancellationToken);
 
         if (!pacienteExiste)
         {
@@ -166,7 +168,7 @@ public class MensajePacienteService : IMensajePacienteService
             .MensajesPacientes.AsNoTracking()
             .Where(m => m.PacienteId == pacienteId)
             .OrderByDescending(m => m.FechaCreacion)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
 
         return Exito(mensajes.Select(Mapear).ToList());
     }
@@ -177,12 +179,16 @@ public class MensajePacienteService : IMensajePacienteService
 
     public async Task<ResultadoMensajePaciente<MensajePacienteDto>> ObtenerDetallePacienteAsync(
         int pacienteId,
-        int mensajeId
+        int mensajeId,
+        CancellationToken cancellationToken = default
     )
     {
         var mensaje = await _context
             .MensajesPacientes.AsNoTracking()
-            .FirstOrDefaultAsync(m => m.Id == mensajeId && m.PacienteId == pacienteId);
+            .FirstOrDefaultAsync(
+                m => m.Id == mensajeId && m.PacienteId == pacienteId,
+                cancellationToken
+            );
 
         if (mensaje is null)
         {
@@ -386,11 +392,18 @@ public class MensajePacienteService : IMensajePacienteService
     // OWNERSHIP
     // ==========================================
 
-    private async Task<bool> PacientePerteneceAsync(int nutricionistaId, int pacienteId)
+    private async Task<bool> PacientePerteneceAsync(
+        int nutricionistaId,
+        int pacienteId,
+        CancellationToken cancellationToken
+    )
     {
         return await _context
             .Pacientes.AsNoTracking()
-            .AnyAsync(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId);
+            .AnyAsync(
+                p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId,
+                cancellationToken
+            );
     }
 
     // ==========================================

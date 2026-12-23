@@ -12,14 +12,19 @@ public interface IMensajePacienteService
 
     Task<ResultadoMensajePaciente<List<MensajePacienteDto>>> ObtenerPacienteAsync(
         int nutricionistaId,
-        int pacienteId
+        int pacienteId,
+        CancellationToken cancellationToken = default
     );
 
-    Task<ResultadoMensajePaciente<List<MensajePacienteDto>>> ObtenerPropiosAsync(int pacienteId);
+    Task<ResultadoMensajePaciente<List<MensajePacienteDto>>> ObtenerPropiosAsync(
+        int pacienteId,
+        CancellationToken cancellationToken = default
+    );
 
     Task<ResultadoMensajePaciente<MensajePacienteDto>> ObtenerDetallePacienteAsync(
         int pacienteId,
-        int mensajeId
+        int mensajeId,
+        CancellationToken cancellationToken = default
     );
 
     Task<ResultadoMensajePaciente<MensajePacienteDto>> EditarAsync(

@@ -5,9 +5,15 @@ namespace NutriApi.Services.Notificaciones;
 
 public interface INotificacionService
 {
-    Task<List<NotificacionDto>> ObtenerAsync(int usuarioId);
+    Task<List<NotificacionDto>> ObtenerAsync(
+        int usuarioId,
+        CancellationToken cancellationToken = default
+    );
 
-    Task<ResumenNotificacionesDto> ObtenerResumenAsync(int usuarioId);
+    Task<ResumenNotificacionesDto> ObtenerResumenAsync(
+        int usuarioId,
+        CancellationToken cancellationToken = default
+    );
 
     Task<bool> MarcarComoLeidaAsync(int usuarioId, int notificacionId);
 
