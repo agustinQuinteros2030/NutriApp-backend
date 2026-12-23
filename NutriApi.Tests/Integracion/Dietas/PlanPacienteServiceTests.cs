@@ -1,7 +1,10 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using NutriApi.DTOs.PlanPaciente;
 using NutriApi.Services.PlanPaciente;
 using NutriApi.Tests.Infraestructura;
+using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Enums.Alimentos;
 using NutriApp.Models.Alimentos;
@@ -14,6 +17,64 @@ namespace NutriApi.Tests.Integracion.Dietas;
 [Trait("Categoria", "Integracion")]
 public class PlanPacienteServiceTests
 {
+    private sealed class LecturasAlternativas : IMaterializationInterceptor
+    {
+        public int Cantidad { get; private set; }
+
+        public object InitializedInstance(MaterializationInterceptionData datos, object entidad)
+        {
+            if (entidad is AlternativaItemComida)
+                Cantidad++;
+            return entidad;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ObtenerPlanPorDietaAsync_CargaSoloAlternativasActivasYConservaMenus(bool activa)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        await CrearEscenarioAsync(bd);
+        await using var origen = bd.CrearContexto();
+        var alternativa = await origen.AlternativasItemsComidas.SingleAsync();
+        alternativa.Activa = activa;
+        await origen.SaveChangesAsync();
+
+        var lecturas = new LecturasAlternativas();
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>(
+            (DbContextOptions<NutriAppDbContext>)origen.GetService<IDbContextOptions>()
+        ).AddInterceptors(lecturas).Options;
+        await using var contexto = new NutriAppDbContext(opciones);
+        var plan = await new PlanPacienteService(contexto).ObtenerPlanPorDietaAsync(1, 3, 2);
+
+        Assert.NotNull(plan);
+        Assert.Equal(activa ? 1 : 0, lecturas.Cantidad);
+        Assert.Equal(activa ? 1 : 0, ObtenerItemPrincipal(plan).Alternativas.Count);
+        Assert.Equal(2, Assert.Single(plan.Comidas.Last().Secciones).Opciones.Count);
+        Assert.Equal(200m, plan.Totales.Calorias);
+        Assert.Equal(activa, await origen.AlternativasItemsComidas.Select(a => a.Activa).SingleAsync());
+    }
+
+    [Fact]
+    public void PlanActivo_NpgsqlFiltraAlternativasSinTraerLaCuentaDelPaciente()
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        var sql = new PlanPacienteService(contexto)
+            .ConsultarPlanActivo(3)
+            .Take(1)
+            .ToQueryString();
+
+        Assert.Contains("NutricionistaId", sql);
+        Assert.DoesNotContain("PasswordHash", sql);
+        Assert.DoesNotContain("SecurityStamp", sql);
+        Assert.DoesNotContain("NormalizedEmail", sql);
+        Assert.Matches(@"WHERE\s+\w+\.""Activa""", sql);
+    }
+
     // ==========================================
     // PLAN COMPLETO
     // ==========================================

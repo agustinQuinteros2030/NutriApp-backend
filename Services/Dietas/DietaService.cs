@@ -230,7 +230,7 @@ public partial class DietaService : IDietaService
                 dieta.ObjetivoGrasas = dto.ObjetivoGrasas;
 
                 return null;
-            }
+            }, protegerObjetivosPlanificados: true
         );
     }
 
@@ -251,7 +251,7 @@ public partial class DietaService : IDietaService
          * Dieta
          * -> Comidas
          * -> Secciones
-         * -> Opciones
+         * -> Opciones predeterminadas
          * -> Items
          * -> Alimento
          */
@@ -260,7 +260,7 @@ public partial class DietaService : IDietaService
             .Dietas.AsNoTracking()
             .Include(d => d.Comidas)
                 .ThenInclude(c => c.Secciones)
-                    .ThenInclude(s => s.Opciones)
+                    .ThenInclude(s => s.Opciones.Where(o => o.EsPredeterminada))
                         .ThenInclude(o => o.Items)
                             .ThenInclude(i => i.Alimento)
             .Where(d =>
@@ -320,9 +320,9 @@ public partial class DietaService : IDietaService
         };
     }
 
-    private IQueryable<Dieta> ConsultarDietaEditor(int nutricionistaId, int pacienteId, int dietaId)
+    private IQueryable<Dieta> ConsultarDietaEditor(int nutricionistaId, int pacienteId, int dietaId, bool incluirPlanificacion = true)
     {
-        return _context.Dietas
+        var consulta = _context.Dietas
             .Where(d =>
                 d.Id == dietaId
                 && d.PacienteId == pacienteId
@@ -349,6 +349,9 @@ public partial class DietaService : IDietaService
                             .ThenInclude(i => i.Alternativas)
                                 .ThenInclude(a => a.GrupoEquivalencia)
             .AsSplitQuery();
+        return incluirPlanificacion
+            ? consulta.Include(d => d.PlanificacionNutricional).ThenInclude(p => p!.Comidas)
+            : consulta;
     }
 
     private static bool TieneReferenciasDeOtroCatalogo(Dieta dieta, int nutricionistaId)
@@ -460,7 +463,7 @@ public partial class DietaService : IDietaService
 
         var origen = await ConcurrenciaDietaPaciente.LeerInstantaneaAsync(
             _context,
-            () => ConsultarDietaEditor(nutricionistaId, pacienteOrigenId, dietaId)
+            () => ConsultarDietaEditor(nutricionistaId, pacienteOrigenId, dietaId, incluirPlanificacion: false)
                 .AsNoTrackingWithIdentityResolution()
                 .FirstOrDefaultAsync()
         );
@@ -1059,6 +1062,10 @@ public partial class DietaService : IDietaService
                 };
             }
 
+            // La referencia compuesta impide borrar una comida conservando su fila de planificación.
+            var plan = await _context.PlanificacionesNutricionalesDietas.Include(p => p.Comidas)
+                .SingleOrDefaultAsync(p => p.DietaId == dieta.Id);
+            if (plan is not null) _context.PlanificacionesNutricionalesDietas.Remove(plan);
             _context.Dietas.Remove(dieta);
 
             await _context.SaveChangesAsync();
@@ -1402,7 +1409,7 @@ public partial class DietaService : IDietaService
         var comida = await _context
             .Comidas.AsNoTracking()
             .Include(c => c.Secciones)
-                .ThenInclude(s => s.Opciones)
+                .ThenInclude(s => s.Opciones.Where(o => o.EsPredeterminada))
                     .ThenInclude(o => o.Items)
                         .ThenInclude(i => i.Alimento)
             .AsSplitQuery()
@@ -1456,7 +1463,7 @@ public partial class DietaService : IDietaService
         var comida = await _context
             .Comidas.AsNoTracking()
             .Include(c => c.Secciones)
-                .ThenInclude(s => s.Opciones)
+                .ThenInclude(s => s.Opciones.Where(o => o.EsPredeterminada))
                     .ThenInclude(o => o.Items)
                         .ThenInclude(i => i.Alimento)
             .AsSplitQuery()
@@ -1510,7 +1517,8 @@ public partial class DietaService : IDietaService
     int pacienteId,
     int dietaId,
     string mensajeArchivada,
-    Func<Dieta, string?> modificar
+    Func<Dieta, string?> modificar,
+    bool protegerObjetivosPlanificados = false
 )
     {
         var estrategia = _context.Database.CreateExecutionStrategy();
@@ -1556,6 +1564,19 @@ public partial class DietaService : IDietaService
             if (errorValidacion is not null)
             {
                 return ErrorValidacion(errorValidacion);
+            }
+
+            if (protegerObjetivosPlanificados)
+            {
+                var plan = await _context.PlanificacionesNutricionalesDietas.AsNoTracking()
+                    .SingleOrDefaultAsync(p => p.DietaId == dieta.Id);
+                if (!PlanificacionNutricionalEditor.ObjetivosDiariosCompatibles(plan, PlanificacionNutricionalEditor.Objetivos(dieta)))
+                {
+                    return new ResultadoDieta<DietaDetalleDto>
+                    {
+                        Error = PlanificacionNutricionalEditor.ConflictoObjetivos, TipoError = TipoErrorDieta.Conflicto
+                    };
+                }
             }
 
             dieta.FechaActualizacion = DateTime.UtcNow;

@@ -17,6 +17,8 @@ public sealed class GeneracionNutricionalService
 
     private readonly IProveedorIA _proveedor;
 
+    internal EstadoProveedorIA DisponibilidadLocal => _proveedor.DisponibilidadLocal;
+
     private readonly ValidadorPlantillaDieta _validador;
 
     public GeneracionNutricionalService(

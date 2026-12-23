@@ -48,6 +48,8 @@ public class Dieta
 
     public ICollection<Comida> Comidas { get; set; } = [];
 
+    public PlanificacionNutricionalDieta? PlanificacionNutricional { get; set; }
+
     public HidratacionDieta? Hidratacion { get; set; }
 
     public SuplementacionDieta? Suplementacion { get; set; }

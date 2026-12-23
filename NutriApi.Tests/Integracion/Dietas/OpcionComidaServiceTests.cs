@@ -2,6 +2,7 @@
 using NutriApi.DTOs.Dietas;
 using NutriApi.Services.Dietas;
 using NutriApi.Tests.Infraestructura;
+using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Enums.Alimentos;
 using NutriApp.Models.Alimentos;
@@ -17,6 +18,22 @@ public class OpcionComidaServiceTests
     // ==========================================
     // LISTADO DE OPCIONES
     // ==========================================
+
+    [Fact]
+    public void ProyectarOpciones_NpgsqlCuentaAlternativasActivasSinCargarElDetalle()
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        var sql = OpcionComidaService.ProyectarOpciones(
+            contexto.OpcionesSeccionesComidas.Where(o => o.SeccionComidaId == 1)
+        ).ToQueryString();
+
+        Assert.Contains("count(*)", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"Activa\"", sql);
+        Assert.DoesNotContain("GrupoEquivalenciaId", sql);
+    }
 
     [Fact]
     public async Task ObtenerOpcionesAsync_SeccionValida_OrdenaOpciones()
@@ -57,6 +74,7 @@ public class OpcionComidaServiceTests
         Assert.Equal<decimal?>(400m, opciones[1].Totales.Calorias);
 
         Assert.Equal(2, opciones[0].Items.Count);
+        Assert.Equal(new[] { 1, 0 }, opciones[0].Items.Select(i => i.CantidadAlternativas));
         Assert.Single(opciones[1].Items);
 
         Assert.All(opciones, opcion =>

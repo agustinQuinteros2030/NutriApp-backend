@@ -2,6 +2,7 @@
 using NutriApi.Configuracion;
 using NutriApi.Services.Pagos;
 using NutriApi.Tests.Infraestructura;
+using NutriApp.Data;
 using NutriApp.Models.Pagos;
 using NutriApp.Models.Usuarios;
 using Xunit;
@@ -14,6 +15,45 @@ public class GestionCobrosServiceTests
     // ==========================================
     // DASHBOARD FINANCIERO
     // ==========================================
+
+    [Fact]
+    public void ResumenCuotas_NpgsqlAgregaSaldosYCuentaDeudoresEnSql()
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        var sql = new GestionCobrosService(contexto)
+            .ConsultarResumenCuotas(1, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 15))
+            .ToQueryString();
+
+        Assert.Contains("LEFT JOIN", sql);
+        Assert.Contains("count(DISTINCT", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("sum(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, sql.Split("GROUP BY").Length - 1);
+    }
+
+    [Fact]
+    public async Task ObtenerDashboardAsync_VariosPagosPorCuota_CuentaLaEmisionUnaSolaVez()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var (_, mes) = await CrearEscenarioAsync(bd);
+        await using var contexto = bd.CrearContexto();
+        contexto.PagosPacientes.AddRange(
+            CrearPago(9, 3, mes, 5000m, cuotaId: 1),
+            CrearPago(10, 3, mes, null, cuotaId: 1)
+        );
+        await contexto.SaveChangesAsync();
+
+        var resultado = await new GestionCobrosService(contexto).ObtenerDashboardAsync(1, mes);
+
+        Assert.NotNull(resultado.Datos);
+        Assert.Equal(94000m, resultado.Datos.TotalCuotasEmitidasPeriodo);
+        Assert.Equal(87000m, resultado.Datos.TotalPendiente);
+        Assert.Equal(60000m, resultado.Datos.TotalVencido);
+        Assert.Equal(3, resultado.Datos.CantidadCuotasVencidas);
+        Assert.Equal(2, resultado.Datos.CantidadPacientesDeudores);
+    }
 
     [Fact]
     public async Task ObtenerDashboardAsync_DatosValidos_CalculaIndicadores()
@@ -114,6 +154,57 @@ public class GestionCobrosServiceTests
     // ==========================================
     // LISTADO DE DEUDORES
     // ==========================================
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void CuotasPendientes_NpgsqlFiltraElSaldoEnSql(bool deudores)
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        var servicio = new GestionCobrosService(contexto);
+        var hoy = new DateOnly(2026, 12, 15);
+        var consulta = deudores
+            ? servicio.ConsultarCuotasPendientes(1, "Ana", true, hoy)
+            : servicio.ConsultarCuotasPendientes(1, desdeVencimiento: hoy, hastaVencimiento: hoy.AddDays(7))
+                .OrderBy(c => c.FechaVencimiento).ThenBy(c => c.CuotaId);
+
+        var sql = consulta.ToQueryString();
+        Assert.Contains("LEFT JOIN", sql);
+        Assert.Contains("HAVING", sql);
+        Assert.Contains("sum(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(deudores ? "ILIKE" : "ORDER BY", sql);
+    }
+
+    [Fact]
+    public async Task CuotasPendientes_ExcluyeSaldadasYConservaAbonosParcialesYFuturos()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var (hoy, mes) = await CrearEscenarioAsync(bd);
+        await using var contexto = bd.CrearContexto();
+        contexto.PagosPacientes.AddRange(
+            CrearPago(9, 3, hoy, 20000m, cuotaId: 1),
+            CrearPago(10, 3, hoy, 1000m, cuotaId: 6),
+            CrearPago(11, 3, hoy, null, cuotaId: 6),
+            CrearPago(12, 7, hoy, 10000m, cuotaId: 7)
+        );
+        contexto.CuotasPacientes.Add(CrearCuota(10, 3, mes.AddMonths(1), hoy.AddDays(2), 3000m));
+        await contexto.SaveChangesAsync();
+
+        var servicio = new GestionCobrosService(contexto);
+        var deudores = await servicio.ObtenerDeudoresAsync(1, activo: true);
+        var deudor = Assert.Single(deudores.Datos!);
+        Assert.Equal(5, Assert.Single(deudor.CuotasVencidas).CuotaId);
+        Assert.Equal(5000m, deudor.TotalVencido);
+        Assert.Equal(15000m, deudor.TotalPendiente);
+
+        var proximas = await servicio.ObtenerVencimientosAsync(1);
+        Assert.NotNull(proximas.Datos);
+        Assert.Equal(new[] { 6, 10 }, proximas.Datos.Select(c => c.CuotaId));
+        Assert.Equal(7000m, proximas.Datos[0].SaldoPendiente);
+    }
 
     [Theory]
     [InlineData(null)]
@@ -291,6 +382,23 @@ public class GestionCobrosServiceTests
     // ==========================================
     // GESTION MENSUAL COMPLETA
     // ==========================================
+
+    [Fact]
+    public void ObtenerPacientesMensualAsync_NpgsqlUneCuotasYAgregaPagosEnSql()
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        var sql = new GestionCobrosService(contexto)
+            .ConsultarGestionMensual(1, new DateOnly(2026, 12, 1), new DateOnly(2026, 12, 15))
+            .ToQueryString();
+
+        Assert.Contains("LEFT JOIN", sql);
+        Assert.Contains("sum(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("count(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("PasswordHash", sql);
+    }
 
     [Fact]
     public async Task ObtenerPacientesMensualAsync_DatosValidos_CalculaResumen()

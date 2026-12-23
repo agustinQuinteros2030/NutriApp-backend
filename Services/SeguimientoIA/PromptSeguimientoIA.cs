@@ -14,7 +14,7 @@ internal static class PromptSeguimientoIA
 
     private static readonly JsonSerializerOptions JsonContexto = new(JsonSerializerDefaults.Web);
 
-    internal static SolicitudProveedorIA Crear(ContextoSeguimientoIA contexto, string[] codigosDisponibles)
+    internal static JsonElement CrearEsquema(string[] codigosDisponibles)
     {
         var referencias = Arreglo(new { type = "string", @enum = codigosDisponibles });
         var hallazgos = Arreglo(Objeto(new()
@@ -34,7 +34,10 @@ internal static class PromptSeguimientoIA
             ["limitaciones"] = textos
         });
 
-        var instrucciones = $$"""
+        return JsonSerializer.SerializeToElement(esquema);
+    }
+
+    internal static readonly string Instrucciones = $$"""
             THRESH, versión {{Version}}. Sos un asistente de análisis semanal para un nutricionista profesional.
             El informe es para revisión profesional. Escribí en español claro, profesional y conciso.
             Respondé únicamente con el objeto JSON del esquema. Usá texto plano, sin HTML, Markdown, código ni enlaces.
@@ -53,8 +56,9 @@ internal static class PromptSeguimientoIA
             Proponé preguntas abiertas para la próxima consulta, sin instrucciones terapéuticas.
             Límites de texto en caracteres: resumen {{MaxResumen}}, hallazgos {{MaxHallazgo}}, preguntas y limitaciones {{MaxTextoLista}}.
             """;
-        return new SolicitudProveedorIA(instrucciones, JsonSerializer.Serialize(contexto, JsonContexto), JsonSerializer.SerializeToElement(esquema));
-    }
+
+    internal static SolicitudProveedorIA Crear(ContextoSeguimientoIA contexto, JsonElement esquema) =>
+        new(Instrucciones, JsonSerializer.Serialize(contexto, JsonContexto), esquema);
 
     private static object Objeto(Dictionary<string, object> propiedades) => new
     {

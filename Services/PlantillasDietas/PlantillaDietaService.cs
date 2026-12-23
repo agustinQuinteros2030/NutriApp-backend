@@ -261,7 +261,7 @@ public class PlantillaDietaService : IPlantillaDietaService
                          .ThenInclude(i => i.Alternativas)
          .Include(d => d.Hidratacion)
          .Include(d => d.Suplementacion)
-             .ThenInclude(s => s.Items)
+             .ThenInclude(s => s!.Items)
          .AsSplitQuery()
          .FirstOrDefaultAsync(d =>
              d.Id == dietaId
@@ -317,13 +317,13 @@ public class PlantillaDietaService : IPlantillaDietaService
         int nutricionistaId
     )
     {
-        var plantillas = await _context
-            .PlantillasDietas.AsNoTracking()
-            .Where(p => p.NutricionistaId == nutricionistaId)
-            .OrderByDescending(p => p.FechaCreacion)
-            .ToListAsync();
-
-        var resultado = plantillas.Select(MapearListado).ToList();
+        var resultado = _context.Database.IsNpgsql()
+            ? await ConsultarListado(nutricionistaId).ToListAsync()
+            : await _context.PlantillasDietas.AsNoTracking()
+                .Where(p => p.NutricionistaId == nutricionistaId)
+                .OrderByDescending(p => p.FechaCreacion)
+                .Select(p => MapearListado(p))
+                .ToListAsync();
 
         return new ResultadoDieta<List<PlantillaDietaListadoDto>>
         {
@@ -1051,6 +1051,73 @@ public class PlantillaDietaService : IPlantillaDietaService
 
             FechaActualizacion = plantilla.FechaActualizacion,
         };
+    }
+
+    // Las colecciones omitidas se inicializan vacías en el DTO. Las nulas o mal
+    // formadas invalidan el resumen completo, igual que en EstructuraValida.
+    internal IQueryable<PlantillaDietaListadoDto> ConsultarListado(int nutricionistaId) =>
+        _context.Database.SqlQuery<PlantillaDietaListadoDto>($"""
+            SELECT p."Id", p."Nombre", p."Descripcion", p."FechaCreacion", p."FechaActualizacion",
+                   COALESCE(jsonb_array_length(v.datos -> 'comidas'), 0) AS "CantidadComidas",
+                   (v.datos ->> 'objetivoCalorias')::numeric AS "ObjetivoCalorias",
+                   (v.datos ->> 'objetivoProteinas')::numeric AS "ObjetivoProteinas",
+                   (v.datos ->> 'objetivoCarbohidratos')::numeric AS "ObjetivoCarbohidratos",
+                   (v.datos ->> 'objetivoGrasas')::numeric AS "ObjetivoGrasas"
+            FROM "PlantillasDietas" AS p
+            LEFT JOIN LATERAL (
+                SELECT p."ContenidoJson" AS datos
+                WHERE jsonb_typeof(p."ContenidoJson") = 'object'
+                  AND NOT jsonb_path_exists(p."ContenidoJson", {ContenidoInvalido}::jsonpath)
+                OFFSET 0
+            ) AS v ON TRUE
+            WHERE p."NutricionistaId" = {nutricionistaId}
+            ORDER BY p."FechaCreacion" DESC
+            """);
+
+    // JSONPath se arma una sola vez con los campos del DTO. Una propiedad omitida
+    // conserva su valor por defecto. Un tipo incompatible invalida todo el resumen.
+    private static readonly string ContenidoInvalido = CrearFiltroContenidoInvalido();
+
+    private static string CrearFiltroContenidoInvalido()
+    {
+        static string Texto(string campo) =>
+            $"(@.{campo}.type() != \"null\" && @.{campo}.type() != \"string\")";
+
+        static string Entero(string campo) =>
+            $"(@.{campo}.type() != \"number\" || @.{campo} < -2147483648 || @.{campo} > 2147483647 || @.{campo} != @.{campo}.floor())";
+
+        static string DecimalInvalido(string campo) =>
+            $"(@.{campo}.type() != \"number\" || @.{campo}.abs() > 79228162514264337593543950335)";
+
+        static string Opcional(string campo, string invalido) =>
+            $"(@.{campo}.type() != \"null\" && {invalido})";
+
+        static string Lista(string campo, string invalido) =>
+            $"(@.{campo}.type() != \"array\" || exists(@.{campo}[*] ? (@.type() != \"object\" || {invalido})))";
+
+        var objetivos = string.Join(" || ", new[] {
+            "objetivoCalorias", "objetivoProteinas", "objetivoCarbohidratos", "objetivoGrasas"
+        }.Select(c => Opcional(c, DecimalInvalido(c))));
+
+        var alternativas = Lista("alternativas",
+            $"{Entero("alimentoId")} || {Entero("grupoEquivalenciaId")} || @.activa.type() != \"boolean\"");
+        var items = Lista("items",
+            $"{Entero("alimentoId")} || {DecimalInvalido("cantidad")} || {Entero("unidadMedida")} || " +
+            $"{Texto("indicaciones")} || {Entero("orden")} || {alternativas}");
+        var comun = $"{Texto("nombre")} || {Texto("observaciones")} || {Entero("orden")}";
+        var opciones = Lista("opciones", $"{comun} || @.esPredeterminada.type() != \"boolean\" || {items}");
+        var secciones = Lista("secciones", $"{comun} || {Entero("tipo")} || {opciones}");
+        var comidas = Lista("comidas", $"{comun} || {Entero("tipo")} || {objetivos} || {secciones}");
+        var suplementos = Lista("items",
+            $"{Texto("nombre")} || {Opcional("cantidad", DecimalInvalido("cantidad"))} || {Texto("unidad")} || " +
+            $"{Texto("momento")} || {Texto("indicaciones")} || {Entero("orden")}");
+        var hidratacion = Opcional("hidratacion",
+            $"(@.hidratacion.type() != \"object\" || exists(@.hidratacion ? ({Texto("observaciones")} || " +
+            $"{Opcional("vasosDiarios", Entero("vasosDiarios"))} || {Opcional("mililitrosDiarios", Entero("mililitrosDiarios"))})))");
+        var suplementacion = Opcional("suplementacion",
+            $"(@.suplementacion.type() != \"object\" || exists(@.suplementacion ? ({Texto("observacionesGenerales")} || {suplementos})))");
+
+        return $"strict $ ? ({Texto("observacionesGenerales")} || {objetivos} || {comidas} || {hidratacion} || {suplementacion})";
     }
 
     private static PlantillaDietaListadoDto MapearListado(

@@ -111,6 +111,10 @@ public static class CalculadoraTotalesNutricionales
     internal static ResultadoCalculoNutricional?
         CalcularItem(
             ItemOpcionComida item)
+        => CalcularItem(item, tolerarDesbordamientoPorNutriente: false);
+
+    internal static ResultadoCalculoNutricional? CalcularItem(
+        ItemOpcionComida item, bool tolerarDesbordamientoPorNutriente)
     {
         if (item.Alimento is null)
         {
@@ -156,7 +160,8 @@ public static class CalculadoraTotalesNutricionales
             item.Alimento.Calorias,
             item.Alimento.Proteinas,
             item.Alimento.Carbohidratos,
-            item.Alimento.Grasas
+            item.Alimento.Grasas,
+            tolerarDesbordamientoPorNutriente
         );
     }
 

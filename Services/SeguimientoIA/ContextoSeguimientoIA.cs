@@ -35,11 +35,10 @@ internal static class ConstructorContextoSeguimientoIA
             Bienestar("rendimientoDeportivo", resumen.Bienestar.RendimientoDeportivo)
         };
 
-        var suplementacionActual = Suplementacion(resumen.Suplementacion.Actual);
-        var suplementacionAnterior = Suplementacion(resumen.Suplementacion.Anterior);
         if (resumen.Disponibilidad.RegistroTomasSuplementos)
         {
-            indicadores.Add(new("suplementacionRegistrada", suplementacionActual, suplementacionAnterior));
+            indicadores.Add(new("suplementacionRegistrada",
+                Suplementacion(resumen.Suplementacion.Actual), Suplementacion(resumen.Suplementacion.Anterior)));
         }
 
         var actual = resumen.Antropometria.Actual;
@@ -135,9 +134,17 @@ internal static class ConstructorContextoSeguimientoIA
     private static DatosIndicadorSeguimientoIADto Perimetro(
         AntropometriaPeriodoSeguimientoDto periodo, Func<MedicionAntropometricaSeguimientoDto, decimal?> medida, int dias)
     {
-        var mediciones = periodo.Mediciones.OrderBy(m => m.Fecha).Select(medida).Where(m => m.HasValue).ToArray();
+        // Los registros diarios del resumen ya vienen ordenados por fecha.
+        decimal? primera = null, ultima = null;
+        foreach (var registro in periodo.Mediciones)
+        {
+            if (medida(registro) is not decimal valor)
+                continue;
+            primera ??= valor;
+            ultima = valor;
+        }
         return new DatosIndicadorSeguimientoIADto(dias > 0,
-            Valores(("diasRegistrados", dias), ("primeraMedicionCm", mediciones.FirstOrDefault()), ("ultimaMedicionCm", mediciones.LastOrDefault())));
+            Valores(("diasRegistrados", dias), ("primeraMedicionCm", primera), ("ultimaMedicionCm", ultima)));
     }
 
     private static Dictionary<string, decimal?> Valores(params (string Nombre, decimal? Valor)[] valores) =>

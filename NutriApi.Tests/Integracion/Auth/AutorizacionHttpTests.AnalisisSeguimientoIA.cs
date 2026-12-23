@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NutriApi.Configuracion;
 using NutriApi.DTOs.SeguimientoSemanal;
+using NutriApi.Services.Auth;
 using NutriApi.Services.InteligenciaArtificial;
 using NutriApi.Tests.Infraestructura;
 using NutriApp.Data;
@@ -154,7 +155,7 @@ public partial class AutorizacionHttpTests
     }
 
     [Fact]
-    public async Task AnalisisSeguimientoIA_UsaLaConfiguracionDeshabilitadaPorDefecto()
+    public async Task AnalisisSeguimientoIA_RespetaDeshabilitacionExplicita()
     {
         var proveedor = new ProveedorSeguimientoPrueba();
         await using var factory = FactoryAnalisisSeguimiento(proveedor, new RelojSeguimientoPrueba(), habilitar: false);
@@ -169,7 +170,49 @@ public partial class AutorizacionHttpTests
     }
 
     [Fact]
-    public async Task AnalisisSeguimientoIA_RechazaNarrativasInvalidasSinDevolverElContenidoBruto()
+    public async Task AnalisisSeguimientoIA_LimitaPorProfesionalSinBloquearLecturasNiConsumirCuota()
+    {
+        var proveedor = new ProveedorSeguimientoPrueba();
+        await using var factory = FactoryAnalisisSeguimiento(proveedor, new RelojSeguimientoPrueba());
+        var escenario = await CrearEscenarioAsync(factory);
+        await SembrarAnalisisSeguimientoAsync(factory, escenario.PacienteId);
+        await SembrarAnalisisSeguimientoAsync(factory, escenario.PacienteAjenoId);
+        using var profesional = CrearCliente(factory, escenario.TokenNutricionista);
+        var ruta = RutaAnalisisSeguimiento(escenario.PacienteId);
+        for (var i = 0; i < 6; i++)
+        {
+            using var respuesta = await profesional.PostAsJsonAsync(ruta, new { });
+            Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
+        }
+
+        await CambiarHorasAnalisisAsync(factory, escenario.PacienteId);
+        using var exceso = await profesional.PostAsJsonAsync(ruta, new { });
+        using var otroPaciente = await profesional.PostAsJsonAsync(
+            RutaAnalisisSeguimiento(escenario.OtroPacientePropioId), new { });
+        Assert.Equal(HttpStatusCode.TooManyRequests, exceso.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, otroPaciente.StatusCode);
+        Assert.Single(proveedor.Solicitudes);
+
+        using var historial = await profesional.GetAsync(RutaHistorialSeguimientoIA(escenario.PacienteId));
+        using var consumo = await profesional.GetAsync(RutaConsumoSeguimientoIA);
+        Assert.Equal(HttpStatusCode.OK, historial.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, consumo.StatusCode);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var bd = scope.ServiceProvider.GetRequiredService<NutriAppDbContext>();
+        Assert.Equal(1, await bd.OperacionesSeguimientoIA.CountAsync());
+        var segundo = await bd.Nutricionistas.SingleAsync(n => n.Id != escenario.NutricionistaId);
+        var token = await scope.ServiceProvider.GetRequiredService<ITokenService>().GenerarTokenAsync(segundo);
+        using var otroProfesional = CrearCliente(factory, token.Token);
+        using var independiente = await otroProfesional.PostAsJsonAsync(
+            RutaAnalisisSeguimiento(escenario.PacienteAjenoId), new { });
+        Assert.Equal(HttpStatusCode.OK, independiente.StatusCode);
+        Assert.Equal(2, proveedor.Solicitudes.Count);
+    }
+
+    [Theory]
+    [MemberData(nameof(NarrativasInvalidas))]
+    public async Task AnalisisSeguimientoIA_RechazaNarrativasInvalidasSinDevolverElContenidoBruto(string? narrativa)
     {
         var proveedor = new ProveedorSeguimientoPrueba();
         var reloj = new RelojSeguimientoPrueba();
@@ -182,6 +225,15 @@ public partial class AutorizacionHttpTests
         await SembrarAnalisisSeguimientoAsync(factory, escenario.PacienteId);
         using var profesional = CrearCliente(factory, escenario.TokenNutricionista);
         var ruta = RutaAnalisisSeguimiento(escenario.PacienteId);
+        proveedor.Responder = (_, _) => Task.FromResult(new ResultadoProveedorIA(EstadoProveedorIA.Exito, narrativa));
+        using var respuesta = await profesional.PostAsJsonAsync(ruta, new { });
+        Assert.Equal(HttpStatusCode.BadGateway, respuesta.StatusCode);
+        Assert.DoesNotContain("TEXTO_CLINICO_PRIVADO", await respuesta.Content.ReadAsStringAsync());
+        Assert.Single(proveedor.Solicitudes);
+    }
+
+    public static IEnumerable<object?[]> NarrativasInvalidas()
+    {
         string?[] invalidas =
         [
             null,
@@ -200,16 +252,7 @@ public partial class AutorizacionHttpTests
             NarrativaPrueba + new string(' ', 1500)
         ];
 
-        foreach (var narrativa in invalidas)
-        {
-            proveedor.Responder = (_, _) => Task.FromResult(new ResultadoProveedorIA(EstadoProveedorIA.Exito, narrativa));
-            using var respuesta = await profesional.PostAsJsonAsync(ruta, new { });
-            Assert.Equal(HttpStatusCode.BadGateway, respuesta.StatusCode);
-            Assert.DoesNotContain("TEXTO_CLINICO_PRIVADO", await respuesta.Content.ReadAsStringAsync());
-            reloj.Adelantar(TimeSpan.FromMinutes(3));
-        }
-
-        Assert.Equal(invalidas.Length, proveedor.Solicitudes.Count);
+        return invalidas.Select(narrativa => new object?[] { narrativa });
     }
 
     [Fact]
@@ -253,6 +296,8 @@ public partial class AutorizacionHttpTests
         using var inmediato = await profesional.PostAsJsonAsync(ruta, new { });
         Assert.Equal(HttpStatusCode.Conflict, inmediato.StatusCode);
         Assert.Equal("ResultadoIncierto", (await LeerJsonAsync(inmediato)).GetProperty("codigo").GetString());
+        using var resumen = await profesional.GetAsync(RutaResumenIntegral(escenario.PacienteId));
+        Assert.Equal(HttpStatusCode.OK, resumen.StatusCode);
         Assert.Equal(5, proveedor.Solicitudes.Count);
         await using var scope = factory.Services.CreateAsyncScope();
         var bd = scope.ServiceProvider.GetRequiredService<NutriAppDbContext>();
@@ -318,6 +363,31 @@ public partial class AutorizacionHttpTests
     }
 
     [Fact]
+    public async Task AnalisisSeguimientoIA_SinClave_NoEnviaSolicitudes()
+    {
+        var handler = new TransporteGroqSeguimientoPrueba();
+        await using var factory = new ApiPruebasFactory
+        {
+            Reloj = new RelojSeguimientoPrueba(),
+            ConfigurarServiciosDePrueba = servicios =>
+            {
+                servicios.PostConfigure<SeguimientoIAOpciones>(o => o.Habilitada = true);
+                servicios.PostConfigure<InteligenciaArtificialOpciones>(o => o.ApiKey = "");
+                servicios.AddHttpClient(SeguimientoIAOpciones.Seccion).ConfigurePrimaryHttpMessageHandler(() => handler);
+            }
+        };
+        var escenario = await CrearEscenarioAsync(factory);
+        await SembrarAnalisisSeguimientoAsync(factory, escenario.PacienteId);
+        using var profesional = CrearCliente(factory, escenario.TokenNutricionista);
+        using var respuesta = await profesional.PostAsJsonAsync(RutaAnalisisSeguimiento(escenario.PacienteId), new { });
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, respuesta.StatusCode);
+        Assert.Equal("ProveedorNoDisponible", (await LeerJsonAsync(respuesta)).GetProperty("codigo").GetString());
+        using var resumen = await profesional.GetAsync(RutaResumenIntegral(escenario.PacienteId));
+        Assert.Equal(HttpStatusCode.OK, resumen.StatusCode);
+        Assert.Empty(handler.Solicitudes);
+    }
+
+    [Fact]
     public async Task AnalisisSeguimientoIA_ReutilizaElClienteGroqConModeloPropioYRechazaLaSalidaTruncada()
     {
         var reloj = new RelojSeguimientoPrueba();
@@ -346,6 +416,7 @@ public partial class AutorizacionHttpTests
         using var profesional = CrearCliente(factory, escenario.TokenNutricionista);
         var ruta = RutaAnalisisSeguimiento(escenario.PacienteId);
 
+        Assert.Empty(handler.Solicitudes);
         using var valida = await profesional.PostAsJsonAsync(ruta, new { });
         Assert.Equal(HttpStatusCode.OK, valida.StatusCode);
         var payload = Assert.Single(handler.Solicitudes);
@@ -381,6 +452,7 @@ public partial class AutorizacionHttpTests
         {
             if (habilitar)
             {
+                servicios.PostConfigure<InteligenciaArtificialOpciones>(o => o.ApiKey = "credencial-simulada");
                 servicios.PostConfigure<SeguimientoIAOpciones>(o =>
                 {
                     o.Habilitada = true;

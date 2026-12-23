@@ -1,8 +1,11 @@
 ﻿using NutriApi.Calculos;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using NutriApi.DTOs.Dietas;
 using NutriApi.Services.Dietas;
 using NutriApi.Tests.Infraestructura;
+using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Models.Alimentos;
 using NutriApp.Models.Dietas;
@@ -117,6 +120,52 @@ public class DietaServiceTests
     // ==========================================
     // DETALLE DE DIETA
     // ==========================================
+
+    private sealed class LecturasDetalle : IMaterializationInterceptor
+    {
+        public List<OpcionSeccionComida> Opciones { get; } = [];
+        public int Items { get; private set; }
+
+        public object InitializedInstance(MaterializationInterceptionData datos, object entidad)
+        {
+            if (entidad is OpcionSeccionComida opcion)
+                Opciones.Add(opcion);
+            if (entidad is ItemOpcionComida)
+                Items++;
+            return entidad;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ObtenerPorIdAsync_SoloCargaOpcionesPredeterminadasYConservaSecciones(
+        bool conPredeterminada)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var origen = bd.CrearContexto();
+        if (!conPredeterminada)
+        {
+            var principal = await origen.OpcionesSeccionesComidas.SingleAsync(o => o.EsPredeterminada);
+            principal.EsPredeterminada = false;
+            await origen.SaveChangesAsync();
+        }
+
+        var lecturas = new LecturasDetalle();
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>(
+            (DbContextOptions<NutriAppDbContext>)origen.GetService<IDbContextOptions>()
+        ).AddInterceptors(lecturas).Options;
+        await using var contexto = new NutriAppDbContext(opciones);
+        var resultado = await new DietaService(contexto)
+            .ObtenerPorIdAsync(e.NutricionistaId, e.PacienteId, e.DietaActivaId);
+
+        Assert.NotNull(resultado.Datos);
+        Assert.Equal(conPredeterminada ? 0 : 1, resultado.Datos.Totales.SeccionesSinOpcionPredeterminada);
+        Assert.Equal(conPredeterminada ? 1 : 0, lecturas.Items);
+        Assert.Equal(conPredeterminada ? 1 : 0, lecturas.Opciones.Count);
+        Assert.All(lecturas.Opciones, o => Assert.True(o.EsPredeterminada));
+    }
 
     [Fact]
     public async Task ObtenerPorIdAsync_DietaValida_RetornaDetalleYTotales()
@@ -427,6 +476,47 @@ public class DietaServiceTests
     // ==========================================
     // ANALISIS NUTRICIONALES
     // ==========================================
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task AjustesPorciones_SoloCargaPredeterminadasYConservaCriterioDeCadaVersion(
+        int cantidad)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var origen = bd.CrearContexto();
+        var menus = await origen.OpcionesSeccionesComidas.OrderBy(o => o.Orden).ToListAsync();
+        for (var i = 0; i < menus.Count; i++)
+            menus[i].EsPredeterminada = i < cantidad;
+        await origen.SaveChangesAsync();
+
+        var lecturas = new LecturasDetalle();
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>(
+            (DbContextOptions<NutriAppDbContext>)origen.GetService<IDbContextOptions>()
+        ).AddInterceptors(lecturas).Options;
+        await using var contexto = new NutriAppDbContext(opciones);
+        var servicio = new DietaService(contexto);
+
+        var v1 = await servicio.ObtenerSugerenciasAjustePorcionesAsync(
+            e.NutricionistaId, e.PacienteId, e.DietaActivaId, e.ComidaId);
+        Assert.NotNull(v1.Datos);
+        Assert.Equal(cantidad > 0, v1.Datos.EsCalculable);
+        if (cantidad > 0)
+            Assert.Equal(100m, Assert.Single(v1.Datos.Propuestas).CantidadActual);
+        Assert.Equal(cantidad, lecturas.Items);
+        Assert.Equal(cantidad, lecturas.Opciones.Count);
+
+        var v2 = await servicio.ObtenerSugerenciasAjustePorcionesV2Async(
+            e.NutricionistaId, e.PacienteId, e.DietaActivaId, e.ComidaId,
+            PrioridadAjusteNutricional.Proteinas);
+        Assert.NotNull(v2.Datos);
+        Assert.Equal(cantidad == 1, v2.Datos.EsCalculable);
+        Assert.Equal(2 * cantidad, lecturas.Items);
+        Assert.Equal(2 * cantidad, lecturas.Opciones.Count);
+        Assert.All(lecturas.Opciones, o => Assert.True(o.EsPredeterminada));
+    }
 
     [Theory]
     [InlineData("Balance")]

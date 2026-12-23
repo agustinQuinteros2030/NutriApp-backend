@@ -14,9 +14,16 @@ namespace NutriApi.Services.SeguimientoSemanal;
 public sealed class ResumenSeguimientoSemanalService(NutriAppDbContext context, TimeProvider reloj)
     : IResumenSeguimientoSemanalService
 {
-    public async Task<ResultadoSeguimientoSemanal<ResumenSeguimientoSemanalDto>> ObtenerAsync(
-        int nutricionistaId, int pacienteId, DateOnly? fecha, CancellationToken token
-    )
+    public Task<ResultadoSeguimientoSemanal<ResumenSeguimientoSemanalDto>> ObtenerAsync(
+        int nutricionistaId, int pacienteId, DateOnly? fecha, CancellationToken token) =>
+        ConsultarAsync(nutricionistaId, pacienteId, fecha, incluirPlanActual: true, token);
+
+    Task<ResultadoSeguimientoSemanal<ResumenSeguimientoSemanalDto>> IResumenSeguimientoSemanalService.ObtenerParaAnalisisAsync(
+        int nutricionistaId, int pacienteId, DateOnly? fecha, CancellationToken token) =>
+        ConsultarAsync(nutricionistaId, pacienteId, fecha, incluirPlanActual: false, token);
+
+    private async Task<ResultadoSeguimientoSemanal<ResumenSeguimientoSemanalDto>> ConsultarAsync(
+        int nutricionistaId, int pacienteId, DateOnly? fecha, bool incluirPlanActual, CancellationToken token)
     {
         var hoy = FechaLocal(reloj.GetUtcNow().UtcDateTime);
         var referencia = fecha ?? hoy;
@@ -71,21 +78,21 @@ public sealed class ResumenSeguimientoSemanalService(NutriAppDbContext context, 
         var vigencias = await VigenciasObjetivosPasos.LeerAsync(context, pacienteId, anterior.Desde, actual.Hasta, incluirSiguiente: false, token);
         var complementos = await LecturaComplementosSeguimiento.LeerAsync(context, pacienteId, anterior.Desde, actual.Hasta, token);
 
-        var objetivoPasos = await context.ConfiguracionesSeguimientoDiarioPacientes.AsNoTracking()
+        // La IA solo utiliza las vigencias históricas y los registros del período.
+        var objetivoPasos = !incluirPlanActual ? null : await context.ConfiguracionesSeguimientoDiarioPacientes.AsNoTracking()
             .Where(c => c.PacienteId == pacienteId)
             .Select(c => c.ObjetivoDiarioPasos)
             .SingleOrDefaultAsync(token);
 
         // El plan activo es una referencia de la consulta. El modelo permite editarlo sin guardar valores históricos.
-        var planActivo = await context.Dietas.AsNoTracking().AsSplitQuery()
+        var planActivo = !incluirPlanActual ? null : await context.Dietas.AsNoTracking()
             .Where(d => d.PacienteId == pacienteId && d.Estado == EstadoDieta.Activa)
             .OrderByDescending(d => d.Version).ThenByDescending(d => d.Id)
             .Select(d => new
             {
                 d.FechaInicio, d.FechaFin, d.ObjetivoCalorias, d.ObjetivoProteinas, d.ObjetivoCarbohidratos, d.ObjetivoGrasas,
-                Comidas = d.Comidas.Select(c => c.Id).ToList(),
-                Suplementos = context.ItemsSuplementacion.Where(i => i.SuplementacionDieta.DietaId == d.Id)
-                    .Select(i => i.Id).ToList(),
+                CantidadComidas = d.Comidas.Count,
+                CantidadSuplementos = context.ItemsSuplementacion.Count(i => i.SuplementacionDieta.DietaId == d.Id),
                 MililitrosDiarios = d.Hidratacion == null ? null : d.Hidratacion.MililitrosDiarios,
                 VasosDiarios = d.Hidratacion == null ? null : d.Hidratacion.VasosDiarios
             })
@@ -126,14 +133,14 @@ public sealed class ResumenSeguimientoSemanalService(NutriAppDbContext context, 
                 new ComparacionAlimentacionSeguimientoDto(
                     ResumirAlimentacion(diariosActuales, formularioActual), ResumirAlimentacion(diariosAnteriores, formularioAnterior),
                     planActivo is null ? null : new PlanNutricionalActualSeguimientoDto(planActivo.FechaInicio, planActivo.FechaFin,
-                        planActivo.Comidas.Count, planActivo.ObjetivoCalorias, planActivo.ObjetivoProteinas,
+                        planActivo.CantidadComidas, planActivo.ObjetivoCalorias, planActivo.ObjetivoProteinas,
                         planActivo.ObjetivoCarbohidratos, planActivo.ObjetivoGrasas)),
                 new ComparacionHidratacionSeguimientoDto(
                     ResumirHidratacion(formularioActual, aguaActual), ResumirHidratacion(formularioAnterior, aguaAnterior),
                     planActivo is null || (planActivo.MililitrosDiarios is null && planActivo.VasosDiarios is null)
                         ? null : new ObjetivoHidratacionActualSeguimientoDto(planActivo.MililitrosDiarios, planActivo.VasosDiarios)),
                 new ComparacionSuplementacionSeguimientoDto(ResumirSuplementacion(tomasActuales), ResumirSuplementacion(tomasAnteriores),
-                    planActivo?.Suplementos.Count),
+                    planActivo?.CantidadSuplementos),
                 ResumirBienestar(diariosActuales, diariosAnteriores),
                 new ComparacionAntropometriaSeguimientoDto(ResumirAntropometria(diariosActuales), ResumirAntropometria(diariosAnteriores)),
                 new DisponibilidadResumenSeguimientoDto(HistorialObjetivosPasos: vigencias.Count > 0, ConsumoPorComida: false,

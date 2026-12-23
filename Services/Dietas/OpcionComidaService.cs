@@ -131,37 +131,12 @@ public class OpcionComidaService : IOpcionComidaService
             );
         }
 
-        /*
-         * Primero traemos las entidades.
-         *
-         * La CalculadoraNutricional es código C#,
-         * por lo que calculamos los valores
-         * después de ejecutar la consulta SQL.
-         */
-
-        var entidades = await _context
-            .OpcionesSeccionesComidas.AsNoTracking()
-            .Include(o => o.Items)
-                .ThenInclude(i => i.Alimento)
-            .Include(o => o.Items)
-                .ThenInclude(i => i.Alternativas)
+        var consulta = _context.OpcionesSeccionesComidas
             .Where(o => o.SeccionComidaId == seccionId)
             .OrderBy(o => o.Orden)
-            .ThenBy(o => o.Id)
-            .AsSplitQuery()
-            .ToListAsync();
+            .ThenBy(o => o.Id);
 
-        var opciones = entidades
-            .Select(o =>
-                MapearOpcion(
-                    o,
-                    o.Items.OrderBy(i => i.Orden)
-                        .ThenBy(i => i.Id)
-                        .Select(i => MapearItem(i))
-                        .ToList()
-                )
-            )
-            .ToList();
+        var opciones = await ProyectarOpciones(consulta).ToListAsync();
 
         return new ResultadoDieta<List<OpcionSeccionComidaDto>>
         {
@@ -186,12 +161,7 @@ public class OpcionComidaService : IOpcionComidaService
         int opcionId
     )
     {
-        var opcion = await _context
-            .OpcionesSeccionesComidas.AsNoTracking()
-            .Include(o => o.Items)
-                .ThenInclude(i => i.Alimento)
-            .Include(o => o.Items)
-                .ThenInclude(i => i.Alternativas)
+        var consulta = _context.OpcionesSeccionesComidas
             .Where(o =>
                 o.Id == opcionId
                 && o.SeccionComidaId == seccionId
@@ -199,9 +169,9 @@ public class OpcionComidaService : IOpcionComidaService
                 && o.SeccionComida.Comida.DietaId == dietaId
                 && o.SeccionComida.Comida.Dieta.PacienteId == pacienteId
                 && o.SeccionComida.Comida.Dieta.Paciente.NutricionistaId == nutricionistaId
-            )
-            .AsSplitQuery()
-            .FirstOrDefaultAsync();
+            );
+
+        var opcion = await ProyectarOpciones(consulta).FirstOrDefaultAsync();
 
         if (opcion is null)
         {
@@ -211,17 +181,11 @@ public class OpcionComidaService : IOpcionComidaService
             );
         }
 
-        var items = opcion
-            .Items.OrderBy(i => i.Orden)
-            .ThenBy(i => i.Id)
-            .Select(i => MapearItem(i))
-            .ToList();
-
         return new ResultadoDieta<OpcionSeccionComidaDto>
         {
             Exitoso = true,
 
-            Datos = MapearOpcion(opcion, items),
+            Datos = opcion,
 
             TipoError = TipoErrorDieta.Ninguno,
         };
@@ -691,6 +655,39 @@ public class OpcionComidaService : IOpcionComidaService
     // MAPPERS
     // ==========================================
 
+    private sealed record ItemLectura(ItemOpcionComida Item, Alimento Alimento, int AlternativasActivas);
+
+    internal static IQueryable<OpcionSeccionComidaDto> ProyectarOpciones(
+        IQueryable<OpcionSeccionComida> consulta
+    )
+    {
+        return consulta.AsNoTracking().AsSingleQuery()
+            .Select(o => MapearLectura(
+                o,
+                o.Items.OrderBy(i => i.Orden)
+                    .ThenBy(i => i.Id)
+                    .Select(i => new ItemLectura(i, i.Alimento, i.Alternativas.Count(a => a.Activa)))
+                    .ToList()
+            ));
+    }
+
+    private static OpcionSeccionComidaDto MapearLectura(
+        OpcionSeccionComida opcion,
+        List<ItemLectura> filas
+    )
+    {
+        // La calculadora de totales usa los alimentos de los ítems sin seguimiento.
+        var items = new List<ItemOpcionComidaDto>(filas.Count);
+        foreach (var fila in filas)
+        {
+            fila.Item.Alimento = fila.Alimento;
+            opcion.Items.Add(fila.Item);
+            items.Add(MapearItem(fila.Item, alternativasActivas: fila.AlternativasActivas));
+        }
+
+        return MapearOpcion(opcion, items);
+    }
+
     private static OpcionSeccionComidaDto MapearOpcion(
     OpcionSeccionComida opcion,
     List<ItemOpcionComidaDto> items
@@ -727,7 +724,8 @@ public class OpcionComidaService : IOpcionComidaService
 
     private static ItemOpcionComidaDto MapearItem(
         ItemOpcionComida item,
-        Alimento? alimentoOverride = null
+        Alimento? alimentoOverride = null,
+        int? alternativasActivas = null
     )
     {
         var alimento = alimentoOverride ?? item.Alimento;
@@ -748,7 +746,7 @@ public class OpcionComidaService : IOpcionComidaService
 
             Orden = item.Orden,
 
-            CantidadAlternativas = item.Alternativas?.Count(a => a.Activa) ?? 0,
+            CantidadAlternativas = alternativasActivas ?? item.Alternativas?.Count(a => a.Activa) ?? 0,
 
             Nutricion = alimento is null
                 ? null

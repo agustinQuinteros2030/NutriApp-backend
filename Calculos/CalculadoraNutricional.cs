@@ -9,6 +9,17 @@ public static class CalculadoraNutricional
         decimal? proteinasBase,
         decimal? carbohidratosBase,
         decimal? grasasBase)
+        => Calcular(cantidadConsumida, cantidadBase, caloriasBase, proteinasBase, carbohidratosBase, grasasBase,
+            tolerarDesbordamientoPorNutriente: false);
+
+    internal static ResultadoCalculoNutricional Calcular(
+        decimal cantidadConsumida,
+        decimal cantidadBase,
+        decimal? caloriasBase,
+        decimal? proteinasBase,
+        decimal? carbohidratosBase,
+        decimal? grasasBase,
+        bool tolerarDesbordamientoPorNutriente)
     {
         if (cantidadConsumida <= 0)
         {
@@ -46,25 +57,29 @@ public static class CalculadoraNutricional
             Calorias =
                 CalcularValor(
                     caloriasBase,
-                    factor
+                    factor,
+                    tolerarDesbordamientoPorNutriente
                 ),
 
             Proteinas =
                 CalcularValor(
                     proteinasBase,
-                    factor
+                    factor,
+                    tolerarDesbordamientoPorNutriente
                 ),
 
             Carbohidratos =
                 CalcularValor(
                     carbohidratosBase,
-                    factor
+                    factor,
+                    tolerarDesbordamientoPorNutriente
                 ),
 
             Grasas =
                 CalcularValor(
                     grasasBase,
-                    factor
+                    factor,
+                    tolerarDesbordamientoPorNutriente
                 )
         };
     }
@@ -72,7 +87,8 @@ public static class CalculadoraNutricional
 
     private static decimal? CalcularValor(
         decimal? valorBase,
-        decimal factor)
+        decimal factor,
+        bool tolerarDesbordamiento)
     {
         if (!valorBase.HasValue)
         {
@@ -80,9 +96,13 @@ public static class CalculadoraNutricional
         }
 
 
-        return Math.Round(
-            valorBase.Value * factor,
-            2
-        );
+        try
+        {
+            return Math.Round(valorBase.Value * factor, 2);
+        }
+        catch (OverflowException) when (tolerarDesbordamiento)
+        {
+            return null;
+        }
     }
 }

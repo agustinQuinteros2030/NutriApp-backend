@@ -113,6 +113,30 @@ public partial class AutorizacionHttpTests
     }
 
     [Fact]
+    public async Task ResumenIntegralSemanal_DistinguePlanActivoVacioDeAusenciaDePlan()
+    {
+        await using var factory = new ApiPruebasFactory { Reloj = new RelojSeguimientoPrueba() };
+        var escenario = await CrearEscenarioAsync(factory);
+        using var profesional = CrearCliente(factory, escenario.TokenNutricionista);
+        var ruta = RutaResumenIntegral(escenario.PacienteId);
+
+        var vacio = (await profesional.GetFromJsonAsync<ResumenSeguimientoSemanalDto>(ruta))!;
+        Assert.NotNull(vacio.Alimentacion.PlanActivoActual);
+        Assert.Equal(0, vacio.Alimentacion.PlanActivoActual.ComidasPlanificadas);
+        Assert.Equal(0, vacio.Suplementacion.ItemsIndicadosPlanActivoActual);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var bd = scope.ServiceProvider.GetRequiredService<NutriAppDbContext>();
+        var dieta = await bd.Dietas.SingleAsync(d => d.Id == escenario.DietaId);
+        dieta.Estado = EstadoDieta.Archivada;
+        await bd.SaveChangesAsync();
+
+        var sinPlan = (await profesional.GetFromJsonAsync<ResumenSeguimientoSemanalDto>(ruta))!;
+        Assert.Null(sinPlan.Alimentacion.PlanActivoActual);
+        Assert.Null(sinPlan.Suplementacion.ItemsIndicadosPlanActivoActual);
+    }
+
+    [Fact]
     public async Task ResumenIntegralSemanal_DevuelveCoberturaVaciaYDistingueUnRegistroRealDeCeroPasos()
     {
         await using var factory = new ApiPruebasFactory { Reloj = new RelojSeguimientoPrueba() };

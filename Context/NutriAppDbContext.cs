@@ -59,6 +59,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
     // =========================
 
     public DbSet<Dieta> Dietas { get; set; }
+    public DbSet<PlanificacionNutricionalDieta> PlanificacionesNutricionalesDietas { get; set; }
+    public DbSet<PlanificacionNutricionalComida> PlanificacionesNutricionalesComidas { get; set; }
 
     public DbSet<Comida> Comidas { get; set; }
 
@@ -633,6 +635,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
 
     private static void ConfigurarDietas(ModelBuilder modelBuilder)
     {
+        ConfigurarPlanificacionNutricional(modelBuilder);
+
         // PACIENTE - DIETAS
 
         modelBuilder
@@ -768,6 +772,40 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
             .WithMany(s => s.Items)
             .HasForeignKey(i => i.SuplementacionDietaId)
             .OnDelete(DeleteBehavior.Cascade);
+    }
+
+    private static void ConfigurarPlanificacionNutricional(ModelBuilder modelBuilder)
+    {
+        // La clave compuesta permite verificar la pertenencia de cada comida sin quitar su índice actual.
+        modelBuilder.Entity<Comida>().HasIndex(c => c.DietaId);
+
+        modelBuilder.Entity<PlanificacionNutricionalDieta>(e =>
+        {
+            e.ToTable("PlanificacionesNutricionalesDietas", t =>
+            {
+                t.HasCheckConstraint("CK_PlanificacionesDietas_Version", "\"VersionEsquema\" > 0");
+                t.HasCheckConstraint("CK_PlanificacionesDietas_Contenido",
+                    """jsonb_typeof("ContenidoJson") = 'object' AND octet_length("ContenidoJson"::text) <= 131072""");
+            });
+            e.HasKey(p => p.DietaId);
+            e.Property(p => p.DietaId).ValueGeneratedNever();
+            e.Property(p => p.ContenidoJson).HasColumnType("jsonb");
+            e.HasOne(p => p.Dieta).WithOne(d => d.PlanificacionNutricional)
+                .HasForeignKey<PlanificacionNutricionalDieta>(p => p.DietaId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PlanificacionNutricionalComida>(e =>
+        {
+            e.ToTable("PlanificacionesNutricionalesComidas", t => t.HasCheckConstraint("CK_PlanificacionesComidas_Contenido",
+                """jsonb_typeof("ContenidoJson") = 'object' AND octet_length("ContenidoJson"::text) <= 16384"""));
+            e.HasKey(p => new { p.DietaId, p.ComidaId });
+            e.Property(p => p.ContenidoJson).HasColumnType("jsonb");
+            e.HasOne(p => p.Planificacion).WithMany(p => p.Comidas)
+                .HasForeignKey(p => p.DietaId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.Comida).WithMany()
+                .HasForeignKey(p => new { p.DietaId, p.ComidaId }).HasPrincipalKey(c => new { c.DietaId, c.Id })
+                .OnDelete(DeleteBehavior.ClientNoAction);
+        });
     }
 
     // ==========================================================

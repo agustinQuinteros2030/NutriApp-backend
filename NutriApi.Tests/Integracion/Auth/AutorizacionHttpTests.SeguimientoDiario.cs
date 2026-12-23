@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NutriApi.DTOs.RegistroDiario;
+using NutriApi.Services.RegistroDiario;
 using NutriApi.Tests.Infraestructura;
 using NutriApp.Data;
 using NutriApp.Models.Pacientes;
@@ -163,6 +164,53 @@ public partial class AutorizacionHttpTests
         Assert.Equal(registro.Id, checkInConservado!.Id);
         Assert.Equal(98m, checkInConservado.CinturaCm);
         Assert.Null(checkInConservado.PesoKg);
+    }
+
+    [Fact]
+    public void SeguimientoDiario_RecordatoriosNpgsqlResuelveConfiguracionYRegistrosEnUnaConsulta()
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        var sql = new RegistroDiarioService(contexto)
+            .ConsultarRecordatorios(1, new DateOnly(2026, 12, 16))
+            .Take(2).ToQueryString();
+
+        Assert.Contains("LEFT JOIN", sql);
+        Assert.Equal(3, sql.Split("EXISTS (").Length - 1);
+        Assert.DoesNotContain("ORDER BY", sql);
+    }
+
+    [Theory]
+    [InlineData(16, 2, 59, false)]
+    [InlineData(16, 3, 0, true)]
+    [InlineData(17, 2, 59, true)]
+    [InlineData(17, 3, 0, false)]
+    public async Task SeguimientoDiario_RecordatoriosSinConfiguracionRespetanLimitesDelDiaLocal(
+        int dia, int hora, int minuto, bool registrado)
+    {
+        await using var factory = new ApiPruebasFactory { Reloj = new RelojSeguimientoPrueba() };
+        var escenario = await CrearEscenarioAsync(factory);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var bd = scope.ServiceProvider.GetRequiredService<NutriAppDbContext>();
+        bd.SeguimientosSemanalesPacientes.Add(new SeguimientoSemanalPaciente
+        {
+            PacienteId = escenario.PacienteId,
+            FechaInicioSemana = new DateOnly(2026, 12, 14),
+            FechaFinSemana = new DateOnly(2026, 12, 20),
+            FechaRespuesta = new DateTime(2026, 12, dia, hora, minuto, 0, DateTimeKind.Utc),
+            PesoActual = 78.5m
+        });
+        await bd.SaveChangesAsync();
+
+        using var paciente = CrearCliente(factory, escenario.TokenPaciente);
+        var estado = await paciente.GetFromJsonAsync<RecordatoriosSeguimientoDiarioDto>(
+            $"{RutaDiariaPaciente}/recordatorios");
+        Assert.NotNull(estado);
+        Assert.Equal(registrado, estado.PesoRegistrado);
+        Assert.False(estado.FaltaRegistrarPeso);
+        Assert.False(estado.FaltaRegistrarPasos);
     }
 
     [Fact]

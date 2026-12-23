@@ -55,7 +55,7 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
         // DIETA ARCHIVADA
         // ======================================
 
-        if (item.OpcionSeccionComida.SeccionComida.Comida.Dieta.Estado == EstadoDieta.Archivada)
+        if (item.EstadoDieta == EstadoDieta.Archivada)
         {
             return Error<AlternativaItemComidaDto>(
                 "No se puede modificar una dieta archivada.",
@@ -355,66 +355,6 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             );
         }
 
-        var query = _context
-            .AlternativasItemsComidas.AsNoTracking()
-            .Include(a => a.Alimento)
-            .Include(a => a.GrupoEquivalencia)
-            .Where(a =>
-                a.ItemOpcionComidaId == itemId
-                && a.Alimento.NutricionistaId == nutricionistaId
-                && a.GrupoEquivalencia.NutricionistaId == nutricionistaId
-                && a.AlimentoId != item.AlimentoId
-            );
-
-        if (!incluirInactivas)
-        {
-            query = query.Where(a => a.Activa);
-        }
-
-        var alternativas = await query.ToListAsync();
-
-        if (alternativas.Count == 0)
-        {
-            return new ResultadoDieta<List<AlternativaItemComidaDto>>
-            {
-                Exitoso = true,
-
-                Datos = new(),
-
-                TipoError = TipoErrorDieta.Ninguno,
-            };
-        }
-
-        // ======================================
-        // PERTENENCIAS A GRUPOS
-        // ======================================
-
-        /*
-         * Seguimos comprobando que tanto el alimento
-         * original como el alternativo continúen
-         * perteneciendo al grupo.
-         *
-         * Si después se desactiva una membresía,
-         * esa alternativa deja de ofrecerse.
-         */
-
-        var gruposIds = alternativas.Select(a => a.GrupoEquivalenciaId).Distinct().ToList();
-
-        var alimentosIds = alternativas
-            .Select(a => a.AlimentoId)
-            .Append(item.AlimentoId)
-            .Distinct()
-            .ToList();
-
-        var equivalencias = await _context
-            .EquivalenciasAlimentos.AsNoTracking()
-            .Where(e =>
-                gruposIds.Contains(e.GrupoEquivalenciaId)
-                && alimentosIds.Contains(e.AlimentoId)
-                && e.Activa
-            )
-            .ToListAsync();
-
         var resultado = new List<AlternativaItemComidaDto>();
 
         // ======================================
@@ -443,70 +383,20 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             };
         }
 
+        var alternativas = await ConsultarAlternativas(
+            nutricionistaId, itemId, item.AlimentoId, incluirInactivas
+        ).ToListAsync();
+
         foreach (var alternativa in alternativas)
         {
-            // ==================================
-            // VALIDAR MEMBRESÍA ORIGEN
-            // ==================================
-
-            var origen = equivalencias.FirstOrDefault(e =>
-                e.GrupoEquivalenciaId == alternativa.GrupoEquivalenciaId
-                && e.AlimentoId == item.AlimentoId
-            );
-
-            // ==================================
-            // VALIDAR MEMBRESÍA DESTINO
-            // ==================================
-
-            var destino = equivalencias.FirstOrDefault(e =>
-                e.GrupoEquivalenciaId == alternativa.GrupoEquivalenciaId
-                && e.AlimentoId == alternativa.AlimentoId
-            );
-
-            /*
-             * Si alguna membresía fue desactivada
-             * después de crear la dieta,
-             * no ofrecemos esa alternativa.
-             */
-
-            if (origen is null || destino is null)
+            if (!Enum.IsDefined(alternativa.Criterio))
             {
                 continue;
             }
-
-            // ==================================
-            // GRUPO VÁLIDO
-            // ==================================
-
-            if (!alternativa.GrupoEquivalencia.Activo)
-            {
-                continue;
-            }
-
-            if (!Enum.IsDefined(alternativa.GrupoEquivalencia.Criterio))
-            {
-                continue;
-            }
-
-            // ==================================
-            // ALIMENTO ACTIVO
-            // ==================================
-
-            if (!alternativa.Alimento.Activo)
-            {
-                continue;
-            }
-
-            // ==================================
-            // VALIDAR MACROS
-            // ==================================
 
             var errorCalculo = ValidarCalculoAutomatico(
-      item.Alimento,
-      alternativa.Alimento,
-      alternativa.GrupoEquivalencia.Criterio,
-      item.Cantidad
-  );
+                item.Alimento, alternativa.Alimento, alternativa.Criterio, item.Cantidad
+            );
 
             if (errorCalculo is not null)
             {
@@ -532,9 +422,9 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
                     item.Alimento,
                     alternativa.Alimento,
                     alternativa.GrupoEquivalenciaId,
-                    alternativa.GrupoEquivalencia.Nombre,
+                    alternativa.NombreGrupo,
                     item.Cantidad,
-                    alternativa.GrupoEquivalencia.Criterio,
+                    alternativa.Criterio,
                     alternativa.Activa
                 )
             );
@@ -548,6 +438,32 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
 
             TipoError = TipoErrorDieta.Ninguno,
         };
+    }
+
+    internal sealed record AlternativaListado(
+        int Id, bool Activa, Alimento Alimento, int GrupoEquivalenciaId,
+        string NombreGrupo, CriterioEquivalencia Criterio
+    );
+
+    internal IQueryable<AlternativaListado> ConsultarAlternativas(
+        int nutricionistaId, int itemId, int alimentoOrigenId, bool incluirInactivas
+    )
+    {
+        // Incluir alternativas inactivas no habilita alimentos, grupos ni membresías inactivos.
+        return _context.AlternativasItemsComidas.AsNoTracking()
+            .Where(a =>
+                a.ItemOpcionComidaId == itemId
+                && (incluirInactivas || a.Activa)
+                && a.AlimentoId != alimentoOrigenId
+                && a.Alimento.NutricionistaId == nutricionistaId && a.Alimento.Activo
+                && a.GrupoEquivalencia.NutricionistaId == nutricionistaId && a.GrupoEquivalencia.Activo
+                && a.GrupoEquivalencia.Equivalencias.Any(e => e.Activa && e.AlimentoId == alimentoOrigenId)
+                && a.GrupoEquivalencia.Equivalencias.Any(e => e.Activa && e.AlimentoId == a.AlimentoId)
+            )
+            .Select(a => new AlternativaListado(
+                a.Id, a.Activa, a.Alimento, a.GrupoEquivalenciaId,
+                a.GrupoEquivalencia.Nombre, a.GrupoEquivalencia.Criterio
+            ));
     }
 
     // ==========================================
@@ -581,7 +497,7 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             return Error<bool>("Ítem no encontrado.", TipoErrorDieta.NoEncontrado);
         }
 
-        if (item.OpcionSeccionComida.SeccionComida.Comida.Dieta.Estado == EstadoDieta.Archivada)
+        if (item.EstadoDieta == EstadoDieta.Archivada)
         {
             return Error<bool>(
                 "No se puede modificar una dieta archivada.",
@@ -699,7 +615,11 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
     // OBTENER ITEM + OWNERSHIP COMPLETO
     // ==========================================
 
-    private async Task<ItemOpcionComida?> ObtenerItemAsync(
+    private sealed record ItemAlternativas(
+        int AlimentoId, Alimento Alimento, decimal Cantidad, UnidadMedida UnidadMedida, EstadoDieta EstadoDieta
+    );
+
+    private Task<ItemAlternativas?> ObtenerItemAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -709,14 +629,8 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
         int itemId
     )
     {
-        return await _context
-            .ItemsOpcionesComidas.Include(i => i.Alimento)
-            .Include(i => i.OpcionSeccionComida)
-                .ThenInclude(o => o.SeccionComida)
-                    .ThenInclude(s => s.Comida)
-                        .ThenInclude(c => c.Dieta)
-                            .ThenInclude(d => d.Paciente)
-            .FirstOrDefaultAsync(i =>
+        return _context.ItemsOpcionesComidas.AsNoTracking()
+            .Where(i =>
                 i.Id == itemId
                 && i.OpcionSeccionComidaId == opcionId
                 && i.OpcionSeccionComida.SeccionComidaId == seccionId
@@ -726,7 +640,12 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
                 && i.OpcionSeccionComida.SeccionComida.Comida.Dieta.Paciente.NutricionistaId
                     == nutricionistaId
                 && i.Alimento.NutricionistaId == nutricionistaId
-            );
+            )
+            .Select(i => new ItemAlternativas(
+                i.AlimentoId, i.Alimento, i.Cantidad, i.UnidadMedida,
+                i.OpcionSeccionComida.SeccionComida.Comida.Dieta.Estado
+            ))
+            .FirstOrDefaultAsync();
     }
 
     // ==========================================

@@ -169,25 +169,7 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             )
             .ToListAsync();
 
-        var cuotas = await _context
-            .CuotasPacientes.AsNoTracking()
-            .Where(c =>
-                c.Paciente.NutricionistaId == nutricionistaId
-                && c.Paciente.Activo
-            )
-            .Select(c => new
-            {
-                c.PacienteId,
-
-                NombrePaciente =
-                    c.Paciente.Nombre + " " + c.Paciente.Apellido,
-
-                c.Anulada,
-
-                c.FechaVencimiento,
-
-                Saldo = c.Monto - (c.Pagos.Sum(p => p.Monto) ?? 0m),
-            })
+        var cuotas = await ConsultarVencimientosPorPaciente(nutricionistaId)
             .ToListAsync();
 
         // Incluso una cuota anulada identifica al paciente como usuario
@@ -216,25 +198,13 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             });
 
         var cobrosPorCuotas = cuotas
-            .Where(c => !c.Anulada && c.Saldo > 0m)
-            .GroupBy(c => c.PacienteId)
-            .Select(grupo =>
+            .Where(c => c.Vencimiento.HasValue)
+            .Select(c => new
             {
-                var primera = grupo
-                    .OrderBy(c => c.FechaVencimiento)
-                    .First();
-
-                return new
-                {
-                    primera.PacienteId,
-
-                    primera.NombrePaciente,
-
-                    UltimoPago = ultimoPagoPorPaciente
-                        .GetValueOrDefault(primera.PacienteId),
-
-                    ProximoVencimiento = primera.FechaVencimiento,
-                };
+                c.PacienteId,
+                c.NombrePaciente,
+                UltimoPago = ultimoPagoPorPaciente.GetValueOrDefault(c.PacienteId),
+                ProximoVencimiento = c.Vencimiento!.Value,
             });
 
         var cobrosActuales = cobrosHistoricos
@@ -398,6 +368,23 @@ public class DashboardNutricionistaService : IDashboardNutricionistaService
             PacientesRecientes = pacientesRecientes,
         };
     }
+    internal sealed record VencimientoCuotas(int PacienteId, string NombrePaciente, DateOnly? Vencimiento);
+
+    internal IQueryable<VencimientoCuotas> ConsultarVencimientosPorPaciente(int nutricionistaId)
+    {
+        // Agrupar todas las cuotas conserva al paciente aunque ninguna tenga saldo pendiente.
+        return _context.CuotasPacientes.AsNoTracking()
+            .Where(c => c.Paciente.NutricionistaId == nutricionistaId && c.Paciente.Activo)
+            .GroupBy(c => new { c.PacienteId, c.Paciente.Nombre, c.Paciente.Apellido })
+            .Select(g => new VencimientoCuotas(
+                g.Key.PacienteId,
+                g.Key.Nombre + " " + g.Key.Apellido,
+                g.Min(c => !c.Anulada && c.Monto - (c.Pagos.Sum(p => p.Monto) ?? 0m) > 0m
+                    ? (DateOnly?)c.FechaVencimiento
+                    : null)
+            ));
+    }
+
     // ==========================================
     // FECHA LOCAL
     // ==========================================

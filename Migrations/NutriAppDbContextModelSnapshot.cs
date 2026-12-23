@@ -841,6 +841,60 @@ namespace NutriApi.Migrations
                     b.ToTable("OpcionesSeccionesComidas");
                 });
 
+            modelBuilder.Entity("NutriApp.Models.Dietas.PlanificacionNutricionalComida", b =>
+                {
+                    b.Property<int>("DietaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ComidaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContenidoJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("DietaId", "ComidaId");
+
+                    b.ToTable("PlanificacionesNutricionalesComidas", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlanificacionesComidas_Contenido", "jsonb_typeof(\"ContenidoJson\") = 'object' AND octet_length(\"ContenidoJson\"::text) <= 16384");
+                        });
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Dietas.PlanificacionNutricionalDieta", b =>
+                {
+                    b.Property<int>("DietaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ContenidoJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime>("FechaActualizacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("FechaCreacionUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Revision")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("TieneDistribucion")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("VersionEsquema")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DietaId");
+
+                    b.ToTable("PlanificacionesNutricionalesDietas", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlanificacionesDietas_Contenido", "jsonb_typeof(\"ContenidoJson\") = 'object' AND octet_length(\"ContenidoJson\"::text) <= 131072");
+
+                            t.HasCheckConstraint("CK_PlanificacionesDietas_Version", "\"VersionEsquema\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("NutriApp.Models.Dietas.SeccionComida", b =>
                 {
                     b.Property<int>("Id")
@@ -2324,6 +2378,37 @@ namespace NutriApi.Migrations
                     b.Navigation("SeccionComida");
                 });
 
+            modelBuilder.Entity("NutriApp.Models.Dietas.PlanificacionNutricionalComida", b =>
+                {
+                    b.HasOne("NutriApp.Models.Dietas.PlanificacionNutricionalDieta", "Planificacion")
+                        .WithMany("Comidas")
+                        .HasForeignKey("DietaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NutriApp.Models.Dietas.Comida", "Comida")
+                        .WithMany()
+                        .HasForeignKey("DietaId", "ComidaId")
+                        .HasPrincipalKey("DietaId", "Id")
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired();
+
+                    b.Navigation("Comida");
+
+                    b.Navigation("Planificacion");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Dietas.PlanificacionNutricionalDieta", b =>
+                {
+                    b.HasOne("NutriApp.Models.Dietas.Dieta", "Dieta")
+                        .WithOne("PlanificacionNutricional")
+                        .HasForeignKey("NutriApp.Models.Dietas.PlanificacionNutricionalDieta", "DietaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Dieta");
+                });
+
             modelBuilder.Entity("NutriApp.Models.Dietas.SeccionComida", b =>
                 {
                     b.HasOne("NutriApp.Models.Dietas.Comida", "Comida")
@@ -2636,6 +2721,8 @@ namespace NutriApi.Migrations
 
                     b.Navigation("Hidratacion");
 
+                    b.Navigation("PlanificacionNutricional");
+
                     b.Navigation("Suplementacion");
                 });
 
@@ -2647,6 +2734,11 @@ namespace NutriApi.Migrations
             modelBuilder.Entity("NutriApp.Models.Dietas.OpcionSeccionComida", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Dietas.PlanificacionNutricionalDieta", b =>
+                {
+                    b.Navigation("Comidas");
                 });
 
             modelBuilder.Entity("NutriApp.Models.Dietas.SeccionComida", b =>

@@ -2,6 +2,7 @@
 using NutriApi.DTOs.Dietas;
 using NutriApi.Services.Dietas;
 using NutriApi.Tests.Infraestructura;
+using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Models.Alimentos;
 using NutriApp.Models.Dietas;
@@ -16,6 +17,27 @@ public class ComidaServiceTests
     // ==========================================
     // LISTADO DE COMIDAS
     // ==========================================
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Listados_NpgsqlIncluyePertenenciaColeccionYConteoEnLaMismaConsulta(bool secciones)
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        var servicio = new ComidaService(contexto);
+        var sql = secciones
+            ? servicio.ConsultarSecciones(1, 2, 3, 4).Take(2).ToQueryString()
+            : servicio.ConsultarComidas(1, 2, 3).Take(2).ToQueryString();
+
+        Assert.Contains("NutricionistaId", sql);
+        Assert.Contains("PacienteId", sql);
+        Assert.Contains("LEFT JOIN", sql);
+        Assert.Contains("count(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ORDER BY", sql);
+    }
 
     [Fact]
     public async Task ObtenerComidasAsync_DietaValida_OrdenaComidas()
@@ -134,6 +156,60 @@ public class ComidaServiceTests
     // ==========================================
     // DETALLE Y TOTALES NUTRICIONALES
     // ==========================================
+
+    [Fact]
+    public void ObtenerComidaAsync_NpgsqlFiltraLosItemsEnSql()
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        // ToQueryString solo muestra la primera sentencia en modo dividido.
+        var sql = new ComidaService(contexto).ConsultarDetalle(1, 2, 3, 4)
+            .AsSingleQuery().ToQueryString();
+
+        Assert.Contains("EsPredeterminada", sql);
+        Assert.Contains("IN (", sql);
+        Assert.True(sql.Contains("ROW_NUMBER()") || sql.Contains("LIMIT 1"), sql);
+    }
+
+    [Theory]
+    [InlineData(false, false, 1, 2)]
+    [InlineData(false, true, 1, 2)]
+    [InlineData(true, true, 1, 1)]
+    [InlineData(true, true, 2, 1)]
+    public async Task ObtenerComidaAsync_CargaItemsSoloDeLaOpcionQueIntervieneEnLosTotales(
+        bool primera, bool segunda, int ordenPrimera, int ordenSegunda)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var contexto = bd.CrearContexto();
+        var opciones = await contexto.OpcionesSeccionesComidas
+            .Where(o => o.SeccionComidaId == e.SeccionPrincipalId)
+            .OrderBy(o => o.Id).ToListAsync();
+        opciones[0].EsPredeterminada = primera;
+        opciones[0].Orden = ordenPrimera;
+        opciones[1].EsPredeterminada = segunda;
+        opciones[1].Orden = ordenSegunda;
+        await contexto.SaveChangesAsync();
+        contexto.ChangeTracker.Clear();
+
+        var servicio = new ComidaService(contexto);
+        var comida = await servicio.ConsultarDetalle(e.NutricionistaId, e.PacienteId, e.DietaId, e.ComidaId)
+            .SingleAsync();
+        var seccion = Assert.Single(comida.Secciones, s => s.Id == e.SeccionPrincipalId);
+        Assert.Equal(2, seccion.Opciones.Count);
+        var seleccionada = primera && ordenPrimera <= ordenSegunda ? opciones[0] : segunda ? opciones[1] : null;
+        foreach (var opcion in seccion.Opciones)
+        {
+            if (opcion.Id == seleccionada?.Id)
+                Assert.NotNull(Assert.Single(opcion.Items).Alimento);
+            else
+                Assert.Empty(opcion.Items);
+        }
+        Assert.NotNull(Assert.Single(Assert.Single(comida.Secciones,
+            s => s.Id == e.SeccionSecundariaId).Opciones.Single().Items).Alimento);
+    }
 
     [Fact]
     public async Task ObtenerComidaAsync_ComidaValida_RetornaDetalleYTotales()

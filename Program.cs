@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Npgsql;
 using NutriApi.Configuracion;
 using NutriApi.Inicializadores;
 using NutriApi.Middlewares;
@@ -96,19 +95,7 @@ var connectionString =
         "No se encontró DefaultConnection."
     );
 
-var connectionBuilder =
-    new NpgsqlConnectionStringBuilder(
-        connectionString
-    )
-    {
-        Pooling = true,
-
-        MaxPoolSize = 5,
-
-        MinPoolSize = 0,
-
-        ConnectionIdleLifetime = 30
-    };
+var conexionPostgreSql = PoolPostgreSql.PrepararConexion(connectionString);
 
 // =====================================
 // ENTITY FRAMEWORK CORE
@@ -118,9 +105,10 @@ builder.Services.AddDbContext<NutriAppDbContext>(
     options =>
     {
         options.UseNpgsql(
-            connectionBuilder.ConnectionString,
+            conexionPostgreSql,
             npgsqlOptions =>
             {
+                npgsqlOptions.ConfigureDataSource(PoolPostgreSql.Identificar);
                 npgsqlOptions.EnableRetryOnFailure(
                     maxRetryCount: 5,
                     maxRetryDelay: TimeSpan.FromSeconds(5),
@@ -312,6 +300,16 @@ builder.Services
 
         options.Events = new JwtBearerEvents
         {
+            OnMessageReceived = context =>
+            {
+                // Las acciones públicas de AuthSensitive no consumen la sesión del remitente.
+                if (EsLimitePorIp(context.HttpContext)
+                    && context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+                    context.NoResult();
+
+                return Task.CompletedTask;
+            },
+
             OnTokenValidated = async context =>
             {
                 var cancellationToken =
@@ -543,6 +541,29 @@ builder.Services.AddRateLimiter(options =>
         }
     );
 
+    options.AddPolicy("IAAnalisisSemanal", contexto =>
+    {
+        var usuario = contexto.User;
+        if (usuario.Identity?.IsAuthenticated != true
+            || !usuario.IsInRole(Roles.Nutricionista)
+            || !int.TryParse(usuario.FindFirstValue(ClaimTypes.NameIdentifier), out var id)
+            || id <= 0)
+        {
+            // La autorización del endpoint conserva las respuestas 401 y 403.
+            return RateLimitPartition.GetNoLimiter("ia-semanal:sin-profesional");
+        }
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"ia-semanal:{id}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 6,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
     // =====================================
     // CONFIRMACION DE DIETAS CON IA
     // =====================================
@@ -652,8 +673,7 @@ builder.Services
     opciones =>
         !opciones.Habilitada
         || (
-            !string.IsNullOrWhiteSpace(opciones.ApiKey)
-            && opciones.Proveedor == "Groq"
+            opciones.Proveedor == "Groq"
             && opciones.Modelo == "openai/gpt-oss-120b"
         ),
     "La configuración del proveedor de IA es inválida."
@@ -827,13 +847,12 @@ builder.Services.AddScoped<
 // REGISTRO DIARIO
 // =====================================
 
-builder.Services.AddScoped<
-    IRegistroDiarioService,
-    RegistroDiarioService
->();
+builder.Services.AddScoped<RegistroDiarioService>();
+builder.Services.AddScoped<IRegistroDiarioService>(s => s.GetRequiredService<RegistroDiarioService>());
+builder.Services.AddScoped<ISeguimientoDiarioService>(s => s.GetRequiredService<RegistroDiarioService>());
 
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<ISeguimientoDiarioService, RegistroDiarioService>();
+builder.Services.AddScoped<IPlanificacionNutricionalService, PlanificacionNutricionalService>();
 builder.Services.AddScoped<ComplementosSeguimientoService>();
 
 // =====================================
@@ -1160,6 +1179,11 @@ builder.Services.AddCors(options =>
 // =====================================
 
 var app = builder.Build();
+var proxyRender = ProxyRender.Leer(app.Configuration);
+
+// El host ejecuta ValidateOnStart al iniciar, después de estos inicializadores.
+// Adelantamos las mismas validaciones de opciones antes de acceder a PostgreSQL.
+app.Services.GetRequiredService<IStartupValidator>().Validate();
 
 // =====================================
 // ROLES INICIALES
@@ -1247,10 +1271,14 @@ if (app.Environment.IsDevelopment())
 // PIPELINE HTTP
 // =====================================
 
+if (proxyRender is not null)
+    app.UseForwardedHeaders(proxyRender);
+else if (app.Configuration.GetValue<bool>("RENDER"))
+    app.Logger.LogWarning("Render sin proxies de confianza configurados. Se utilizará la IP de la conexión.");
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler();
-
     app.UseHsts();
 }
 // =====================================
@@ -1265,9 +1293,16 @@ app.UseRouting();
 
 app.UseCors("Frontend");
 
+// AuthSensitive usa exclusivamente la IP ya resuelta por el middleware de proxy.
+// Las políticas por usuario requieren que se haya verificado la sesión completa.
+static bool EsLimitePorIp(HttpContext contexto) =>
+    contexto.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == "AuthSensitive";
+
+app.UseWhen(EsLimitePorIp, rama => rama.UseRateLimiter());
+
 app.UseAuthentication();
 
-app.UseRateLimiter();
+app.UseWhen(contexto => !EsLimitePorIp(contexto), rama => rama.UseRateLimiter());
 
 app.UseAuthorization();
 

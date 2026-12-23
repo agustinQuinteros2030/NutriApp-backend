@@ -354,22 +354,9 @@ public class ControlSeguimientoService : IControlSeguimientoService
 
             orderby control.Activo descending, control.ProximoSeguimiento, paciente.Apellido, paciente.Nombre
 
-            select new
-            {
-                Control = control,
+            select Mapear(control, paciente.Nombre, paciente.Apellido, hoy);
 
-                paciente.Nombre,
-
-                paciente.Apellido,
-            };
-
-        var entidades = await query.ToListAsync();
-
-        var resultado = entidades
-            .Select(x => Mapear(x.Control, x.Nombre, x.Apellido, hoy))
-            .ToList();
-
-        return Exito(resultado);
+        return Exito(await query.ToListAsync());
     }
 
     // ==========================================
@@ -380,9 +367,19 @@ public class ControlSeguimientoService : IControlSeguimientoService
         ResultadoControlSeguimiento<ResumenControlSeguimientoDto>
     > ObtenerResumenAsync(int nutricionistaId)
     {
-        var hoy = ObtenerFechaLocalActual();
+        var resumen = await ConsultarResumen(nutricionistaId, ObtenerFechaLocalActual())
+            .SingleOrDefaultAsync();
 
-        var fechas = await (
+        return Exito(resumen ?? new ResumenControlSeguimientoDto());
+    }
+
+    internal IQueryable<ResumenControlSeguimientoDto> ConsultarResumen(
+        int nutricionistaId,
+        DateOnly hoy
+    )
+    {
+        var limiteProximo = hoy.AddDays(DiasEstadoProximo);
+        var fechas =
             from control in _context.ControlesSeguimientoPacientes.AsNoTracking()
 
             join paciente in _context.Pacientes.AsNoTracking()
@@ -390,34 +387,17 @@ public class ControlSeguimientoService : IControlSeguimientoService
 
             where paciente.NutricionistaId == nutricionistaId && control.Activo
 
-            select control.ProximoSeguimiento
-        ).ToListAsync();
+            select control.ProximoSeguimiento;
 
-        var resumen = new ResumenControlSeguimientoDto();
-
-        foreach (var fecha in fechas)
-        {
-            var dias = fecha.DayNumber - hoy.DayNumber;
-
-            if (dias < 0)
+        return fechas
+            .GroupBy(_ => 1)
+            .Select(grupo => new ResumenControlSeguimientoDto
             {
-                resumen.Vencidos++;
-            }
-            else if (dias == 0)
-            {
-                resumen.ParaHoy++;
-            }
-            else if (dias <= DiasEstadoProximo)
-            {
-                resumen.Proximos++;
-            }
-            else
-            {
-                resumen.AlDia++;
-            }
-        }
-
-        return Exito(resumen);
+                Vencidos = grupo.Count(fecha => fecha < hoy),
+                ParaHoy = grupo.Count(fecha => fecha == hoy),
+                Proximos = grupo.Count(fecha => fecha > hoy && fecha <= limiteProximo),
+                AlDia = grupo.Count(fecha => fecha > limiteProximo),
+            });
     }
 
     // ==========================================

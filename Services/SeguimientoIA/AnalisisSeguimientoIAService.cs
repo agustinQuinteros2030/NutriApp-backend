@@ -20,7 +20,7 @@ internal sealed class AnalisisSeguimientoIAService(
         ResultadoSeguimientoSemanal<ResumenSeguimientoSemanalDto> resultado;
         try
         {
-            resultado = await resumenSemanal.ObtenerAsync(nutricionistaId, pacienteId, fecha, token);
+            resultado = await resumenSemanal.ObtenerParaAnalisisAsync(nutricionistaId, pacienteId, fecha, token);
         }
         catch (Exception ex) when (ControlConsumoSeguimientoIA.EsFalloPersistencia(ex))
         {
@@ -43,15 +43,16 @@ internal sealed class AnalisisSeguimientoIAService(
             return new(EstadoAnalisisSeguimientoIA.SinDatos);
         }
 
-        var solicitud = PromptSeguimientoIA.Crear(contexto, codigos);
+        // La huella histórica usa el contexto tipado, no el JSON de transporte.
+        var esquema = PromptSeguimientoIA.CrearEsquema(codigos);
         var huella = HuellaConfirmacionIA.CalcularHash(new
         {
             VersionPrompt = PromptSeguimientoIA.Version,
             resumen.PeriodoAnalizado,
             resumen.PeriodoComparacion,
             Contexto = contexto,
-            solicitud.Instrucciones,
-            solicitud.EsquemaJson,
+            PromptSeguimientoIA.Instrucciones,
+            EsquemaJson = esquema,
             Proveedor = "Groq",
             configuracion.Modelo,
             configuracion.MaxTokensSalida
@@ -59,6 +60,7 @@ internal sealed class AnalisisSeguimientoIAService(
 
         var clave = new ClaveSolicitudSeguimientoIA(nutricionistaId, pacienteId, resumen.PeriodoAnalizado.Desde, huella);
         ReservaSeguimientoIA reserva;
+        SolicitudProveedorIA solicitud;
         try
         {
             var existente = await consumo.BuscarCompatibleAsync(clave, token);
@@ -77,6 +79,7 @@ internal sealed class AnalisisSeguimientoIAService(
                 return new(EstadoAnalisisSeguimientoIA.ProveedorNoDisponible);
             }
 
+            solicitud = PromptSeguimientoIA.Crear(contexto, esquema);
             if (Encoding.UTF8.GetByteCount(solicitud.Contexto) + Encoding.UTF8.GetByteCount(solicitud.Instrucciones)
                 + Encoding.UTF8.GetByteCount(solicitud.EsquemaJson.GetRawText()) > configuracion.MaxBytesEntrada)
             {

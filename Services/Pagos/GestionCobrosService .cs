@@ -3,6 +3,7 @@ using NutriApi.Configuracion;
 using NutriApi.DTOs.Pagos;
 using NutriApp.Data;
 using NutriApp.Enums.Pagos;
+using NutriApp.Models.Pagos;
 
 namespace NutriApi.Services.Pagos;
 
@@ -109,110 +110,60 @@ public class GestionCobrosService : IGestionCobrosService
         // PROYECCIÓN FINANCIERA OPTIMIZADA
         // ==========================================
 
-        var cuotas = await _context
-            .CuotasPacientes.AsNoTracking()
-            .Where(c =>
-                !c.Anulada
-                && c.Paciente.NutricionistaId == nutricionistaId
-            )
-            .Select(c => new
-            {
-                c.PacienteId,
-
-                c.Periodo,
-
-                c.FechaVencimiento,
-
-                c.Monto,
-
-                Saldo = c.Monto - (
-                    c.Pagos.Sum(p => p.Monto) ?? 0m
-                ),
-            })
-            .ToListAsync();
-
-        // ==========================================
-        // CUOTAS PENDIENTES
-        // ==========================================
-
-        var pendientes = cuotas
-            .Where(c => c.Saldo > 0m)
-            .ToList();
-
-        // ==========================================
-        // CUOTAS VENCIDAS
-        // ==========================================
-
-        var vencidas = pendientes
-            .Where(c => CriterioVencimientos.EstaVencido(
-                c.FechaVencimiento,
-                hoy
-            ))
-            .ToList();
-
-        // ==========================================
-        // PRÓXIMOS VENCIMIENTOS
-        // ==========================================
-
-        var limiteProximosVencimientos = hoy.AddDays(
-            CriterioVencimientos.DiasProximosVencimientos
-        );
-
-        var proximas = pendientes
-            .Where(c =>
-                c.FechaVencimiento >= hoy
-                && c.FechaVencimiento < limiteProximosVencimientos
-            )
-            .ToList();
+        var dashboard = await ConsultarResumenCuotas(nutricionistaId, mes, hoy)
+            .SingleOrDefaultAsync() ?? new DashboardCobrosDto();
 
         var ingresoPeriodo = ingresos[^1];
+        dashboard.Periodo = mes;
+        dashboard.FechaCorte = hoy;
+        dashboard.TotalCobradoPeriodo = ingresoPeriodo.TotalCobrado;
+        dashboard.CantidadPagosPeriodo = ingresoPeriodo.CantidadPagos;
+        dashboard.PagosSinMontoPeriodo = ingresoPeriodo.PagosSinMonto;
+        dashboard.IngresosMensuales = ingresos;
 
-        // ==========================================
-        // RESPUESTA
-        // ==========================================
+        return Exito(dashboard);
+    }
 
-        return Exito(
-            new DashboardCobrosDto
+    internal IQueryable<DashboardCobrosDto> ConsultarResumenCuotas(
+        int nutricionistaId,
+        DateOnly mes,
+        DateOnly hoy
+    )
+    {
+        var limite = hoy.AddDays(CriterioVencimientos.DiasProximosVencimientos);
+
+        // Una fila por cuota, incluso si no tiene pagos o recibió varios abonos.
+        var saldos =
+            from c in _context.CuotasPacientes.AsNoTracking()
+            where !c.Anulada && c.Paciente.NutricionistaId == nutricionistaId
+            from pago in c.Pagos.DefaultIfEmpty()
+            group pago by new { c.Id, c.PacienteId, c.Periodo, c.FechaVencimiento, c.Monto } into g
+            select new
             {
-                Periodo = mes,
+                g.Key.PacienteId,
+                g.Key.Periodo,
+                g.Key.Monto,
+                Saldo = g.Key.Monto - (g.Sum(p => p.Monto) ?? 0m),
+                Vencida = g.Key.FechaVencimiento < hoy,
+                Proxima = g.Key.FechaVencimiento >= hoy && g.Key.FechaVencimiento < limite,
+            };
 
-                FechaCorte = hoy,
-
-                TotalCobradoPeriodo =
-                    ingresoPeriodo.TotalCobrado,
-
-                CantidadPagosPeriodo =
-                    ingresoPeriodo.CantidadPagos,
-
-                PagosSinMontoPeriodo =
-                    ingresoPeriodo.PagosSinMonto,
-
-                TotalCuotasEmitidasPeriodo = cuotas
-                    .Where(c => c.Periodo == mes)
-                    .Sum(c => c.Monto),
-
-                TotalPendiente = pendientes
-                    .Sum(c => c.Saldo),
-
-                TotalVencido = vencidas
-                    .Sum(c => c.Saldo),
-
-                CantidadPacientesDeudores = vencidas
+        return saldos.GroupBy(_ => 1)
+            .Select(g => new DashboardCobrosDto
+            {
+                TotalCuotasEmitidasPeriodo = g.Where(c => c.Periodo == mes).Sum(c => c.Monto),
+                TotalPendiente = g.Where(c => c.Saldo > 0m).Sum(c => c.Saldo),
+                TotalVencido = g.Where(c => c.Saldo > 0m && c.Vencida).Sum(c => c.Saldo),
+                CantidadPacientesDeudores = g.Where(c => c.Saldo > 0m && c.Vencida)
                     .Select(c => c.PacienteId)
                     .Distinct()
                     .Count(),
-
-                CantidadCuotasVencidas = vencidas.Count,
-
-                CantidadCuotasPorVencer = proximas.Count,
-
-                TotalPorVencer = proximas
-                    .Sum(c => c.Saldo),
-
-                IngresosMensuales = ingresos,
-            }
-        );
+                CantidadCuotasVencidas = g.Count(c => c.Saldo > 0m && c.Vencida),
+                CantidadCuotasPorVencer = g.Count(c => c.Saldo > 0m && c.Proxima),
+                TotalPorVencer = g.Where(c => c.Saldo > 0m && c.Proxima).Sum(c => c.Saldo),
+            });
     }
+
     // ==========================================
     // LISTADO DE DEUDORES
     // ==========================================
@@ -225,9 +176,8 @@ public class GestionCobrosService : IGestionCobrosService
     {
         var hoy = ObtenerHoy();
 
-        var cuotas = await ConsultarCuotasAsync(nutricionistaId, buscar, activo, hoy);
-
-        var pendientes = cuotas.Where(c => c.SaldoPendiente > 0).ToList();
+        var pendientes = await ConsultarCuotasPendientes(nutricionistaId, buscar, activo, hoy)
+            .ToListAsync();
 
         var deudores = pendientes
             .GroupBy(c => c.PacienteId)
@@ -294,20 +244,17 @@ public class GestionCobrosService : IGestionCobrosService
 
         var hoy = ObtenerHoy();
 
-        var cuotas = await ConsultarCuotasAsync(
+        var cuotas = await ConsultarCuotasPendientes(
             nutricionistaId,
             desdeVencimiento: hoy,
             hastaVencimiento: hoy.AddDays(dias)
-        );
-
-        var resultado = cuotas
-            .Where(c => c.SaldoPendiente > 0)
+        )
             .OrderBy(c => c.FechaVencimiento)
             .ThenBy(c => c.CuotaId)
-            .Select(MapearCuota)
-            .ToList();
+            .Select(c => MapearCuota(c))
+            .ToListAsync();
 
-        return Exito(resultado);
+        return Exito(cuotas);
     }
 
     // ==========================================
@@ -341,76 +288,10 @@ public class GestionCobrosService : IGestionCobrosService
         }
 
         // ==========================================
-        // PACIENTES DEL NUTRICIONISTA
+        // PACIENTES Y CUOTAS DEL PERÍODO
         // ==========================================
 
-        var pacientes = await _context
-            .Pacientes.AsNoTracking()
-            .Where(p => p.NutricionistaId == nutricionistaId)
-            .Select(p => new
-            {
-                p.Id,
-                p.Nombre,
-                p.Apellido,
-                p.Activo,
-            })
-            .ToListAsync();
-
-        // ==========================================
-        // CUOTAS DEL PERÍODO SELECCIONADO
-        // ==========================================
-
-        var cuotas = await _context
-            .CuotasPacientes.AsNoTracking()
-            .Where(c => c.Paciente.NutricionistaId == nutricionistaId && c.Periodo == mes)
-            .Select(c => new
-            {
-                Cuota = c,
-
-                Abonado = c.Pagos.Sum(p => p.Monto) ?? 0m,
-
-                CantidadPagos = c.Pagos.Count(),
-            })
-            .ToListAsync();
-
-        var cuotasPorPaciente = cuotas.ToDictionary(
-            c => c.Cuota.PacienteId,
-            c => CuotaPacienteService.MapearCuota(c.Cuota, hoy, c.Abonado, c.CantidadPagos)
-        );
-
-        // ==========================================
-        // ESTADO FINANCIERO POR PACIENTE
-        // ==========================================
-
-        var filas = pacientes
-            .Select(p =>
-            {
-                var cuota = cuotasPorPaciente.GetValueOrDefault(p.Id);
-
-                return new PacienteGestionMensualDto
-                {
-                    PacienteId = p.Id,
-
-                    Nombre = p.Nombre,
-
-                    Apellido = p.Apellido,
-
-                    Activo = p.Activo,
-
-                    Estado = cuota?.Estado.ToString() ?? "SinCuota",
-
-                    Cuota = cuota,
-
-                    PuedeGenerarCuota = p.Activo && cuota is null,
-
-                    PuedeRegistrarCobro =
-                        cuota is not null
-                        && cuota.Estado != EstadoCuotaPaciente.Anulada
-                        && cuota.Estado != EstadoCuotaPaciente.Pagada
-                        && cuota.SaldoPendiente > 0m,
-                };
-            })
-            .ToList();
+        var filas = await ConsultarGestionMensual(nutricionistaId, mes, hoy).ToListAsync();
 
         // ==========================================
         // RESUMEN FINANCIERO DEL PERÍODO
@@ -508,11 +389,63 @@ public class GestionCobrosService : IGestionCobrosService
         );
     }
 
+    internal IQueryable<PacienteGestionMensualDto> ConsultarGestionMensual(
+        int nutricionistaId,
+        DateOnly mes,
+        DateOnly hoy
+    )
+    {
+        // El índice único por paciente y período garantiza como máximo una cuota por fila.
+        return
+            from p in _context.Pacientes.AsNoTracking()
+            where p.NutricionistaId == nutricionistaId
+            join c in _context.CuotasPacientes.Where(c => c.Periodo == mes)
+                on p.Id equals c.PacienteId into cuotas
+            from cuota in cuotas.DefaultIfEmpty()
+            select MapearGestionMensual(
+                p.Id, p.Nombre, p.Apellido, p.Activo, cuota, hoy,
+                cuota == null ? 0m : cuota.Pagos.Sum(pago => pago.Monto) ?? 0m,
+                cuota == null ? 0 : cuota.Pagos.Count()
+            );
+    }
+
+    private static PacienteGestionMensualDto MapearGestionMensual(
+        int pacienteId,
+        string nombre,
+        string apellido,
+        bool activo,
+        CuotaPaciente? entidad,
+        DateOnly hoy,
+        decimal abonado,
+        int cantidadPagos
+    )
+    {
+        var cuota = entidad is null
+            ? null
+            : CuotaPacienteService.MapearCuota(entidad, hoy, abonado, cantidadPagos);
+
+        return new PacienteGestionMensualDto
+        {
+            PacienteId = pacienteId,
+            Nombre = nombre,
+            Apellido = apellido,
+            Activo = activo,
+            Estado = cuota?.Estado.ToString() ?? "SinCuota",
+            Cuota = cuota,
+            PuedeGenerarCuota = activo && cuota is null,
+            PuedeRegistrarCobro =
+                cuota is not null
+                && cuota.Estado != EstadoCuotaPaciente.Anulada
+                && cuota.Estado != EstadoCuotaPaciente.Pagada
+                && cuota.SaldoPendiente > 0m,
+        };
+    }
+
     // ==========================================
     // CONSULTA COMPARTIDA DE CUOTAS
     // ==========================================
 
-    private async Task<List<CuotaResumen>> ConsultarCuotasAsync(
+    internal IQueryable<CuotaResumen> ConsultarCuotasPendientes(
         int nutricionistaId,
         string? buscar = null,
         bool? activo = null,
@@ -563,32 +496,38 @@ public class GestionCobrosService : IGestionCobrosService
             query = query.Where(c => c.FechaVencimiento < hasta);
         }
 
-        return await query
-            .Select(c => new CuotaResumen
+        // Conservar cuotas sin pagos y filtrar el saldo sobre la suma de todos sus abonos.
+        return
+            from c in query
+            from pago in c.Pagos.DefaultIfEmpty()
+            group pago by new
             {
-                CuotaId = c.Id,
-
-                PacienteId = c.PacienteId,
-
-                Nombre = c.Paciente.Nombre,
-
-                Apellido = c.Paciente.Apellido,
-
+                c.Id,
+                c.PacienteId,
+                c.Paciente.Nombre,
+                c.Paciente.Apellido,
                 Telefono = c.Paciente.PhoneNumber,
-
                 PacienteActivo = c.Paciente.Activo,
-
-                Concepto = c.Concepto,
-
-                Periodo = c.Periodo,
-
-                FechaVencimiento = c.FechaVencimiento,
-
-                Monto = c.Monto,
-
-                MontoAbonado = c.Pagos.Sum(p => p.Monto) ?? 0m,
-            })
-            .ToListAsync();
+                c.Concepto,
+                c.Periodo,
+                c.FechaVencimiento,
+                c.Monto,
+            } into g
+            where g.Key.Monto > (g.Sum(p => p.Monto) ?? 0m)
+            select new CuotaResumen
+            {
+                CuotaId = g.Key.Id,
+                PacienteId = g.Key.PacienteId,
+                Nombre = g.Key.Nombre,
+                Apellido = g.Key.Apellido,
+                Telefono = g.Key.Telefono,
+                PacienteActivo = g.Key.PacienteActivo,
+                Concepto = g.Key.Concepto,
+                Periodo = g.Key.Periodo,
+                FechaVencimiento = g.Key.FechaVencimiento,
+                Monto = g.Key.Monto,
+                MontoAbonado = g.Sum(p => p.Monto) ?? 0m,
+            };
     }
 
     // ==========================================
@@ -660,7 +599,7 @@ public class GestionCobrosService : IGestionCobrosService
     // PROYECCIÓN INTERNA
     // ==========================================
 
-    private sealed class CuotaResumen
+    internal sealed class CuotaResumen
     {
         public int CuotaId { get; set; }
 

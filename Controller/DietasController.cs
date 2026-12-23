@@ -339,6 +339,8 @@ public class DietasController : ControllerBase
 
             TipoErrorDieta.NoEncontrado => NotFound(new { error = resultado.Error }),
 
+            TipoErrorDieta.Conflicto => Conflict(new { error = resultado.Error }),
+
             _ => StatusCode(
                 StatusCodes.Status500InternalServerError,
                 new { error = "Ocurrió un error interno." }

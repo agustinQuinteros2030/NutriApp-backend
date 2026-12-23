@@ -153,6 +153,15 @@ public sealed class GeneracionNutricionalProtegidaService
             );
         }
 
+        // Sin credencial no habrá envío ni debe reservarse consumo.
+        if (_generador.DisponibilidadLocal != EstadoProveedorIA.Exito)
+        {
+            return Error(
+                EstadoGeneracionIA.ProveedorNoDisponible,
+                "El servicio de generación de dietas no está disponible."
+            );
+        }
+
         // ======================================
         // CALCULAR HASH DE SOLICITUD
         // ======================================

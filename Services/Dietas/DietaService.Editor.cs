@@ -132,7 +132,12 @@ public partial class DietaService
 
         var catalogo = await ConsultarAlimentosEditor(nutricionistaId, alimentosSolicitados)
             .ToDictionaryAsync(a => a.Id, token);
-        var cambios = new CambiosDietaEditor(previsualizacion: false);
+        var (operacion, errorOperacion) = PlanificacionNutricionalEditor.LeerOperacion(dto);
+        if (errorOperacion is not null) return RechazarCambiosEditor<DietaEditorDto>([errorOperacion]);
+
+        var reemplazar = operacion == PlanificacionNutricionalEditor.Operacion.Reemplazar;
+        var cambios = new CambiosDietaEditor(previsualizacion: false, vincularPlanificacion: reemplazar,
+            conservarObjetivosOmitidos: reemplazar || original?.PlanificacionNutricional is not null);
         var candidato = cambios.Preparar(dto, original, catalogo);
         if (cambios.Errores.Count > 0)
         {
@@ -150,6 +155,23 @@ public partial class DietaService
             );
         }
 
+        PlanificacionNutricionalEditor.Reemplazo? planNuevo = null;
+        if (reemplazar)
+        {
+            var entrada = await PlanificacionNutricionalEditor.ResolverEntradaAsync(_context, pacienteId, dto, _reloj, token);
+            if (entrada.Error is { } errorEntrada) return RechazarCambiosEditor<DietaEditorDto>([errorEntrada]);
+            var preparado = PlanificacionNutricionalEditor.PrepararReemplazo(entrada, candidato, cambios.ComidasParaComparar,
+                original?.Estado ?? EstadoDieta.Borrador, token);
+            if (preparado.Errores.Count > 0) return RechazarCambiosEditor<DietaEditorDto>(preparado.Errores);
+            planNuevo = preparado.Plan;
+        }
+        else if (operacion == PlanificacionNutricionalEditor.Operacion.Conservar && original is not null
+            && PlanificacionNutricionalEditor.ValidarConservacion(original, candidato) is { } conflicto)
+        {
+            return ResultadoEdicionDieta<DietaEditorDto>.Fallo(TipoErrorDieta.Conflicto, "PlanificacionIncompatible",
+                "planificacionNutricional", conflicto);
+        }
+
         var dieta = original ?? new Dieta
         {
             PacienteId = pacienteId,
@@ -162,6 +184,16 @@ public partial class DietaService
         if (original is null)
         {
             _context.Dietas.Add(dieta);
+        }
+
+        if (planNuevo is not null)
+        {
+            AplicarPlanificacionEditor(dieta, planNuevo, _reloj.GetUtcNow().UtcDateTime);
+        }
+        else if (operacion == PlanificacionNutricionalEditor.Operacion.Quitar && dieta.PlanificacionNutricional is { } anterior)
+        {
+            _context.PlanificacionesNutricionalesDietas.Remove(anterior);
+            dieta.PlanificacionNutricional = null;
         }
 
         if (!_context.ChangeTracker.HasChanges())
@@ -228,7 +260,10 @@ public partial class DietaService
                 nutricionistaId, CambiosDietaEditor.ObtenerAlimentosSolicitados(dto)
             ).AsNoTracking().ToDictionaryAsync(a => a.Id, cancellationToken);
 
-            var cambios = new CambiosDietaEditor(previsualizacion: true);
+            var (_, errorOperacion) = PlanificacionNutricionalEditor.LeerOperacion(dto);
+            if (errorOperacion is not null) return RechazarCambiosEditor<PrevisualizacionDietaEditorDto>([errorOperacion]);
+            var cambios = new CambiosDietaEditor(previsualizacion: true, vincularPlanificacion: dto.PlanificacionNutricional is not null,
+                conservarObjetivosOmitidos: dto.PlanificacionNutricional is not null || original?.PlanificacionNutricional is not null);
             var candidato = cambios.Preparar(dto, original, catalogo);
             if (cambios.Errores.Count > 0)
             {
@@ -236,8 +271,56 @@ public partial class DietaService
             }
 
             var eliminaciones = ObtenerEliminacionesEditor(original, candidato);
-            return new(MapeadorDietaEditor.Previsualizar(candidato, cambios.Advertencias, eliminaciones));
+            var respuesta = MapeadorDietaEditor.Previsualizar(candidato, cambios.Advertencias, eliminaciones);
+            if (dto.PlanificacionNutricional is null) return new(respuesta);
+
+            var entrada = await PlanificacionNutricionalEditor.ResolverEntradaAsync(_context, pacienteId, dto, _reloj, cancellationToken);
+            if (entrada.Error is { } errorEntrada) return RechazarCambiosEditor<PrevisualizacionDietaEditorDto>([errorEntrada]);
+            var calculo = PlanificacionNutricionalService.Ejecutar(entrada.Solicitud!, cancellationToken);
+            if (calculo.Publico.Datos is not { } datos)
+            {
+                return RechazarCambiosEditor<PrevisualizacionDietaEditorDto>(calculo.Publico.Errores
+                    .Select(MapeadorPlanificacionNutricional.MapearErrorEditor).ToArray());
+            }
+            var comparacion = await PlanificacionNutricionalService.CompararCandidatoAsync(_context, nutricionistaId,
+                candidato, cambios.ComidasParaComparar, calculo.Distribucion, cancellationToken);
+            return new(respuesta with { PlanificacionNutricional = datos with { ComparacionMenus = comparacion } });
         }
+    }
+
+    private void AplicarPlanificacionEditor(Dieta dieta, PlanificacionNutricionalEditor.Reemplazo reemplazo, DateTime ahora)
+    {
+        var plan = dieta.PlanificacionNutricional;
+        var nuevo = plan is null;
+        plan ??= new() { Dieta = dieta, FechaCreacionUtc = ahora };
+        plan.FechaActualizacionUtc = ahora;
+        plan.VersionEsquema = SnapshotPlanificacionNutricional.Version;
+        plan.Revision = Guid.NewGuid();
+        plan.TieneDistribucion = reemplazo.TieneDistribucion;
+        plan.ContenidoJson = reemplazo.ContenidoJson;
+        dieta.PlanificacionNutricional = plan;
+
+        var comidas = dieta.Comidas.Where(c => c.Id > 0).ToDictionary(c => c.Id);
+        var anteriores = plan.Comidas.ToDictionary(c => c.ComidaId);
+        var conservadas = reemplazo.Comidas.Where(c => c.Candidata.Id > 0).Select(c => c.Candidata.Id).ToHashSet();
+        foreach (var anterior in anteriores.Values.Where(a => !conservadas.Contains(a.ComidaId)))
+        {
+            plan.Comidas.Remove(anterior);
+            _context.PlanificacionesNutricionalesComidas.Remove(anterior);
+        }
+
+        foreach (var fila in reemplazo.Comidas)
+        {
+            var comida = fila.Candidata.Id == 0 ? fila.Candidata : comidas[fila.Candidata.Id];
+            if (comida.Id > 0 && anteriores.TryGetValue(comida.Id, out var anterior))
+            {
+                anterior.ContenidoJson = fila.ContenidoJson;
+                continue;
+            }
+            var detalle = new PlanificacionNutricionalComida { Planificacion = plan, Comida = comida, ContenidoJson = fila.ContenidoJson };
+            plan.Comidas.Add(detalle);
+        }
+        if (nuevo) _context.PlanificacionesNutricionalesDietas.Add(plan);
     }
 
     private async Task BloquearAlimentosDelEditorAsync(
@@ -369,6 +452,11 @@ public partial class DietaService
         actual.ObjetivoProteinas = candidato.ObjetivoProteinas;
         actual.ObjetivoCarbohidratos = candidato.ObjetivoCarbohidratos;
         actual.ObjetivoGrasas = candidato.ObjetivoGrasas;
+        foreach (var nueva in candidato.Comidas.Where(c => c.Id == 0))
+        {
+            nueva.Dieta = actual;
+            nueva.DietaId = actual.Id;
+        }
         Sincronizar(actual.Comidas, candidato.Comidas, c => c.Id, AplicarCambiosComidaEditor);
     }
 
@@ -441,7 +529,10 @@ public partial class DietaService
 
     private static DietaEditorDto ProyectarEditor(Dieta dieta)
     {
-        var dto = MapeadorDietaEditor.Mapear(dieta, MapearDetalle(dieta, dieta.Comidas.Count));
+        var dto = MapeadorDietaEditor.Mapear(dieta, MapearDetalle(dieta, dieta.Comidas.Count)) with
+        {
+            PlanificacionNutricional = SnapshotPlanificacionNutricional.Proyectar(dieta.PlanificacionNutricional)
+        };
         var secciones = dieta.Comidas.SelectMany(c => c.Secciones)
             .OrderBy(s => s.Id)
             .Select(s => new { s.Id, s.ComidaId, s.Nombre, s.Tipo, s.Orden, s.Observaciones });

@@ -155,37 +155,12 @@ public sealed class ControlConsumoIAService
                     }
 
                     // ======================================
-                    // VALIDAR NUTRICIONISTA
+                    // VALIDAR NUTRICIONISTA Y PACIENTE
                     // ======================================
 
-                    var existeNutricionista =
-                        await context.Nutricionistas
-                            .AsNoTracking()
-                            .AnyAsync(
-                                n => n.Id == nutricionistaId,
-
-                                token
-                            );
-
-                    if (!existeNutricionista)
-                    {
-                        return new ReservaConsumoIA(
-                            EstadoReservaConsumoIA
-                                .NoDisponible
-                        );
-                    }
-                    var pacientePertenece =
-                     await context.Pacientes
-                     .AsNoTracking()
-                     .AnyAsync(
-                     p =>
-                        p.Id == pacienteId
-
-                        && p.NutricionistaId
-                        == nutricionistaId,
-
-                         token
-                            );
+                    var pacientePertenece = await ConsultarPacienteAutorizado(
+                        context, nutricionistaId, pacienteId
+                    ).AnyAsync(token);
 
                     if (!pacientePertenece)
                     {
@@ -275,61 +250,12 @@ public sealed class ControlConsumoIAService
                     }
 
                     // ======================================
-                    // CONSUMO INDIVIDUAL
+                    // CONSUMO INDIVIDUAL Y GLOBAL
                     // ======================================
 
-                    var diarioNutricionista =
-                        await operacionesPropias.CountAsync(
-                            x =>
-                                x.FechaCreacionUtc
-                                    >= inicioDia,
-
-                            token
-                        );
-
-                    var mensualNutricionista =
-                        await operacionesPropias.CountAsync(
-                            x =>
-                                x.FechaCreacionUtc
-                                    >= inicioMes,
-
-                            token
-                        );
-
-                    // ======================================
-                    // CONSUMO GLOBAL
-                    // ======================================
-
-                    var diarioGlobal =
-                        await operaciones.CountAsync(
-                            x =>
-                                x.FechaCreacionUtc
-                                    >= inicioDia,
-
-                            token
-                        );
-
-                    var mensualGlobal =
-                        await operaciones.CountAsync(
-                            x =>
-                                x.FechaCreacionUtc
-                                    >= inicioMes,
-
-                            token
-                        );
-
-                    var contadores =
-                        new ContadoresConsumoIA(
-                            diarioNutricionista,
-
-                            mensualNutricionista,
-
-                            diarioGlobal,
-
-                            mensualGlobal,
-
-                            tieneGeneracionEnCurso
-                        );
+                    var contadores = await ConsultarConsumo(
+                        context, nutricionistaId, inicioDia, inicioMes
+                    ).SingleOrDefaultAsync(token) ?? new ContadoresConsumoIA(0, 0, 0, 0, false);
 
                     var decision =
                         PoliticaConsumoIA.Evaluar(
@@ -417,6 +343,33 @@ public sealed class ControlConsumoIAService
             );
         }
     }
+
+    // ==========================================
+    // CONSULTAS DE RESERVA
+    // ==========================================
+
+    internal static IQueryable<int> ConsultarPacienteAutorizado(
+        NutriAppDbContext context, int nutricionistaId, int pacienteId
+    ) =>
+        from n in context.Nutricionistas
+        join p in context.Pacientes on n.Id equals p.NutricionistaId
+        where n.Id == nutricionistaId && p.Id == pacienteId
+        select p.Id;
+
+    internal static IQueryable<ContadoresConsumoIA> ConsultarConsumo(
+        NutriAppDbContext context, int nutricionistaId, DateTime inicioDia, DateTime inicioMes
+    ) =>
+        // La reserva en curso se comprueba antes, sin restringirla al mes actual.
+        context.OperacionesGeneracionIA.AsNoTracking()
+            .Where(o => o.FechaCreacionUtc >= inicioMes)
+            .GroupBy(_ => 1)
+            .Select(g => new ContadoresConsumoIA(
+                g.Count(o => o.NutricionistaId == nutricionistaId && o.FechaCreacionUtc >= inicioDia),
+                g.Count(o => o.NutricionistaId == nutricionistaId),
+                g.Count(o => o.FechaCreacionUtc >= inicioDia),
+                g.Count(),
+                false
+            ));
 
     // ==========================================
     // FINALIZAR OPERACION

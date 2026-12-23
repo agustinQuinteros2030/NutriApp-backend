@@ -4,8 +4,8 @@ public sealed class SeguimientoIAOpciones
 {
     public const string Seccion = "SeguimientoIA";
 
-    public bool Habilitada { get; set; }
-    public string Modelo { get; set; } = string.Empty;
+    public bool Habilitada { get; set; } = true;
+    public string Modelo { get; set; } = "openai/gpt-oss-120b";
     public int TimeoutSegundos { get; set; } = 30;
     public int MaxTokensSalida { get; set; } = 1800;
     public int MaxBytesEntrada { get; set; } = 16000;

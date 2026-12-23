@@ -27,11 +27,11 @@ public class PlanPacienteService : IPlanPacienteService
     public Task<MiPlanDto?> ObtenerMiPlanAsync(int pacienteId) =>
         ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context, () => ConsultarMiPlanAsync(pacienteId));
 
-    private async Task<MiPlanDto?> ConsultarMiPlanAsync(
-     int pacienteId
- )
+    internal sealed record PlanActivo(Dieta Dieta, int NutricionistaId);
+
+    internal IQueryable<PlanActivo> ConsultarPlanActivo(int pacienteId)
     {
-        var dieta = await _context
+        return _context
             .Dietas.AsNoTracking()
             .Where(d =>
                 d.PacienteId == pacienteId
@@ -39,9 +39,6 @@ public class PlanPacienteService : IPlanPacienteService
             )
             .OrderByDescending(d => d.Version)
             .ThenByDescending(d => d.Id)
-
-            // PACIENTE
-            .Include(d => d.Paciente)
 
             // HIDRATACIÓN
             .Include(d => d.Hidratacion)
@@ -61,7 +58,7 @@ public class PlanPacienteService : IPlanPacienteService
                 .ThenInclude(c => c.Secciones)
                     .ThenInclude(s => s.Opciones)
                         .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alternativas)
+                            .ThenInclude(i => i.Alternativas.Where(a => a.Activa))
                                 .ThenInclude(a => a.Alimento)
 
             // ALTERNATIVAS + GRUPO
@@ -69,16 +66,23 @@ public class PlanPacienteService : IPlanPacienteService
                 .ThenInclude(c => c.Secciones)
                     .ThenInclude(s => s.Opciones)
                         .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alternativas)
+                            .ThenInclude(i => i.Alternativas.Where(a => a.Activa))
                                 .ThenInclude(a => a.GrupoEquivalencia)
 
             .AsSingleQuery()
-            .FirstOrDefaultAsync();
+            .Select(d => new PlanActivo(d, d.Paciente.NutricionistaId));
+    }
 
-        if (dieta is null || dieta.Paciente is null)
+    private async Task<MiPlanDto?> ConsultarMiPlanAsync(int pacienteId)
+    {
+        var plan = await ConsultarPlanActivo(pacienteId).FirstOrDefaultAsync();
+
+        if (plan is null)
         {
             return null;
         }
+
+        var dieta = plan.Dieta;
 
         // ==========================================
         // VALIDAR AISLAMIENTO DE ALIMENTOS
@@ -86,7 +90,7 @@ public class PlanPacienteService : IPlanPacienteService
 
         if (TieneAlimentosPrincipalesAjenos(
             dieta,
-            dieta.Paciente.NutricionistaId
+            plan.NutricionistaId
         ))
         {
             return null;
@@ -565,7 +569,7 @@ public class PlanPacienteService : IPlanPacienteService
 
             // SUPLEMENTACIÓN
             .Include(d => d.Suplementacion)
-                .ThenInclude(s => s.Items)
+                .ThenInclude(s => s!.Items)
 
             // ITEMS + ALIMENTOS
             .Include(d => d.Comidas)
@@ -579,7 +583,7 @@ public class PlanPacienteService : IPlanPacienteService
                 .ThenInclude(c => c.Secciones)
                     .ThenInclude(s => s.Opciones)
                         .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alternativas)
+                            .ThenInclude(i => i.Alternativas.Where(a => a.Activa))
                                 .ThenInclude(a => a.Alimento)
 
             // ALTERNATIVAS + GRUPO
@@ -587,7 +591,7 @@ public class PlanPacienteService : IPlanPacienteService
                 .ThenInclude(c => c.Secciones)
                     .ThenInclude(s => s.Opciones)
                         .ThenInclude(o => o.Items)
-                            .ThenInclude(i => i.Alternativas)
+                            .ThenInclude(i => i.Alternativas.Where(a => a.Activa))
                                 .ThenInclude(a => a.GrupoEquivalencia)
 
             .AsSplitQuery()

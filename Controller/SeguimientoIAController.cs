@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.RateLimiting;
 using NutriApi.DTOs.SeguimientoSemanal;
 using NutriApi.Services.SeguimientoIA;
 
@@ -14,6 +15,7 @@ namespace NutriApi.Controllers;
 public sealed class SeguimientoIAController(IAnalisisSeguimientoIAService servicio, IHistorialSeguimientoIAService historial) : ControllerBase
 {
     [HttpPost("analizar-semana")]
+    [EnableRateLimiting("IAAnalisisSemanal")]
     [RequestSizeLimit(1024)]
     public async Task<IActionResult> AnalizarSemana(int pacienteId,
         [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] AnalizarSemanaSeguimientoIADto? dto, CancellationToken token)

@@ -498,11 +498,8 @@ public class EquivalenciaService : IEquivalenciaService
         // OBTENER GRUPO
         // ======================================
 
-        var grupo = await _context
-            .GruposEquivalencias.AsNoTracking()
-            .Include(g => g.Equivalencias)
-                .ThenInclude(e => e.Alimento)
-            .FirstOrDefaultAsync(g => g.Id == grupoId && g.NutricionistaId == nutricionistaId);
+        var grupo = await ConsultarGrupoParaConversion(nutricionistaId, grupoId)
+            .FirstOrDefaultAsync();
 
         if (grupo is null)
         {
@@ -548,12 +545,7 @@ public class EquivalenciaService : IEquivalenciaService
         // ALIMENTO ORIGEN
         // ======================================
 
-        var origen = grupo.Equivalencias.FirstOrDefault(e =>
-            e.AlimentoId == alimentoOrigenId
-            && e.Activa
-            && e.Alimento.Activo
-            && e.Alimento.NutricionistaId == nutricionistaId
-        );
+        var origen = grupo.Equivalencias.FirstOrDefault(e => e.AlimentoId == alimentoOrigenId);
 
         if (origen is null)
         {
@@ -612,14 +604,7 @@ public class EquivalenciaService : IEquivalenciaService
 
         var conversiones = new List<ConversionEquivalenciaDto>();
 
-        foreach (
-            var destino in grupo.Equivalencias.Where(e =>
-                e.Activa
-                && e.Alimento.Activo
-                && e.AlimentoId != alimentoOrigenId
-                && e.Alimento.NutricionistaId == nutricionistaId
-            )
-        )
+        foreach (var destino in grupo.Equivalencias.Where(e => e.AlimentoId != alimentoOrigenId))
         {
             // ==================================
             // VALIDAR CANTIDAD BASE DESTINO
@@ -681,6 +666,16 @@ public class EquivalenciaService : IEquivalenciaService
 
             TipoError = TipoErrorEquivalencia.Ninguno,
         };
+    }
+
+    internal IQueryable<GrupoEquivalencia> ConsultarGrupoParaConversion(int nutricionistaId, int grupoId)
+    {
+        return _context.GruposEquivalencias.AsNoTracking()
+            .Where(g => g.Id == grupoId && g.NutricionistaId == nutricionistaId)
+            .Include(g => g.Equivalencias.Where(e =>
+                e.Activa && e.Alimento.Activo && e.Alimento.NutricionistaId == nutricionistaId
+            ))
+                .ThenInclude(e => e.Alimento);
     }
 
     // ==========================================

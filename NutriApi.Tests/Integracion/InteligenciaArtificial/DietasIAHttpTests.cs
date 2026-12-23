@@ -373,6 +373,25 @@ public sealed class DietasIAHttpTests
     // AISLAMIENTO ENTRE NUTRICIONISTAS
     // ==========================================
 
+    [Fact]
+    public async Task Generar_SinCredencial_Retorna503SinReservarConsumo()
+    {
+        await using var factory = new ApiPruebasFactory
+        {
+            ConfigurarServiciosDePrueba = servicios =>
+                servicios.PostConfigure<InteligenciaArtificialOpciones>(o =>
+                {
+                    o.Habilitada = true;
+                    o.ApiKey = " ";
+                })
+        };
+        var escenario = await CrearEscenarioAsync(factory);
+        using var client = CrearCliente(factory, escenario.TokenNutricionista);
+        using var respuesta = await EnviarAsync(client, escenario.PacienteId, "generar");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, respuesta.StatusCode);
+        await VerificarSinEscriturasAsync(factory);
+    }
+
     [Theory]
     [InlineData("generar")]
     [InlineData("confirmar")]

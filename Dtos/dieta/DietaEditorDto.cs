@@ -11,6 +11,7 @@ public sealed record DietaEditorDto(
 )
 {
     internal string? ETag { get; init; }
+    public PlanificacionNutricionalGuardadaDto? PlanificacionNutricional { get; init; }
 }
 
 public sealed record IncompatibilidadDietaEditorDto(int ComidaId, string Codigo);

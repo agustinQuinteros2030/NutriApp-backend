@@ -2,6 +2,7 @@
 using NutriApi.DTOs.Dietas;
 using NutriApi.Services.Dietas;
 using NutriApi.Tests.Infraestructura;
+using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Enums.Alimentos;
 using NutriApp.Models.Alimentos;
@@ -17,6 +18,45 @@ public class AlternativaItemComidaServiceTests
     // ==========================================
     // LISTADO DE ALTERNATIVAS
     // ==========================================
+
+    [Fact]
+    public void Listado_NpgsqlVerificaAmbasMembresiasSinCargarElGrupoCompleto()
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        var sql = new AlternativaItemComidaService(contexto)
+            .ConsultarAlternativas(1, 2, 3, false).ToQueryString();
+
+        Assert.Equal(2, sql.Split("EXISTS (").Length - 1);
+        Assert.DoesNotContain("Descripcion", sql);
+    }
+
+    [Fact]
+    public async Task DietaArchivada_ConservaListadoYBloqueaAmbasModificaciones()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var contexto = bd.CrearContexto();
+        var dieta = await contexto.Dietas.SingleAsync(d => d.Id == e.DietaId);
+        dieta.Estado = EstadoDieta.Archivada;
+        await contexto.SaveChangesAsync();
+        contexto.ChangeTracker.Clear();
+
+        var servicio = new AlternativaItemComidaService(contexto);
+        var listado = await ListarAsync(servicio, e, true);
+        Assert.Equal(2, listado.Datos!.Count);
+        var alta = await servicio.AgregarAsync(
+            e.NutricionistaId, e.PacienteId, e.DietaId, e.ComidaId, e.SeccionId, e.OpcionId, e.ItemId,
+            new AgregarAlternativaItemComidaDto { AlimentoId = e.AlimentoDestinoId, GrupoEquivalenciaId = e.GrupoId });
+        var baja = await servicio.CambiarEstadoAsync(
+            e.NutricionistaId, e.PacienteId, e.DietaId, e.ComidaId, e.SeccionId, e.OpcionId, e.ItemId,
+            e.AlternativaActivaId, false);
+
+        Assert.Equal("No se puede modificar una dieta archivada.", alta.Error);
+        Assert.Equal("No se puede modificar una dieta archivada.", baja.Error);
+    }
 
     [Theory]
     [InlineData(false)]
@@ -42,6 +82,7 @@ public class AlternativaItemComidaServiceTests
         Assert.True(resultado.Exitoso);
         Assert.Equal(TipoErrorDieta.Ninguno, resultado.TipoError);
         Assert.NotNull(resultado.Datos);
+        Assert.Empty(context.ChangeTracker.Entries());
 
         if (incluirInactivas)
         {

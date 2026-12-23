@@ -4,7 +4,7 @@ public sealed class InteligenciaArtificialOpciones
 {
     public const string Seccion = "InteligenciaArtificial";
 
-    public bool Habilitada { get; set; } = false;
+    public bool Habilitada { get; set; } = true;
 
     public string Proveedor { get; set; } = "Groq";
 

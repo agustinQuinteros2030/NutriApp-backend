@@ -4,6 +4,7 @@ using NutriApi.DTOs.PlantillasDietas;
 using NutriApi.Services.Dietas;
 using NutriApi.Services.PlantillasDietas;
 using NutriApi.Tests.Infraestructura;
+using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Enums.Alimentos;
 using NutriApp.Models.Alimentos;
@@ -25,6 +26,27 @@ public class PlantillaDietaServiceTests
     // ==========================================
     // LISTADO DE PLANTILLAS
     // ==========================================
+
+    [Fact]
+    public void ObtenerTodasAsync_NpgsqlProyectaResumenSinDevolverContenidoJson()
+    {
+        var opciones = new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=localhost;Database=prueba")
+            .Options;
+        using var contexto = new NutriAppDbContext(opciones);
+        var servicio = new PlantillaDietaService(contexto, new DietaService(contexto));
+        var sql = servicio.ConsultarListado(42).ToQueryString();
+        var proyeccion = sql[..sql.IndexOf("FROM", StringComparison.OrdinalIgnoreCase)];
+
+        Assert.DoesNotContain("ContenidoJson", proyeccion);
+        Assert.Contains("jsonb_array_length", proyeccion);
+        Assert.Contains("ObjetivoCalorias", proyeccion);
+        Assert.Contains("ObjetivoProteinas", proyeccion);
+        Assert.Contains("ObjetivoCarbohidratos", proyeccion);
+        Assert.Contains("ObjetivoGrasas", proyeccion);
+        Assert.Contains("\"NutricionistaId\" = @", sql);
+        Assert.Contains("ORDER BY p.\"FechaCreacion\" DESC", sql);
+    }
 
     [Fact]
     public async Task ObtenerTodasAsync_NutricionistaValido_RetornaPlantillasPropias()
@@ -179,6 +201,9 @@ public class PlantillaDietaServiceTests
     [InlineData("{\"comidas\":[{\"secciones\":[{\"opciones\":[{\"items\":[{\"alternativas\":null}]}]}]}]}")]
     [InlineData("{\"suplementacion\":{\"items\":null}}")]
     [InlineData("{\"suplementacion\":{\"items\":[null]}}")]
+    [InlineData("{\"objetivoCalorias\":2000,\"comidas\":[{\"secciones\":[[]]}]}")]
+    [InlineData("{\"objetivoProteinas\":[],\"comidas\":[{}]}")]
+    [InlineData("{\"objetivoGrasas\":60,\"suplementacion\":{\"items\":[{\"cantidad\":\"2\"}]}}")]
     public async Task Plantilla_ContenidoJsonInvalido_RechazaDetalleYAplicacion(
       string json)
     {
@@ -238,6 +263,10 @@ public class PlantillaDietaServiceTests
         );
 
         Assert.Equal(0, plantillaListado.CantidadComidas);
+        Assert.Null(plantillaListado.ObjetivoCalorias);
+        Assert.Null(plantillaListado.ObjetivoProteinas);
+        Assert.Null(plantillaListado.ObjetivoCarbohidratos);
+        Assert.Null(plantillaListado.ObjetivoGrasas);
 
         Assert.Equal(1, await context.Dietas.CountAsync());
     }

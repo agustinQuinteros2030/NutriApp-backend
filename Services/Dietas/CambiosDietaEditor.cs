@@ -1,11 +1,14 @@
+using NutriApi.Calculos.PlanificacionNutricional;
 using NutriApi.DTOs.Dietas;
+using NutriApi.Utilidades;
 using NutriApp.Enums;
 using NutriApp.Models.Alimentos;
 using NutriApp.Models.Dietas;
 
 namespace NutriApi.Services.Dietas;
 
-internal sealed class CambiosDietaEditor(bool previsualizacion)
+internal sealed class CambiosDietaEditor(bool previsualizacion, bool vincularPlanificacion = false,
+    bool conservarObjetivosOmitidos = false)
 {
     private readonly HashSet<int> _comidasVistas = [];
     private readonly HashSet<int> _menusVistos = [];
@@ -15,9 +18,11 @@ internal sealed class CambiosDietaEditor(bool previsualizacion)
 
     public List<ErrorDietaEditorDto> Advertencias { get; } = [];
 
+    internal List<ComidaParaCompararMenus> ComidasParaComparar { get; } = [];
+
     public static ErrorDietaEditorDto? ValidarColecciones(GuardarDietaEditorDto dto)
     {
-        if (dto.Comidas is null || dto.Comidas.Count > 20)
+        if (dto.Comidas is null || dto.Comidas.Count > LimitesEditorDieta.Comidas)
         {
             return new("ComidasInvalidas", "comidas", "Enviá una lista de hasta 20 comidas.");
         }
@@ -26,7 +31,7 @@ internal sealed class CambiosDietaEditor(bool previsualizacion)
         for (var c = 0; c < dto.Comidas.Count; c++)
         {
             var comida = dto.Comidas[c];
-            if (comida?.Menus is null || comida.Menus.Count > 20)
+            if (comida?.Menus is null || comida.Menus.Count > LimitesEditorDieta.MenusPorComida)
             {
                 return new("MenusInvalidos", $"comidas[{c}].menus", "Enviá una lista de hasta 20 menús por comida.");
             }
@@ -35,13 +40,13 @@ internal sealed class CambiosDietaEditor(bool previsualizacion)
             {
                 var items = comida.Menus[m]?.Items;
                 var campo = $"comidas[{c}].menus[{m}].items";
-                if (items is null || items.Count > 50 || items.Any(i => i is null))
+                if (items is null || items.Count > LimitesEditorDieta.AlimentosPorMenu || items.Any(i => i is null))
                 {
                     return new("ItemsInvalidos", campo, "Enviá hasta 50 alimentos válidos por menú.");
                 }
 
                 cantidadItems += items.Count;
-                if (cantidadItems > 2000)
+                if (cantidadItems > LimitesEditorDieta.AlimentosPorDieta)
                 {
                     return new("ItemsInvalidos", "comidas", "La dieta admite hasta 2000 alimentos.");
                 }
@@ -81,6 +86,7 @@ internal sealed class CambiosDietaEditor(bool previsualizacion)
         ValidarObjetivos(dto.Objetivos, "objetivos");
 
         var comidasExistentes = original?.Comidas.ToDictionary(c => c.Id) ?? [];
+        var clavesComidas = new HashSet<string>(StringComparer.Ordinal);
         var dieta = new Dieta
         {
             Nombre = dto.Nombre?.Trim() ?? string.Empty,
@@ -88,10 +94,10 @@ internal sealed class CambiosDietaEditor(bool previsualizacion)
             FechaInicio = dto.FechaInicio.GetValueOrDefault(),
             FechaFin = dto.FechaFin,
             ObservacionesGenerales = dto.ObservacionesGenerales?.Trim(),
-            ObjetivoCalorias = dto.Objetivos?.Calorias,
-            ObjetivoProteinas = dto.Objetivos?.Proteinas,
-            ObjetivoCarbohidratos = dto.Objetivos?.Carbohidratos,
-            ObjetivoGrasas = dto.Objetivos?.Grasas
+            ObjetivoCalorias = conservarObjetivosOmitidos && dto.Objetivos is null ? original?.ObjetivoCalorias : dto.Objetivos?.Calorias,
+            ObjetivoProteinas = conservarObjetivosOmitidos && dto.Objetivos is null ? original?.ObjetivoProteinas : dto.Objetivos?.Proteinas,
+            ObjetivoCarbohidratos = conservarObjetivosOmitidos && dto.Objetivos is null ? original?.ObjetivoCarbohidratos : dto.Objetivos?.Carbohidratos,
+            ObjetivoGrasas = conservarObjetivosOmitidos && dto.Objetivos is null ? original?.ObjetivoGrasas : dto.Objetivos?.Grasas
         };
 
         for (var i = 0; i < dto.Comidas!.Count; i++)
@@ -99,6 +105,10 @@ internal sealed class CambiosDietaEditor(bool previsualizacion)
             var campo = $"comidas[{i}]";
             var comida = dto.Comidas[i]!;
             var existente = BuscarExistente(comida.Id, comidasExistentes, _comidasVistas, campo);
+            if (vincularPlanificacion)
+            {
+                ValidarClaveBorrador(comida.Id, comida.ClaveBorrador, campo, clavesComidas, esMenu: false);
+            }
             dieta.Comidas.Add(PrepararComida(comida, existente, alimentos, campo));
         }
 
@@ -130,6 +140,7 @@ internal sealed class CambiosDietaEditor(bool previsualizacion)
         var menusExistentes = seccionOriginal?.Opciones.ToDictionary(m => m.Id) ?? [];
         var seccion = new SeccionComida
         {
+            Id = vincularPlanificacion ? seccionOriginal?.Id ?? 0 : 0,
             Tipo = TipoSeccionComida.General,
             Nombre = seccionOriginal?.Nombre ?? "General",
             Orden = seccionOriginal?.Orden ?? 1,
@@ -150,27 +161,57 @@ internal sealed class CambiosDietaEditor(bool previsualizacion)
             Errores.Add(new("MenuPredeterminadoInvalido", $"{campo}.menus", "Elegí un solo menú predeterminado."));
         }
 
+        Dictionary<OpcionSeccionComida, string>? clavesMenus = vincularPlanificacion ? [] : null;
+        var clavesDeclaradas = vincularPlanificacion ? new HashSet<string>(StringComparer.Ordinal) : null;
+        var claveComida = !vincularPlanificacion ? null : original is not null
+            ? CalculadoraComparacionMenus.ClavePersistidaComida(original.Id)
+            : PlanificacionNutricionalService.ClaveValida(dto.ClaveBorrador) ? dto.ClaveBorrador : null;
         for (var i = 0; i < dto.Menus.Count; i++)
         {
             var campoMenu = $"{campo}.menus[{i}]";
             var menu = dto.Menus[i]!;
             var existente = BuscarExistente(menu.Id, menusExistentes, _menusVistos, campoMenu);
-            seccion.Opciones.Add(PrepararMenu(menu, existente, alimentos, campoMenu));
+            var candidato = PrepararMenu(menu, existente, alimentos, campoMenu);
+            seccion.Opciones.Add(candidato);
+            if (clavesMenus is not null && menu.ClaveBorrador is { } clave
+                && ValidarClaveBorrador(menu.Id, clave, campoMenu, clavesDeclaradas!, esMenu: true, claveComida))
+            {
+                clavesMenus.Add(candidato, clave);
+            }
         }
 
-        return new Comida
+        var comida = new Comida
         {
             Id = original?.Id ?? 0,
             Tipo = tipo,
             Nombre = dto.Nombre?.Trim() ?? string.Empty,
             Orden = dto.Orden,
             Observaciones = dto.Observaciones?.Trim(),
-            ObjetivoCalorias = dto.Objetivos?.Calorias,
-            ObjetivoProteinas = dto.Objetivos?.Proteinas,
-            ObjetivoCarbohidratos = dto.Objetivos?.Carbohidratos,
-            ObjetivoGrasas = dto.Objetivos?.Grasas,
+            ObjetivoCalorias = conservarObjetivosOmitidos && dto.Objetivos is null ? original?.ObjetivoCalorias : dto.Objetivos?.Calorias,
+            ObjetivoProteinas = conservarObjetivosOmitidos && dto.Objetivos is null ? original?.ObjetivoProteinas : dto.Objetivos?.Proteinas,
+            ObjetivoCarbohidratos = conservarObjetivosOmitidos && dto.Objetivos is null ? original?.ObjetivoCarbohidratos : dto.Objetivos?.Carbohidratos,
+            ObjetivoGrasas = conservarObjetivosOmitidos && dto.Objetivos is null ? original?.ObjetivoGrasas : dto.Objetivos?.Grasas,
             Secciones = [seccion]
         };
+        if (vincularPlanificacion)
+        {
+            ComidasParaComparar.Add(new(comida, dto.ClaveBorrador, clavesMenus));
+        }
+        return comida;
+    }
+
+    private bool ValidarClaveBorrador(int? id, string? clave, string campo, HashSet<string> vistas, bool esMenu, string? claveComida = null)
+    {
+        if (clave is null) return true;
+        var valida = PlanificacionNutricionalService.ClaveValida(clave);
+        var codigo = id.HasValue ? "ParametroIncompatible"
+            : !valida ? "ClaveInvalida"
+            : !vistas.Add(clave) ? esMenu ? "ClaveMenuDuplicada" : "ClaveComidaDuplicada" : null;
+        if (codigo is null) return true;
+        var diagnostico = MapeadorPlanificacionNutricional.Diagnostico(codigo, $"{campo}.claveBorrador", "error",
+            esMenu ? claveComida : valida ? clave : null, esMenu && valida ? clave : null);
+        Errores.Add(MapeadorPlanificacionNutricional.MapearErrorEditor(diagnostico));
+        return false;
     }
 
     private OpcionSeccionComida PrepararMenu(

@@ -54,6 +54,11 @@ public class ComidaService : IComidaService
             );
         }
 
+        if (await TieneDistribucionGuardadaAsync(dietaId))
+        {
+            return Error<ComidaDetalleDto>(PlanificacionNutricionalEditor.ConflictoComidas, TipoErrorDieta.Conflicto);
+        }
+
         var comida = new Comida
         {
             DietaId = dietaId,
@@ -91,40 +96,16 @@ public class ComidaService : IComidaService
         int dietaId
     )
     {
-        var dietaExiste = await _context
-            .Dietas.AsNoTracking()
-            .AnyAsync(d =>
-                d.Id == dietaId
-                && d.PacienteId == pacienteId
-                && d.Paciente.NutricionistaId == nutricionistaId
-            );
+        var comidas = await ConsultarComidas(nutricionistaId, pacienteId, dietaId)
+            .SingleOrDefaultAsync();
 
-        if (!dietaExiste)
+        if (comidas is null)
         {
             return Error<List<ComidaListadoDto>>(
                 "Dieta no encontrada.",
                 TipoErrorDieta.NoEncontrado
             );
         }
-
-        var comidas = await _context
-            .Comidas.AsNoTracking()
-            .Where(c => c.DietaId == dietaId)
-            .OrderBy(c => c.Orden)
-            .ThenBy(c => c.Id)
-            .Select(c => new ComidaListadoDto
-            {
-                Id = c.Id,
-
-                Nombre = c.Nombre,
-
-                Tipo = c.Tipo.ToString(),
-
-                Orden = c.Orden,
-
-                CantidadSecciones = c.Secciones.Count,
-            })
-            .ToListAsync();
 
         return new ResultadoDieta<List<ComidaListadoDto>>
         {
@@ -134,6 +115,38 @@ public class ComidaService : IComidaService
 
             TipoError = TipoErrorDieta.Ninguno,
         };
+    }
+
+    internal IQueryable<List<ComidaListadoDto>> ConsultarComidas(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId
+    )
+    {
+        return _context
+            .Dietas.AsNoTracking()
+            .Where(d =>
+                d.Id == dietaId
+                && d.PacienteId == pacienteId
+                && d.Paciente.NutricionistaId == nutricionistaId
+            )
+            .AsSingleQuery()
+            .Select(d => d.Comidas
+                .OrderBy(c => c.Orden)
+                .ThenBy(c => c.Id)
+                .Select(c => new ComidaListadoDto
+                {
+                    Id = c.Id,
+
+                    Nombre = c.Nombre,
+
+                    Tipo = c.Tipo.ToString(),
+
+                    Orden = c.Orden,
+
+                    CantidadSecciones = c.Secciones.Count,
+                })
+                .ToList());
     }
 
     // ==========================================
@@ -147,32 +160,7 @@ public class ComidaService : IComidaService
         int comidaId
     )
     {
-        /*
-         * Para calcular los totales necesitamos:
-         *
-         * Comida
-         *   -> Secciones
-         *      -> Opciones
-         *         -> Items
-         *            -> Alimento
-         *
-         * El cálculo se realiza después de obtener
-         * las entidades, no dentro del SELECT SQL.
-         */
-
-        var comida = await _context
-            .Comidas.AsNoTracking()
-            .Include(c => c.Secciones)
-                .ThenInclude(s => s.Opciones)
-                    .ThenInclude(o => o.Items)
-                        .ThenInclude(i => i.Alimento)
-            .Where(c =>
-                c.Id == comidaId
-                && c.DietaId == dietaId
-                && c.Dieta.PacienteId == pacienteId
-                && c.Dieta.Paciente.NutricionistaId == nutricionistaId
-            )
-            .AsSplitQuery()
+        var comida = await ConsultarDetalle(nutricionistaId, pacienteId, dietaId, comidaId)
             .FirstOrDefaultAsync();
 
         if (comida is null)
@@ -194,6 +182,32 @@ public class ComidaService : IComidaService
 
             TipoError = TipoErrorDieta.Ninguno,
         };
+    }
+
+    internal IQueryable<Comida> ConsultarDetalle(
+        int nutricionistaId, int pacienteId, int dietaId, int comidaId
+    )
+    {
+        // CalcularSecciones elige una sola predeterminada por sección, incluso si hay empates.
+        var opcionesParaTotales = _context.SeccionesComidas
+            .Where(s => s.ComidaId == comidaId)
+            .SelectMany(s => s.Opciones.Where(o => o.EsPredeterminada)
+                .OrderBy(o => o.Orden).ThenBy(o => o.Id).Take(1))
+            .Select(o => o.Id);
+
+        // El detalle cuenta todas las opciones, pero solo necesita los ítems de las elegidas.
+        return _context.Comidas.AsNoTracking()
+            .Where(c =>
+                c.Id == comidaId
+                && c.DietaId == dietaId
+                && c.Dieta.PacienteId == pacienteId
+                && c.Dieta.Paciente.NutricionistaId == nutricionistaId
+            )
+            .Include(c => c.Secciones)
+                .ThenInclude(s => s.Opciones)
+                    .ThenInclude(o => o.Items.Where(i => opcionesParaTotales.Contains(i.OpcionSeccionComidaId)))
+                        .ThenInclude(i => i.Alimento)
+            .AsSplitQuery();
     }
 
     // ==========================================
@@ -302,6 +316,11 @@ public class ComidaService : IComidaService
             );
         }
 
+        if (await TieneDistribucionGuardadaAsync(dietaId))
+        {
+            return Error<bool>(PlanificacionNutricionalEditor.ConflictoComidas, TipoErrorDieta.Conflicto);
+        }
+
         _context.Comidas.Remove(comida);
 
         await _context.SaveChangesAsync();
@@ -396,43 +415,16 @@ public class ComidaService : IComidaService
         int comidaId
     )
     {
-        var comidaExiste = await _context
-            .Comidas.AsNoTracking()
-            .AnyAsync(c =>
-                c.Id == comidaId
-                && c.DietaId == dietaId
-                && c.Dieta.PacienteId == pacienteId
-                && c.Dieta.Paciente.NutricionistaId == nutricionistaId
-            );
+        var secciones = await ConsultarSecciones(nutricionistaId, pacienteId, dietaId, comidaId)
+            .SingleOrDefaultAsync();
 
-        if (!comidaExiste)
+        if (secciones is null)
         {
             return Error<List<SeccionComidaDto>>(
                 "Comida no encontrada.",
                 TipoErrorDieta.NoEncontrado
             );
         }
-
-        var secciones = await _context
-            .SeccionesComidas.AsNoTracking()
-            .Where(s => s.ComidaId == comidaId)
-            .OrderBy(s => s.Orden)
-            .ThenBy(s => s.Id)
-            .Select(s => new SeccionComidaDto
-            {
-                Id = s.Id,
-
-                Nombre = s.Nombre,
-
-                Tipo = s.Tipo.ToString(),
-
-                Orden = s.Orden,
-
-                Observaciones = s.Observaciones,
-
-                CantidadOpciones = s.Opciones.Count,
-            })
-            .ToListAsync();
 
         return new ResultadoDieta<List<SeccionComidaDto>>
         {
@@ -442,6 +434,42 @@ public class ComidaService : IComidaService
 
             TipoError = TipoErrorDieta.Ninguno,
         };
+    }
+
+    internal IQueryable<List<SeccionComidaDto>> ConsultarSecciones(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId
+    )
+    {
+        return _context
+            .Comidas.AsNoTracking()
+            .Where(c =>
+                c.Id == comidaId
+                && c.DietaId == dietaId
+                && c.Dieta.PacienteId == pacienteId
+                && c.Dieta.Paciente.NutricionistaId == nutricionistaId
+            )
+            .AsSingleQuery()
+            .Select(c => c.Secciones
+                .OrderBy(s => s.Orden)
+                .ThenBy(s => s.Id)
+                .Select(s => new SeccionComidaDto
+                {
+                    Id = s.Id,
+
+                    Nombre = s.Nombre,
+
+                    Tipo = s.Tipo.ToString(),
+
+                    Orden = s.Orden,
+
+                    Observaciones = s.Observaciones,
+
+                    CantidadOpciones = s.Opciones.Count,
+                })
+                .ToList());
     }
 
     // ==========================================
@@ -554,63 +582,13 @@ public class ComidaService : IComidaService
         };
     }
 
-    public async Task<ResultadoDieta<ComidaDetalleDto>> ActualizarObjetivosNutricionalesInternaAsync(
+    public Task<ResultadoDieta<ComidaDetalleDto>> ActualizarObjetivosNutricionalesInternaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
         int comidaId,
         ActualizarObjetivosNutricionalesDto dto
-    )
-    {
-        var comida = await _context
-            .Comidas.Include(c => c.Dieta)
-            .FirstOrDefaultAsync(c =>
-                c.Id == comidaId
-                && c.DietaId == dietaId
-                && c.Dieta.PacienteId == pacienteId
-                && c.Dieta.Paciente.NutricionistaId == nutricionistaId
-            );
-
-        if (comida is null)
-        {
-            return Error<ComidaDetalleDto>("Comida no encontrada.", TipoErrorDieta.NoEncontrado);
-        }
-
-        if (comida.Dieta.Estado == EstadoDieta.Archivada)
-        {
-            return Error<ComidaDetalleDto>(
-                "No se pueden modificar los objetivos de una dieta archivada.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        var valores = new decimal?[]
-        {
-            dto.ObjetivoCalorias,
-            dto.ObjetivoProteinas,
-            dto.ObjetivoCarbohidratos,
-            dto.ObjetivoGrasas,
-        };
-
-        if (
-            valores.Any(valor => valor.HasValue && (valor.Value < 0m || valor.Value > 99999999.99m))
-        )
-        {
-            return Error<ComidaDetalleDto>(
-                "Los objetivos deben estar entre 0 y 99999999.99.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        comida.ObjetivoCalorias = dto.ObjetivoCalorias;
-        comida.ObjetivoProteinas = dto.ObjetivoProteinas;
-        comida.ObjetivoCarbohidratos = dto.ObjetivoCarbohidratos;
-        comida.ObjetivoGrasas = dto.ObjetivoGrasas;
-
-        await _context.SaveChangesAsync();
-
-        return await ObtenerComidaAsync(nutricionistaId, pacienteId, dietaId, comidaId);
-    }
+    ) => ActualizarObjetivosNutricionalesAsync(nutricionistaId, pacienteId, dietaId, comidaId, dto);
 
     private static SeccionComidaDto MapearSeccion(SeccionComida seccion)
     {
@@ -740,6 +718,14 @@ public class ComidaService : IComidaService
             );
         }
 
+        var plan = await _context.PlanificacionesNutricionalesComidas.AsNoTracking()
+            .SingleOrDefaultAsync(p => p.DietaId == dietaId && p.ComidaId == comidaId);
+        if (!PlanificacionNutricionalEditor.ObjetivosComidaCompatibles(plan,
+            new(dto.ObjetivoCalorias, dto.ObjetivoProteinas, dto.ObjetivoCarbohidratos, dto.ObjetivoGrasas)))
+        {
+            return Error<ComidaDetalleDto>(PlanificacionNutricionalEditor.ConflictoObjetivos, TipoErrorDieta.Conflicto);
+        }
+
         comida.ObjetivoCalorias = dto.ObjetivoCalorias;
         comida.ObjetivoProteinas = dto.ObjetivoProteinas;
         comida.ObjetivoCarbohidratos = dto.ObjetivoCarbohidratos;
@@ -754,6 +740,9 @@ public class ComidaService : IComidaService
             comidaId
         );
     }
+
+    private Task<bool> TieneDistribucionGuardadaAsync(int dietaId) => _context.PlanificacionesNutricionalesDietas.AsNoTracking()
+        .AnyAsync(p => p.DietaId == dietaId && p.TieneDistribucion);
 
     // ==========================================
     // ERROR GENÉRICO

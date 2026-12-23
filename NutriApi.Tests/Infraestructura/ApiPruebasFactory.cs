@@ -80,6 +80,10 @@ public sealed class ApiPruebasFactory
 
                     ["Email:ApiKey"] = "",
 
+                    ["InteligenciaArtificial:Habilitada"] = "false",
+                    ["InteligenciaArtificial:ApiKey"] = "",
+                    ["SeguimientoIA:Habilitada"] = "false",
+
                     ["RecordatoriosCuotas:Habilitado"] =
                         "false",
 

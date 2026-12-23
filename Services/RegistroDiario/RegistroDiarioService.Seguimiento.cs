@@ -157,24 +157,48 @@ public partial class RegistroDiarioService
         int pacienteId, CancellationToken token
     )
     {
-        if (!await ExistePacienteAsync(pacienteId, null, token))
+        var hoy = HoySeguimiento();
+        var estado = await ConsultarRecordatorios(pacienteId, hoy).SingleOrDefaultAsync(token);
+        if (estado is null)
         {
             return PacienteNoEncontrado<RecordatoriosSeguimientoDiarioDto>();
         }
 
-        var hoy = HoySeguimiento();
-        var configuracion = await LeerConfiguracionAsync(pacienteId, token);
+        var configuracion = estado.Configuracion;
         var correspondePeso = configuracion?.RecordatoriosPesoHabilitados == true
             && (configuracion.FrecuenciaPesaje == FrecuenciaPesaje.Diaria
                 || (configuracion.DiasPesaje & (1 << (DiaIso(hoy) - 1))) != 0);
-        var pesoRegistrado = (await LeerPesosAsync(pacienteId, hoy, hoy, token)).Count > 0;
-        var faltanPasos = configuracion?.SeguimientoPasosHabilitado == true
-            && !await _context.RegistrosPasosPacientes.AnyAsync(p => p.PacienteId == pacienteId && p.Fecha == hoy, token);
 
         return ExitoSeguimiento(new RecordatoriosSeguimientoDiarioDto(
-            hoy, correspondePeso, pesoRegistrado, correspondePeso && !pesoRegistrado,
-            faltanPasos, MapearConfiguracion(configuracion)
+            hoy, correspondePeso, estado.PesoRegistrado, correspondePeso && !estado.PesoRegistrado,
+            estado.FaltanPasos, MapearConfiguracion(configuracion)
         ));
+    }
+
+    internal sealed record EstadoRecordatorios(
+        ConfiguracionSeguimientoDiarioPaciente? Configuracion, bool PesoRegistrado, bool FaltanPasos);
+
+    internal IQueryable<EstadoRecordatorios> ConsultarRecordatorios(int pacienteId, DateOnly hoy)
+    {
+        var inicioUtc = InicioDiaUtc(hoy);
+        var finUtc = InicioDiaUtc(hoy.AddDays(1));
+
+        return
+            from paciente in _context.Pacientes.AsNoTracking()
+            where paciente.Id == pacienteId
+            join c in _context.ConfiguracionesSeguimientoDiarioPacientes
+                on paciente.Id equals c.PacienteId into configuraciones
+            from config in configuraciones.DefaultIfEmpty()
+            select new EstadoRecordatorios(
+                config,
+                _context.RegistrosDiariosPacientes.Any(r =>
+                    r.PacienteId == paciente.Id && r.Fecha == hoy && r.PesoKg != null)
+                || _context.SeguimientosSemanalesPacientes.Any(s =>
+                    s.PacienteId == paciente.Id && s.FechaRespuesta >= inicioUtc
+                    && s.FechaRespuesta < finUtc && s.PesoActual > 0),
+                config != null && config.SeguimientoPasosHabilitado
+                && !_context.RegistrosPasosPacientes.Any(p => p.PacienteId == paciente.Id && p.Fecha == hoy)
+            );
     }
 
     public async Task<ResultadoRegistroDiario<ResumenSemanalSeguimientoDiarioDto>> ObtenerResumenAsync(
