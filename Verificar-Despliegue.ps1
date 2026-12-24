@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
     $casos = @(
+        'PersistenciaClavesTests',
         'PreparacionDespliegueTests', 'ResilienciaCorreoTests', 'DiagnosticosSegurosTests',
         'PoolPostgreSqlTests', 'TimeoutsPostgreSqlTests', 'ProxyRenderTests',
         'ArranqueIATests', 'InicializadorRolesTests', 'AuthServiceTests.', 'SeguridadCuentaTests',

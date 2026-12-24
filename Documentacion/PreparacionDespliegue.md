@@ -38,6 +38,23 @@ El backend anterior puede ejecutarse con los dos índices presentes. Para revert
 - Confirmar con una cuenta de prueba que las lecturas autenticadas funcionan. Revisar tiempos de respuesta y errores durante el despliegue.
 - Contrastar planes de consulta y uso de los índices con datos representativos. Mantener el índice simple de plantillas hasta verificar su uso. Evaluar los índices de pacientes, mensajes y notificaciones con esos resultados.
 
+## Enlaces de cuenta entre despliegues
+
+Para una única instancia en Render, montar un [disco persistente](https://render.com/docs/disks) en `/var/data`. Requiere un servicio de pago, impide escalar a varias instancias y puede causar una interrupción breve durante el despliegue. Verificar que el usuario del contenedor pueda escribir y que solo el servicio acceda al directorio.
+
+Guardar como [archivo secreto de Render](https://render.com/docs/configure-environment-variables) un PEM dedicado con certificado X.509 y su clave privada RSA sin contraseña en el mismo archivo. Mantenerlo fuera del repositorio, la imagen y el disco de claves. Separar los entornos y respaldar el disco y el certificado por separado.
+
+```text
+DataProtection__DirectorioClaves=/var/data/thresh-keys
+DataProtection__CertificadoPem=/etc/secrets/thresh.pem
+```
+
+Sin estas variables se conserva el comportamiento predeterminado y producción registra una advertencia. El almacenamiento efímero puede invalidar enlaces al recrear el contenedor. Una configuración parcial o un certificado incorrecto impiden el arranque. La comprobación local de claves no detecta si Render montó realmente el disco.
+
+Al habilitar la configuración por primera vez cambia el identificador de aplicación. Reemitir los enlaces pendientes que usaban las claves anteriores. Para rotar el certificado, configurar también `DataProtection__CertificadoAnteriorPem` con la ruta del PEM previo. Las claves existentes siguen cifradas con el certificado original. Conservarlo hasta que se haya verificado una nueva clave activa y hayan pasado al menos 24 horas desde el vencimiento de la última clave protegida por el anterior. Conservar los certificados de respaldo para restauraciones. No borrar los XML ni cambiar el identificador durante los despliegues.
+
+En un entorno de prueba, emitir enlaces de activación, confirmación y recuperación para cuentas separadas. Recrear el contenedor con el mismo disco y secretos y usar los enlaces dentro de su vigencia (24 horas para activación y confirmación, una hora para recuperación). Confirmar que los enlaces consumidos sigan invalidados.
+
 ## Operación de los procesos de fondo
 
 | Proceso | Comportamiento a observar |

@@ -1177,7 +1177,16 @@ builder.Services.AddCors(options =>
 // BUILD
 // =====================================
 
+var clavesPersistentes = PersistenciaClaves.Configurar(builder.Services, builder.Configuration);
 var app = builder.Build();
+if (clavesPersistentes)
+{
+    PersistenciaClaves.Verificar(app.Services);
+}
+else if (app.Environment.IsProduction())
+{
+    app.Logger.LogWarning("Data Protection usa el almacenamiento predeterminado. Los enlaces de cuenta podrían invalidarse al recrear el contenedor.");
+}
 var proxyRender = ProxyRender.Leer(app.Configuration);
 
 // El host ejecuta ValidateOnStart al iniciar, después de estos inicializadores.
