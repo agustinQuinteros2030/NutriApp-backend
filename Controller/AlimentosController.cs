@@ -41,7 +41,7 @@ public class AlimentosController : ControllerBase
             );
 
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
 
@@ -96,7 +96,7 @@ public class AlimentosController : ControllerBase
             );
 
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
 
@@ -117,7 +117,7 @@ public class AlimentosController : ControllerBase
             );
 
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
 
@@ -137,7 +137,7 @@ public class AlimentosController : ControllerBase
             );
 
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
 
@@ -157,7 +157,7 @@ public class AlimentosController : ControllerBase
             );
 
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
 
@@ -182,41 +182,5 @@ public class AlimentosController : ControllerBase
 
 
         return id;
-    }
-
-
-    private IActionResult ConvertirResultado<T>(
-        ResultadoAlimento<T> resultado)
-    {
-        if (resultado.Exitoso)
-        {
-            return Ok(resultado.Datos);
-        }
-
-
-        return resultado.TipoError switch
-        {
-            TipoErrorAlimento.Validacion =>
-                BadRequest(new
-                {
-                    mensaje = resultado.Error
-                }),
-
-            TipoErrorAlimento.NoEncontrado =>
-                NotFound(new
-                {
-                    mensaje = resultado.Error
-                }),
-
-            _ =>
-                StatusCode(
-                     StatusCodes.Status500InternalServerError,
-                    new
-                    {
-                        mensaje =
-                            "Ocurrió un error interno."
-                    }
-                )
-        };
     }
 }

@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using NutriApi.Utilidades;
 using NutriApp.Data;
 using NutriApp.Enums;
 using NutriApp.Enums.Alimentos;
@@ -10,13 +11,30 @@ namespace NutriApi.Services.CatalogoInicial;
 public sealed class CatalogoInicialService(NutriAppDbContext context, CatalogoInicialProvider provider)
     : ICatalogoInicialService
 {
-    public Task<ResultadoCargaCatalogo> InicializarAsync(
+    public async Task<ResultadoCargaCatalogo> InicializarAsync(
         int nutricionistaId,
         CancellationToken cancellationToken = default
     )
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(nutricionistaId);
 
+        try
+        {
+            return await ImportarAsync(nutricionistaId, cancellationToken);
+        }
+        catch (DbUpdateException error) when (UnicidadNombreCatalogo.EsDuplicado(error))
+        {
+            // La transacción ya se revirtió. Comprobar si se adelantó un alta manual.
+            context.ChangeTracker.Clear();
+            if (!await TieneCatalogoAsync(nutricionistaId, cancellationToken))
+                throw;
+
+            return new ResultadoCargaCatalogo(EstadoCargaCatalogo.CatalogoExistente, provider.Obtener().Version, 0, 0);
+        }
+    }
+
+    private Task<ResultadoCargaCatalogo> ImportarAsync(int nutricionistaId, CancellationToken cancellationToken)
+    {
         return ConcurrenciaCatalogo.EjecutarAsync(context, nutricionistaId, async token =>
         {
             var existe = await context.Nutricionistas.AnyAsync(n => n.Id == nutricionistaId, token);

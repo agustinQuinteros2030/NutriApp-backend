@@ -68,6 +68,19 @@ internal static class ConcurrenciaDietaPaciente
             && postgres.ConstraintName == "UX_Dietas_Paciente_Version";
     }
 
+    internal static Task<ResultadoDieta<T>> EjecutarCambioContenidoAsync<T>(
+        NutriAppDbContext context, int nutricionistaId, int pacienteId, int dietaId,
+        string mensajeNoEncontrado, Func<SnapshotNutricionalDieta?, Task<ResultadoDieta<T>>> operacion) =>
+        EjecutarModificacionAsync(context, nutricionistaId, pacienteId, mensajeNoEncontrado, async () =>
+        {
+            var servicio = new SnapshotNutricionalDietaService(context, TimeProvider.System);
+            var previa = await servicio.AntesDeEditarAsync(nutricionistaId, pacienteId, dietaId);
+            var resultado = await operacion(previa);
+            if (resultado.Exitoso && previa is not null)
+                await servicio.SincronizarAsync(nutricionistaId, pacienteId, dietaId, previa);
+            return resultado;
+        });
+
     public static async Task<ResultadoDieta<T>> EjecutarModificacionAsync<T>(
     NutriAppDbContext context,
     int nutricionistaId,
@@ -165,7 +178,7 @@ internal static class ConcurrenciaDietaPaciente
         CancellationToken cancellationToken = default
     )
     {
-        if (!context.Database.IsRelational())
+        if (!context.Database.IsRelational() || context.Database.CurrentTransaction is not null)
         {
             cancellationToken.ThrowIfCancellationRequested();
             return await lectura();

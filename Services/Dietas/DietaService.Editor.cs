@@ -97,12 +97,14 @@ public partial class DietaService
     {
         if (_context.Database.IsRelational())
         {
+            await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId, token);
             await BloquearAlimentosDelEditorAsync(
                 nutricionistaId, pacienteId, dietaId, alimentosSolicitados, token
             );
         }
 
         Dieta? original = null;
+        SnapshotNutricionalDieta? captura = null;
         if (dietaId is int id)
         {
             original = await ConsultarDietaEditor(nutricionistaId, pacienteId, id).FirstOrDefaultAsync(token);
@@ -112,7 +114,8 @@ public partial class DietaService
                 return error;
             }
 
-            if (!string.Equals(revision, ProyectarEditor(original!).ETag, StringComparison.Ordinal))
+            captura = await _instantaneas.ObtenerAsync(nutricionistaId, pacienteId, id, token);
+            if (!string.Equals(revision, ProyectarEditor(original!, captura).ETag, StringComparison.Ordinal))
             {
                 return ResultadoEdicionDieta<DietaEditorDto>.Fallo(
                     TipoErrorDieta.PrecondicionFallida, "RevisionVencida", "dieta",
@@ -137,11 +140,15 @@ public partial class DietaService
         var reemplazar = operacion == PlanificacionNutricionalEditor.Operacion.Reemplazar;
         var cambios = new CambiosDietaEditor(previsualizacion: false, vincularPlanificacion: reemplazar,
             conservarObjetivosOmitidos: reemplazar || original?.PlanificacionNutricional is not null);
-        var candidato = cambios.Preparar(dto, original, catalogo);
+        var candidato = cambios.Preparar(dto, original, CatalogoEditor(catalogo, captura));
         if (cambios.Errores.Count > 0)
         {
             return RechazarCambiosEditor<DietaEditorDto>(cambios.Errores);
         }
+
+        // Los menús e ítems presentes ya fueron validados por CambiosDietaEditor.
+        if (original?.Estado == EstadoDieta.Activa && candidato.Comidas.Count == 0)
+            return RechazarCambiosEditor<DietaEditorDto>([new("DietaActivaSinContenido", "comidas", ContenidoDietaActiva.Mensaje)]);
 
         var eliminaciones = ObtenerEliminacionesEditor(original, candidato);
         if (!ConfirmacionesCoinciden(dto.EliminacionesConfirmadas, eliminaciones))
@@ -178,6 +185,10 @@ public partial class DietaService
             Version = await ConcurrenciaDietaPaciente
                 .ObtenerSiguienteVersionConPacienteBloqueadoAsync(_context, pacienteId, token)
         };
+        // Solo las instancias de catálogo originales pueden entrar en el grafo de EF.
+        if (captura is not null)
+            foreach (var item in ItemsDelEditor(candidato))
+                item.Alimento = catalogo[item.AlimentoId];
         AplicarCambiosEditor(dieta, candidato);
 
         if (original is null)
@@ -197,7 +208,7 @@ public partial class DietaService
 
         if (!_context.ChangeTracker.HasChanges())
         {
-            return new(ProyectarEditor(dieta));
+            return new(ProyectarEditor(dieta, captura));
         }
 
         if (original is not null)
@@ -208,6 +219,9 @@ public partial class DietaService
         await _context.SaveChangesAsync(token);
         if (dieta.Estado == EstadoDieta.Activa)
         {
+            captura = captura is null
+                ? await _instantaneas.CapturarAsync(nutricionistaId, pacienteId, dieta.Id, token)
+                : await _instantaneas.SincronizarAsync(nutricionistaId, pacienteId, dieta.Id, captura, token);
             await VigenciasComplementos.RegistrarPlanActualAsync(_context, pacienteId, _reloj, token);
         }
 
@@ -215,7 +229,7 @@ public partial class DietaService
         var guardada = await ConsultarDietaEditor(nutricionistaId, pacienteId, dieta.Id)
             .AsNoTrackingWithIdentityResolution()
             .SingleAsync(token);
-        return new(ProyectarEditor(guardada));
+        return new(ProyectarEditor(guardada, captura));
     }
 
     public async Task<ResultadoEdicionDieta<PrevisualizacionDietaEditorDto>> PrevisualizarEditorAsync(
@@ -263,7 +277,12 @@ public partial class DietaService
             if (errorOperacion is not null) return RechazarCambiosEditor<PrevisualizacionDietaEditorDto>([errorOperacion]);
             var cambios = new CambiosDietaEditor(previsualizacion: true, vincularPlanificacion: dto.PlanificacionNutricional is not null,
                 conservarObjetivosOmitidos: dto.PlanificacionNutricional is not null || original?.PlanificacionNutricional is not null);
-            var candidato = cambios.Preparar(dto, original, catalogo);
+            var captura = original is not null
+                ? await _instantaneas.ObtenerAsync(nutricionistaId, pacienteId, original.Id, cancellationToken)
+                : null;
+            if (captura is not null && dto.PlanificacionNutricional is not null)
+                captura.ProyectarAlternativas(ItemsDelEditor(original!));
+            var candidato = cambios.Preparar(dto, original, CatalogoEditor(catalogo, captura));
             if (cambios.Errores.Count > 0)
             {
                 return RechazarCambiosEditor<PrevisualizacionDietaEditorDto>(cambios.Errores);
@@ -556,7 +575,17 @@ public partial class DietaService
         }
     }
 
-    private static DietaEditorDto ProyectarEditor(Dieta dieta)
+    private static IReadOnlyDictionary<int, Alimento> CatalogoEditor(
+        IReadOnlyDictionary<int, Alimento> catalogo, SnapshotNutricionalDieta? captura) =>
+        captura is null ? catalogo : catalogo.ToDictionary(a => a.Key, a => captura.Resolver(a.Value));
+
+    private static DietaEditorDto ProyectarEditor(Dieta dieta, SnapshotNutricionalDieta? captura)
+    {
+        return captura is null ? MapearRevision(dieta)
+            : captura.Proyectar(ItemsDelEditor(dieta), () => MapearRevision(dieta));
+    }
+
+    private static DietaEditorDto MapearRevision(Dieta dieta)
     {
         var dto = MapeadorDietaEditor.Mapear(dieta, MapearDetalle(dieta, dieta.Comidas.Count)) with
         {

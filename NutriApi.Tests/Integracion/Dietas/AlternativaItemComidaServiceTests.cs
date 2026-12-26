@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NutriApi.DTOs.Dietas;
 using NutriApi.Services.Dietas;
+using NutriApi.Services.Equivalencias;
 using NutriApi.Tests.Infraestructura;
 using NutriApp.Data;
 using NutriApp.Enums;
@@ -15,6 +16,77 @@ namespace NutriApi.Tests.Integracion.Dietas;
 [Trait("Categoria", "Integracion")]
 public class AlternativaItemComidaServiceTests
 {
+    [Fact]
+    public void Criterio_NpgsqlAgrupaPorParYCalculaMinimoEnPostgreSql()
+    {
+        using var db = new NutriAppDbContext(new DbContextOptionsBuilder<NutriAppDbContext>()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=offline").Options);
+        var sql = new EquivalenciaService(db).ConsultarConversiones(7).ToQueryString();
+        Assert.Contains("GROUP BY", sql);
+        Assert.Contains("min(", sql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("GrupoEquivalenciaId", sql);
+    }
+
+    [Theory]
+    [InlineData("origen")]
+    [InlineData("destino")]
+    [InlineData("inactiva")]
+    [InlineData("redondeo")]
+    public async Task Criterio_RechazaConversionInvalidaSinCambiosParciales(string caso)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var db = bd.CrearContexto();
+        var origen = await db.Alimentos.SingleAsync(a => a.Id == e.AlimentoOrigenId);
+        var destino = await db.Alimentos.SingleAsync(a => a.Id == e.AlimentoDestinoId);
+        switch (caso)
+        {
+            case "origen": origen.Grasas = null; break;
+            case "destino": destino.Grasas = 0m; break;
+            case "inactiva":
+                (await db.Alimentos.SingleAsync(a => a.Id == e.OtroAlimentoId)).Grasas = null;
+                break;
+            case "redondeo":
+                origen.Grasas = 0.01m;
+                destino.Grasas = 999m;
+                break;
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var resultado = await new EquivalenciaService(db).EditarGrupoAsync(e.NutricionistaId, e.GrupoId,
+            new() { Nombre = "Otro nombre", Descripcion = "Cambio", Criterio = CriterioEquivalencia.Grasas });
+
+        Assert.False(resultado.Exitoso);
+        Assert.Equal(TipoErrorEquivalencia.Validacion, resultado.TipoError);
+        Assert.Contains("alternativa", resultado.Error);
+        Assert.False(db.ChangeTracker.HasChanges());
+        var grupo = await db.GruposEquivalencias.AsNoTracking().SingleAsync(g => g.Id == e.GrupoId);
+        Assert.Equal(CriterioEquivalencia.Proteinas, grupo.Criterio);
+        Assert.Equal("Grupo de proteinas", grupo.Nombre);
+        Assert.Equal(2, await db.AlternativasItemsComidas.CountAsync(a => a.GrupoEquivalenciaId == e.GrupoId));
+    }
+
+    [Theory]
+    [InlineData(CriterioEquivalencia.Calorias)]
+    [InlineData(CriterioEquivalencia.Proteinas)]
+    public async Task Criterio_PermiteEdicionCompatibleYConservaAlternativas(CriterioEquivalencia criterio)
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var db = bd.CrearContexto();
+        var servicio = new EquivalenciaService(db);
+        var dto = new EditarGrupoEquivalenciaDto { Nombre = "Cambio", Criterio = criterio };
+        var ajeno = await servicio.EditarGrupoAsync(e.NutricionistaAjenoId, e.GrupoId, dto);
+        Assert.Equal(TipoErrorEquivalencia.NoEncontrado, ajeno.TipoError);
+        var resultado = await servicio.EditarGrupoAsync(e.NutricionistaId, e.GrupoId, dto);
+        Assert.True(resultado.Exitoso, resultado.Error);
+        var grupo = await db.GruposEquivalencias.AsNoTracking().SingleAsync(g => g.Id == e.GrupoId);
+        Assert.Equal(criterio, grupo.Criterio);
+        Assert.Equal(dto.Nombre, grupo.Nombre);
+        Assert.True(await db.AlternativasItemsComidas.AnyAsync(a => a.Id == e.AlternativaActivaId && a.Activa));
+        Assert.True(await db.AlternativasItemsComidas.AnyAsync(a => a.Id == e.AlternativaInactivaId && !a.Activa));
+    }
+
     // ==========================================
     // LISTADO DE ALTERNATIVAS
     // ==========================================
@@ -41,6 +113,9 @@ public class AlternativaItemComidaServiceTests
         await using var contexto = bd.CrearContexto();
         var dieta = await contexto.Dietas.SingleAsync(d => d.Id == e.DietaId);
         dieta.Estado = EstadoDieta.Archivada;
+        await contexto.SaveChangesAsync();
+        await new SnapshotNutricionalDietaService(contexto, TimeProvider.System)
+            .CapturarAsync(e.NutricionistaId, e.PacienteId, dieta.Id);
         await contexto.SaveChangesAsync();
         contexto.ChangeTracker.Clear();
 
@@ -690,7 +765,7 @@ public class AlternativaItemComidaServiceTests
         {
             Paciente = paciente,
             Nombre = "Dieta de prueba",
-            Estado = EstadoDieta.Activa,
+            Estado = EstadoDieta.Borrador,
             Version = 1,
             FechaInicio = new DateOnly(2026, 12, 1)
         };

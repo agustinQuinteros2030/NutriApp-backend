@@ -37,9 +37,10 @@ public class CalendarioController : ControllerBase
             return BadRequest(new { error = "El rango de fechas no es válido." });
         }
 
-        if (hasta.DayNumber - desde.DayNumber > 366)
+        var diasIncluidos = hasta.DayNumber - desde.DayNumber + 1;
+        if (diasIncluidos > 366)
         {
-            return BadRequest(new { error = "El rango no puede superar 366 días." });
+            return BadRequest(new { error = "El rango no puede superar 366 días, contando las fechas de inicio y fin." });
         }
 
         var eventos = await _calendarioService.ObtenerEventosAsync(nutricionistaId, desde, hasta);

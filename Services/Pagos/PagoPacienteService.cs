@@ -330,9 +330,10 @@ public class PagoPacienteService : IPagoPacienteService
         // FECHA DE PAGO
         // ==========================================
 
-        if (fechaPago > hoy)
+        var errorFecha = ValidacionPago.Fecha(fechaPago, hoy);
+        if (errorFecha is not null)
         {
-            return "La fecha de pago no puede ser futura.";
+            return errorFecha;
         }
 
         // ==========================================
@@ -351,6 +352,11 @@ public class PagoPacienteService : IPagoPacienteService
         if (monto.HasValue && monto.Value <= 0)
         {
             return "El monto debe ser mayor a cero.";
+        }
+
+        if (monto.HasValue && !ValidacionPago.TienePrecisionValida(monto.Value))
+        {
+            return "El importe admite hasta dos decimales.";
         }
 
         return null;

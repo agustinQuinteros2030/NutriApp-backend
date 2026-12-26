@@ -1090,6 +1090,55 @@ public class PlantillaDietaServiceTests
 
 
     [Fact]
+    public async Task ValidacionCompartida_ConservaLimitesDeMenusYContenidoNuevo()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var context = bd.CrearContexto();
+        var validador = new ValidadorPlantillaDieta(context);
+        var contenido = CrearContenido(e.AlimentoOrigenId, e.AlimentoDestinoId, e.GrupoId);
+        var dto = new GuardarPlantillaDietaDto { Nombre = "Prueba", Contenido = contenido };
+        var comida = contenido.Comidas[0];
+        var seccion = comida.Secciones[0];
+        var opcion = seccion.Opciones[0];
+        var item = opcion.Items[0];
+        comida.Orden = opcion.Orden = item.Orden = 0;
+        Assert.NotNull(await validador.ValidarPlantillaAsync(e.NutricionistaId, dto));
+        seccion.Tipo = (int)TipoSeccionComida.General;
+        Assert.Null(await validador.ValidarPlantillaAsync(e.NutricionistaId, dto));
+        Assert.NotNull(await validador.ValidarGuardadoAsync(e.NutricionistaId, dto));
+
+        comida.Orden = opcion.Orden = item.Orden = 1;
+        item.Cantidad = 99999999.99m;
+        Assert.Null(await validador.ValidarPlantillaAsync(e.NutricionistaId, dto));
+        Assert.NotNull(await validador.ValidarGuardadoAsync(e.NutricionistaId, dto));
+        seccion.Tipo = (int)TipoSeccionComida.Proteina;
+        Assert.NotNull(await validador.ValidarPlantillaAsync(e.NutricionistaId, dto));
+    }
+
+    [Fact]
+    public async Task ValidacionCompartida_SoloPlantillasConservanDestinosInactivosEnAlternativasDesactivadas()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
+        var e = await CrearEscenarioAsync(bd);
+        await using var context = bd.CrearContexto();
+        var validador = new ValidadorPlantillaDieta(context);
+        var contenido = CrearContenido(e.AlimentoOrigenId, e.AlimentoDestinoId, e.GrupoId);
+        var dto = new GuardarPlantillaDietaDto { Nombre = "Prueba", Contenido = contenido };
+        var alternativa = contenido.Comidas[0].Secciones[0].Opciones[0].Items[0].Alternativas[0];
+        var destino = await context.Alimentos.SingleAsync(a => a.Id == e.AlimentoDestinoId);
+        destino.Activo = false;
+        await context.SaveChangesAsync();
+        alternativa.Activa = false;
+        Assert.Null(await validador.ValidarPlantillaAsync(e.NutricionistaId, dto));
+        Assert.Null(await validador.ValidarAplicacionAsync(e.NutricionistaId, contenido));
+        Assert.NotNull(await validador.ValidarGuardadoAsync(e.NutricionistaId, dto));
+        alternativa.Activa = true;
+        Assert.NotNull(await validador.ValidarPlantillaAsync(e.NutricionistaId, dto));
+        Assert.NotNull(await validador.ValidarAplicacionAsync(e.NutricionistaId, contenido));
+    }
+
+    [Fact]
     public async Task CrearAsync_ContenidoValido_CreaPlantilla()
     {
         await using var bd = await BaseDatosPruebas.CrearAsync();

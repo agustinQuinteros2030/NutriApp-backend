@@ -216,7 +216,7 @@ public class DietaServiceTests
     public async Task ObtenerEditorAsync_ProyectaMenusEnOrdenYUsaElPredeterminadoEnLosTotales()
     {
         await using var bd = await BaseDatosPruebas.CrearAsync();
-        var e = await CrearEscenarioAsync(bd);
+        var e = await CrearEscenarioAsync(bd, borrador: true);
         await using var context = bd.CrearContexto();
 
         var comida = await context.Comidas
@@ -348,7 +348,7 @@ public class DietaServiceTests
     public async Task ObtenerEditorAsync_FormaIncompatible_RetornaModoAvanzado(string escenario)
     {
         await using var bd = await BaseDatosPruebas.CrearAsync();
-        var e = await CrearEscenarioAsync(bd);
+        var e = await CrearEscenarioAsync(bd, borrador: true);
         await using var context = bd.CrearContexto();
         var comida = await context.Comidas
             .Include(c => c.Secciones)
@@ -415,6 +415,7 @@ public class DietaServiceTests
         await using var context = bd.CrearContexto();
         var dieta = await context.Dietas.SingleAsync(d => d.PacienteId == e.PacienteId && d.Version == 1);
         dieta.Estado = estado;
+        if (estado == EstadoDieta.Archivada) dieta.VersionSnapshotNutricional = 1;
         await context.SaveChangesAsync();
         var servicio = new DietaService(context);
 
@@ -978,7 +979,7 @@ public class DietaServiceTests
     }
 
     private static async Task<EscenarioPrueba> CrearEscenarioAsync(
-        BaseDatosPruebas bd)
+        BaseDatosPruebas bd, bool borrador = false)
     {
         await using var context = bd.CrearContexto();
 
@@ -1053,7 +1054,7 @@ public class DietaServiceTests
             Nombre = "Dieta activa",
             Paciente = paciente,
             Version = 2,
-            Estado = EstadoDieta.Activa,
+            Estado = borrador ? EstadoDieta.Borrador : EstadoDieta.Activa,
 
             FechaInicio = new DateOnly(2026, 12, 1),
 
@@ -1147,6 +1148,10 @@ public class DietaServiceTests
             itemAlternativo
         );
 
+        await context.SaveChangesAsync();
+        if (!borrador)
+            await new SnapshotNutricionalDietaService(context, TimeProvider.System)
+                .CapturarAsync(nutricionista.Id, paciente.Id, dietaActiva.Id);
         await context.SaveChangesAsync();
 
         return new EscenarioPrueba(

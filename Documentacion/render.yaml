@@ -1,0 +1,40 @@
+# Prueba controlada con datos sintéticos. Revisar el plan antes de crear el servicio.
+services:
+  - type: web
+    name: thresh-api
+    runtime: docker
+    branch: refactor/modulo-dietas
+    plan: free
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/live
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "10000"
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Jwt__Key
+        sync: false
+      - key: Aplicacion__FrontendUrl
+        sync: false
+      - key: Cors__AllowedOrigins__0
+        sync: false
+      - key: Auth__PermitirRegistroNutricionistas
+        value: "false"
+      - key: Email__Habilitado
+        value: "true"
+      - key: Email__ApiKey
+        sync: false
+      - key: Email__FromEmail
+        sync: false
+      - key: Email__FromName
+        value: THRESH
+      - key: InteligenciaArtificial__Habilitada
+        value: "true"
+      - key: SeguimientoIA__Habilitada
+        value: "true"
+      - key: InteligenciaArtificial__ApiKey
+        sync: false

@@ -123,10 +123,7 @@ public class PlanPacienteService : IPlanPacienteService
         // EQUIVALENCIAS ACTIVAS
         // ==========================================
 
-        var equivalencias =
-            await ObtenerEquivalenciasActivasAsync(dieta);
-
-        return MapearPlan(dieta, equivalencias);
+        return await MapearPlanAsync(dieta, plan.NutricionistaId);
     }
 
     // ==========================================
@@ -454,6 +451,7 @@ public class PlanPacienteService : IPlanPacienteService
     {
         if (cantidad <= 0
             || alimento.CantidadBase <= 0
+            || !Enum.IsDefined(unidad)
             || unidad != alimento.UnidadBase)
         {
             return null;
@@ -618,10 +616,19 @@ public class PlanPacienteService : IPlanPacienteService
         // EQUIVALENCIAS ACTIVAS
         // ==========================================
 
-        var equivalencias =
-            await ObtenerEquivalenciasActivasAsync(dieta);
+        return await MapearPlanAsync(dieta, nutricionistaId);
+    }
 
-        return MapearPlan(dieta, equivalencias);
+    private async Task<MiPlanDto> MapearPlanAsync(Dieta dieta, int nutricionistaId)
+    {
+        var equivalencias = await ObtenerEquivalenciasActivasAsync(dieta);
+        var captura = await new SnapshotNutricionalDietaService(_context, TimeProvider.System)
+            .ObtenerAsync(nutricionistaId, dieta.PacienteId, dieta.Id);
+        if (captura is null) return MapearPlan(dieta, equivalencias);
+        var items = dieta.Comidas.SelectMany(c => c.Secciones)
+            .SelectMany(s => s.Opciones).SelectMany(o => o.Items).ToArray();
+        captura.ProyectarAlternativas(items);
+        return captura.Proyectar(items, () => MapearPlan(dieta, equivalencias));
     }
 
     private static bool TieneAlimentosPrincipalesAjenos(
@@ -637,67 +644,6 @@ public class PlanPacienteService : IPlanPacienteService
                 i.Alimento is not null
                 && i.Alimento.NutricionistaId != nutricionistaId
             );
-    }
-
-    private async Task<MiPlanDto?> MapearPlanSeguroAsync(Dieta dieta)
-    {
-        if (dieta.Paciente is null)
-        {
-            return null;
-        }
-
-        var nutricionistaId = dieta.Paciente.NutricionistaId;
-
-        var todosLosItems = dieta.Comidas
-            .SelectMany(c => c.Secciones)
-            .SelectMany(s => s.Opciones)
-            .SelectMany(o => o.Items)
-            .ToList();
-
-        if (todosLosItems.Any(i =>
-            i.Alimento is null
-            || i.Alimento.NutricionistaId != nutricionistaId))
-        {
-            return null;
-        }
-
-        var alternativasValidas = todosLosItems
-            .SelectMany(i => i.Alternativas)
-            .Where(a =>
-                a.Activa
-                && a.Alimento is not null
-                && a.Alimento.NutricionistaId == nutricionistaId
-                && a.GrupoEquivalencia is not null
-                && a.GrupoEquivalencia.NutricionistaId == nutricionistaId
-            )
-            .ToList();
-
-        var gruposIds = alternativasValidas
-            .Select(a => a.GrupoEquivalenciaId)
-            .Distinct()
-            .ToList();
-
-        var alimentosIds = todosLosItems
-            .Select(i => i.AlimentoId)
-            .Concat(alternativasValidas.Select(a => a.AlimentoId))
-            .Distinct()
-            .ToList();
-
-        var equivalencias = gruposIds.Count == 0
-            ? new List<EquivalenciaAlimento>()
-            : await _context
-                .EquivalenciasAlimentos
-                .AsNoTracking()
-                .Where(e =>
-                    gruposIds.Contains(e.GrupoEquivalenciaId)
-                    && alimentosIds.Contains(e.AlimentoId)
-                    && e.Activa
-                    && e.Alimento.NutricionistaId == nutricionistaId
-                    && e.GrupoEquivalencia.NutricionistaId == nutricionistaId
-                )
-                .ToListAsync();
-
-        return MapearPlan(dieta, equivalencias);
     }
 
     private async Task<List<EquivalenciaAlimento>>

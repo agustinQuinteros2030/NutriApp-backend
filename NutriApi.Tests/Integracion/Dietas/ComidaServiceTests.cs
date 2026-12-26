@@ -801,7 +801,7 @@ public class ComidaServiceTests
             Nombre = "Dieta principal",
             Paciente = paciente,
             Version = 1,
-            Estado = EstadoDieta.Activa,
+            Estado = EstadoDieta.Borrador,
             FechaInicio = new DateOnly(2026, 12, 1)
         };
 

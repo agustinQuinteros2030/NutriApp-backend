@@ -2,7 +2,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NutriApi.DTOs.Dietas;
-using NutriApi.Services.Dietas;
 using NutriApi.Services.SustitucionesNutricionales;
 
 namespace NutriApi.Controllers;
@@ -46,21 +45,6 @@ public class SustitucionesNutricionalesController : ControllerBase
             cancellationToken
         );
 
-        if (resultado.Exitoso)
-        {
-            return Ok(resultado.Datos);
-        }
-
-        return resultado.TipoError switch
-        {
-            TipoErrorDieta.Validacion => BadRequest(new { mensaje = resultado.Error }),
-
-            TipoErrorDieta.NoEncontrado => NotFound(new { mensaje = resultado.Error }),
-
-            _ => StatusCode(
-                StatusCodes.Status500InternalServerError,
-                new { mensaje = "Ocurrió un error interno." }
-            ),
-        };
+        return this.ResponderConMensaje(resultado);
     }
 }

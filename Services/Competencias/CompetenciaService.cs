@@ -60,7 +60,15 @@ public class CompetenciaService : ICompetenciaService
     // CREAR
     // ==========================================
 
-    public async Task<ResultadoCompetencia<CompetenciaDto>> CrearAsync(
+    public Task<ResultadoCompetencia<CompetenciaDto>> CrearAsync(
+        int nutricionistaId,
+        int pacienteId,
+        CrearCompetenciaDto dto
+    ) =>
+        TransaccionCompetencia.EjecutarAsync(_context,
+            () => CrearInternaAsync(nutricionistaId, pacienteId, dto), resultado => resultado.Exitoso);
+
+    private async Task<ResultadoCompetencia<CompetenciaDto>> CrearInternaAsync(
         int nutricionistaId,
         int pacienteId,
         CrearCompetenciaDto dto
@@ -129,7 +137,7 @@ public class CompetenciaService : ICompetenciaService
         // NOTIFICACIÓN
         // ==========================================
 
-        await IntentarCrearNotificacionAsync(
+        await CrearNotificacionAsync(
             pacienteId,
             nutricionistaId,
             TipoNotificacion.CompetenciaProgramada,
@@ -232,24 +240,8 @@ public class CompetenciaService : ICompetenciaService
         // PROTECCIÓN DE CONCURRENCIA
         // ==========================================
 
-        var guardado = await GuardarCambiosCompetenciaAsync(competencia);
-
-        if (!guardado)
-        {
-            return Error<CompetenciaDto>(
-                "La competencia fue modificada por otra operación. "
-                    + "Actualizá los datos e intentá nuevamente.",
-                TipoErrorCompetencia.Conflicto
-            );
-        }
-
-        // ==========================================
-        // NOTIFICACIÓN
-        // ==========================================
-
-        if (fechasModificadas)
-        {
-            await IntentarCrearNotificacionAsync(
+        var guardado = await GuardarCambiosCompetenciaAsync(
+            fechasModificadas ? () => CrearNotificacionAsync(
                 pacienteId,
                 nutricionistaId,
                 TipoNotificacion.CompetenciaReprogramada,
@@ -258,6 +250,14 @@ public class CompetenciaService : ICompetenciaService
                     + $"\"{competencia.Nombre}\". "
                     + "Revisá tu agenda para conocer la nueva programación.",
                 competencia.Id
+            ) : null);
+
+        if (!guardado)
+        {
+            return Error<CompetenciaDto>(
+                "La competencia fue modificada por otra operación. "
+                    + "Actualizá los datos e intentá nuevamente.",
+                TipoErrorCompetencia.Conflicto
             );
         }
 
@@ -423,24 +423,8 @@ public class CompetenciaService : ICompetenciaService
         // PROTECCIÓN DE CONCURRENCIA
         // ==========================================
 
-        var guardado = await GuardarCambiosCompetenciaAsync(competencia);
-
-        if (!guardado)
-        {
-            return Error<CompetenciaDto>(
-                "El estado de la competencia fue modificado "
-                    + "por otra operación. Actualizá los datos.",
-                TipoErrorCompetencia.Conflicto
-            );
-        }
-
-        // ==========================================
-        // NOTIFICACIÓN
-        // ==========================================
-
-        if (nuevoEstado == EstadoCompetencia.Cancelada)
-        {
-            await IntentarCrearNotificacionAsync(
+        var guardado = await GuardarCambiosCompetenciaAsync(
+            nuevoEstado == EstadoCompetencia.Cancelada ? () => CrearNotificacionAsync(
                 pacienteId,
                 nutricionistaId,
                 TipoNotificacion.CompetenciaCancelada,
@@ -448,6 +432,14 @@ public class CompetenciaService : ICompetenciaService
                 $"Tu nutricionista canceló \"{competencia.Nombre}\". "
                     + "Podés consultar los detalles en tu agenda.",
                 competencia.Id
+            ) : null);
+
+        if (!guardado)
+        {
+            return Error<CompetenciaDto>(
+                "El estado de la competencia fue modificado "
+                    + "por otra operación. Actualizá los datos.",
+                TipoErrorCompetencia.Conflicto
             );
         }
 
@@ -639,21 +631,30 @@ public class CompetenciaService : ICompetenciaService
         };
     }
 
-    private async Task<bool> GuardarCambiosCompetenciaAsync(Competencia competencia)
+    private async Task<bool> GuardarCambiosCompetenciaAsync(Func<Task>? notificar)
     {
         try
         {
-            await _context.SaveChangesAsync();
+            // CrearAsync usa el mismo DbContext y guarda el aviso junto con el cambio de estado o fecha.
+            if (notificar is null)
+                await _context.SaveChangesAsync();
+            else
+                await notificar();
 
             return true;
         }
         catch (DbUpdateConcurrencyException)
         {
-            _context.Entry(competencia).State = EntityState.Detached;
+            _context.ChangeTracker.Clear();
 
             _logger.LogWarning("Conflicto de concurrencia al modificar la competencia.");
 
             return false;
+        }
+        catch
+        {
+            _context.ChangeTracker.Clear();
+            throw;
         }
     }
 
@@ -675,7 +676,7 @@ public class CompetenciaService : ICompetenciaService
         return DateOnly.FromDateTime(fechaLocal);
     }
 
-    private async Task IntentarCrearNotificacionAsync(
+    private async Task CrearNotificacionAsync(
         int pacienteId,
         int nutricionistaId,
         TipoNotificacion tipo,
@@ -699,6 +700,7 @@ public class CompetenciaService : ICompetenciaService
         catch (Exception ex)
         {
             _logger.LogError("No se pudo notificar la competencia. Tipo de error {TipoError}.", ex.GetType().Name);
+            throw;
         }
     }
 }

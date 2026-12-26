@@ -28,18 +28,18 @@ public class CategoriaAlimentoService : ICategoriaAlimentoService
         var patronNombre = PatronesBusqueda.Escapar(nombre);
 
         var existe = await _context.CategoriasAlimentos.AnyAsync(c =>
-            c.NutricionistaId == nutricionistaId && EF.Functions.ILike(c.Nombre, nombre)
+            c.NutricionistaId == nutricionistaId && EF.Functions.ILike(c.Nombre, patronNombre, "!")
         );
 
-        if (existe)
+        static ResultadoAlimento<CategoriaAlimentoDto> NombreDuplicado() => new ResultadoAlimento<CategoriaAlimentoDto>
         {
-            return new ResultadoAlimento<CategoriaAlimentoDto>
-            {
-                Exitoso = false,
-                Error = "Ya existe una categoría con ese nombre.",
-                TipoError = TipoErrorAlimento.Validacion,
-            };
-        }
+            Exitoso = false,
+            Error = "Ya existe una categoría con ese nombre.",
+            TipoError = TipoErrorAlimento.Validacion,
+        };
+
+        if (existe)
+            return NombreDuplicado();
 
         var categoria = new CategoriaAlimento
         {
@@ -56,7 +56,14 @@ public class CategoriaAlimentoService : ICategoriaAlimentoService
 
         _context.CategoriasAlimentos.Add(categoria);
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException error) when (UnicidadNombreCatalogo.EsDuplicado(error))
+        {
+            return NombreDuplicado();
+        }
 
         return new ResultadoAlimento<CategoriaAlimentoDto>
         {
@@ -128,24 +135,31 @@ public class CategoriaAlimentoService : ICategoriaAlimentoService
         var existeOtra = await _context.CategoriasAlimentos.AnyAsync(c =>
             c.NutricionistaId == nutricionistaId
             && c.Id != categoriaId
-            && EF.Functions.ILike(c.Nombre, nombre)
+            && EF.Functions.ILike(c.Nombre, patronNombre, "!")
         );
 
-        if (existeOtra)
+        static ResultadoAlimento<CategoriaAlimentoDto> NombreDuplicado() => new ResultadoAlimento<CategoriaAlimentoDto>
         {
-            return new ResultadoAlimento<CategoriaAlimentoDto>
-            {
-                Exitoso = false,
-                Error = "Ya existe otra categoría con ese nombre.",
-                TipoError = TipoErrorAlimento.Validacion,
-            };
-        }
+            Exitoso = false,
+            Error = "Ya existe otra categoría con ese nombre.",
+            TipoError = TipoErrorAlimento.Validacion,
+        };
+
+        if (existeOtra)
+            return NombreDuplicado();
 
         categoria.Nombre = nombre;
 
         categoria.Descripcion = dto.Descripcion?.Trim();
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException error) when (UnicidadNombreCatalogo.EsDuplicado(error))
+        {
+            return NombreDuplicado();
+        }
 
         return new ResultadoAlimento<CategoriaAlimentoDto>
         {

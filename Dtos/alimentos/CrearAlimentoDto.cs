@@ -14,10 +14,11 @@ public class CrearAlimentoDto
 
     [Range(
      typeof(decimal),
-     "0",
+     "0.01",
      "999999",
      ParseLimitsInInvariantCulture = true,
-     ConvertValueInInvariantCulture = true
+     ConvertValueInInvariantCulture = true,
+     ErrorMessage = "La cantidad base debe estar entre 0,01 y 999999."
  )]
     public decimal CantidadBase { get; set; }
 
@@ -25,7 +26,7 @@ public class CrearAlimentoDto
 
     [Range(
     typeof(decimal),
-    "0.01",
+    "0",
     "999999",
     ParseLimitsInInvariantCulture = true,
     ConvertValueInInvariantCulture = true
@@ -34,7 +35,7 @@ public class CrearAlimentoDto
 
     [Range(
      typeof(decimal),
-     "0.01",
+     "0",
      "999999",
      ParseLimitsInInvariantCulture = true,
      ConvertValueInInvariantCulture = true
@@ -43,7 +44,7 @@ public class CrearAlimentoDto
 
     [Range(
      typeof(decimal),
-     "0.01",
+     "0",
      "999999",
      ParseLimitsInInvariantCulture = true,
      ConvertValueInInvariantCulture = true
@@ -52,7 +53,7 @@ public class CrearAlimentoDto
 
     [Range(
        typeof(decimal),
-       "0.01",
+       "0",
        "999999",
        ParseLimitsInInvariantCulture = true,
        ConvertValueInInvariantCulture = true

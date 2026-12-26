@@ -32,10 +32,14 @@ public interface IPacienteService
             EditarPacienteDto dto
         );
 
+    Task<ResultadoPaciente<ImpactoDesactivacionPacienteDto>> ObtenerImpactoDesactivacionAsync(
+        int nutricionistaId, int pacienteId, CancellationToken cancellationToken = default);
+
     Task<ResultadoPaciente<bool>>
         CambiarEstadoAsync(
             int nutricionistaId,
             int pacienteId,
-            bool activo
+            bool activo,
+            bool cancelarTurnosFuturos = false
         );
 }

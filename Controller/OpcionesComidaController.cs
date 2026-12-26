@@ -43,7 +43,7 @@ public class OpcionesComidaController : ControllerBase
             dto
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     [HttpGet]
@@ -62,7 +62,7 @@ public class OpcionesComidaController : ControllerBase
             seccionId
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     [HttpGet("{opcionId:int}")]
@@ -83,7 +83,7 @@ public class OpcionesComidaController : ControllerBase
             opcionId
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     [HttpPut("{opcionId:int}")]
@@ -106,7 +106,7 @@ public class OpcionesComidaController : ControllerBase
             dto
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     [HttpDelete("{opcionId:int}")]
@@ -127,7 +127,7 @@ public class OpcionesComidaController : ControllerBase
             opcionId
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -154,7 +154,7 @@ public class OpcionesComidaController : ControllerBase
             dto
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     [HttpPut("{opcionId:int}/items/{itemId:int}")]
@@ -179,7 +179,7 @@ public class OpcionesComidaController : ControllerBase
             dto
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     [HttpDelete("{opcionId:int}/items/{itemId:int}")]
@@ -202,7 +202,7 @@ public class OpcionesComidaController : ControllerBase
             itemId
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -219,29 +219,5 @@ public class OpcionesComidaController : ControllerBase
         }
 
         return id;
-    }
-
-    // ==========================================
-    // RESULTADOS
-    // ==========================================
-
-    private IActionResult ConvertirResultado<T>(ResultadoDieta<T> resultado)
-    {
-        if (resultado.Exitoso)
-        {
-            return Ok(resultado.Datos);
-        }
-
-        return resultado.TipoError switch
-        {
-            TipoErrorDieta.Validacion => BadRequest(new { mensaje = resultado.Error }),
-
-            TipoErrorDieta.NoEncontrado => NotFound(new { mensaje = resultado.Error }),
-
-            _ => StatusCode(
-                StatusCodes.Status500InternalServerError,
-                new { mensaje = "Ocurrió un error interno." }
-            ),
-        };
     }
 }

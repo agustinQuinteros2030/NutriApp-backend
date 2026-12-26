@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NutriApi.DTOs.SolicitudesCompetencias;
+using NutriApi.Services.Competencias;
 using NutriApi.Services.Notificaciones;
 using NutriApp.Data;
 using NutriApp.Enums.Competencias;
@@ -51,7 +52,14 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
     // PACIENTE - CREAR SOLICITUD
     // ==========================================
 
-    public async Task<ResultadoSolicitudCompetencia<SolicitudCompetenciaDto>> CrearAsync(
+    public Task<ResultadoSolicitudCompetencia<SolicitudCompetenciaDto>> CrearAsync(
+        int pacienteId,
+        CrearSolicitudCompetenciaDto dto
+    ) =>
+        TransaccionCompetencia.EjecutarAsync(_context,
+            () => CrearInternaAsync(pacienteId, dto), resultado => resultado.Exitoso);
+
+    private async Task<ResultadoSolicitudCompetencia<SolicitudCompetenciaDto>> CrearInternaAsync(
         int pacienteId,
         CrearSolicitudCompetenciaDto dto
     )
@@ -157,7 +165,7 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
         {
             var nombrePaciente = ObtenerNombre(paciente.Nombre, paciente.Apellido);
 
-            await IntentarCrearNotificacionAsync(
+            await CrearNotificacionAsync(
                 nutricionistaId.Value,
                 TipoNotificacion.SolicitudCompetenciaRecibida,
                 "Nueva solicitud de competencia",
@@ -246,14 +254,8 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
         int solicitudId
     )
     {
-        var estrategia = _context.Database.CreateExecutionStrategy();
-
-        var aprobacion = await estrategia.ExecuteAsync(async () =>
+        return await TransaccionCompetencia.EjecutarAsync(_context, async () =>
         {
-            _context.ChangeTracker.Clear();
-
-            await using var transaccion = await _context.Database.BeginTransactionAsync();
-
             var solicitud = await _context
                 .SolicitudesCompetencias.AsNoTracking()
                 .Include(s => s.Paciente)
@@ -263,13 +265,9 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
 
             if (solicitud is null)
             {
-                return new ResultadoAprobacion(
-                    Error<SolicitudCompetenciaDto>(
-                        "Solicitud no encontrada.",
-                        TipoErrorSolicitudCompetencia.NoEncontrado
-                    ),
-                    false,
-                    0
+                return Error<SolicitudCompetenciaDto>(
+                    "Solicitud no encontrada.",
+                    TipoErrorSolicitudCompetencia.NoEncontrado
                 );
             }
 
@@ -278,36 +276,24 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
                 && solicitud.CompetenciaId.HasValue
             )
             {
-                return new ResultadoAprobacion(
-                    Exito(
-                        Mapear(solicitud, solicitud.Paciente.Nombre, solicitud.Paciente.Apellido)
-                    ),
-                    false,
-                    solicitud.PacienteId
+                return Exito(
+                    Mapear(solicitud, solicitud.Paciente.Nombre, solicitud.Paciente.Apellido)
                 );
             }
 
             if (solicitud.Estado != EstadoSolicitudCompetencia.Pendiente)
             {
-                return new ResultadoAprobacion(
-                    Error<SolicitudCompetenciaDto>(
-                        "La solicitud ya fue resuelta.",
-                        TipoErrorSolicitudCompetencia.Conflicto
-                    ),
-                    false,
-                    0
+                return Error<SolicitudCompetenciaDto>(
+                    "La solicitud ya fue resuelta.",
+                    TipoErrorSolicitudCompetencia.Conflicto
                 );
             }
 
             if (!solicitud.Paciente.Activo)
             {
-                return new ResultadoAprobacion(
-                    Error<SolicitudCompetenciaDto>(
-                        "No se puede aprobar una solicitud de un paciente inactivo.",
-                        TipoErrorSolicitudCompetencia.Validacion
-                    ),
-                    false,
-                    0
+                return Error<SolicitudCompetenciaDto>(
+                    "No se puede aprobar una solicitud de un paciente inactivo.",
+                    TipoErrorSolicitudCompetencia.Validacion
                 );
             }
 
@@ -330,13 +316,9 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
 
             if (actualizadas != 1)
             {
-                return new ResultadoAprobacion(
-                    Error<SolicitudCompetenciaDto>(
-                        "La solicitud ya fue procesada.",
-                        TipoErrorSolicitudCompetencia.Conflicto
-                    ),
-                    false,
-                    0
+                return Error<SolicitudCompetenciaDto>(
+                    "La solicitud ya fue procesada.",
+                    TipoErrorSolicitudCompetencia.Conflicto
                 );
             }
 
@@ -378,26 +360,8 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
                 );
             }
 
-            await transaccion.CommitAsync();
-
-            solicitud.Estado = EstadoSolicitudCompetencia.Aprobada;
-            solicitud.CompetenciaId = competencia.Id;
-            solicitud.FechaResolucion = ahora;
-
-            return new ResultadoAprobacion(
-                Exito(Mapear(solicitud, solicitud.Paciente.Nombre, solicitud.Paciente.Apellido)),
-                true,
-                solicitud.PacienteId
-            );
-        });
-
-        // Sólo notificamos cuando ocurrió una
-        // aprobación nueva y ya fue confirmada.
-
-        if (aprobacion.NuevaAprobacion)
-        {
-            await IntentarCrearNotificacionAsync(
-                aprobacion.PacienteId,
+            await CrearNotificacionAsync(
+                solicitud.PacienteId,
                 TipoNotificacion.SolicitudCompetenciaAprobada,
                 "Competencia aprobada",
                 "Tu nutricionista aprobó tu solicitud de competencia. "
@@ -405,16 +369,28 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
                 solicitudId,
                 nutricionistaId
             );
-        }
 
-        return aprobacion.Resultado;
+            solicitud.Estado = EstadoSolicitudCompetencia.Aprobada;
+            solicitud.CompetenciaId = competencia.Id;
+            solicitud.FechaResolucion = ahora;
+
+            return Exito(Mapear(solicitud, solicitud.Paciente.Nombre, solicitud.Paciente.Apellido));
+        }, resultado => resultado.Exitoso);
     }
 
     // ==========================================
     // NUTRICIONISTA - RECHAZAR SOLICITUD
     // ==========================================
 
-    public async Task<ResultadoSolicitudCompetencia<SolicitudCompetenciaDto>> RechazarAsync(
+    public Task<ResultadoSolicitudCompetencia<SolicitudCompetenciaDto>> RechazarAsync(
+        int nutricionistaId,
+        int solicitudId,
+        RechazarSolicitudCompetenciaDto dto
+    ) =>
+        TransaccionCompetencia.EjecutarAsync(_context,
+            () => RechazarInternaAsync(nutricionistaId, solicitudId, dto), resultado => resultado.Exitoso);
+
+    private async Task<ResultadoSolicitudCompetencia<SolicitudCompetenciaDto>> RechazarInternaAsync(
         int nutricionistaId,
         int solicitudId,
         RechazarSolicitudCompetenciaDto dto
@@ -489,10 +465,7 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
         solicitud.MotivoRechazo = motivo;
         solicitud.FechaResolucion = ahora;
 
-        // El rechazo quedó persistido.
-        // La notificación no debe revertirlo.
-
-        await IntentarCrearNotificacionAsync(
+        await CrearNotificacionAsync(
             solicitud.PacienteId,
             TipoNotificacion.SolicitudCompetenciaRechazada,
             "Solicitud de competencia rechazada",
@@ -509,7 +482,7 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
     // NOTIFICACIONES
     // ==========================================
 
-    private async Task IntentarCrearNotificacionAsync(
+    private async Task CrearNotificacionAsync(
         int destinatarioId,
         TipoNotificacion tipo,
         string titulo,
@@ -533,6 +506,7 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
         catch (Exception ex)
         {
             _logger.LogError("No se pudo notificar la solicitud de competencia. Tipo de error {TipoError}.", ex.GetType().Name);
+            throw;
         }
     }
 
@@ -659,10 +633,4 @@ public class SolicitudCompetenciaService : ISolicitudCompetenciaService
             TipoError = tipo,
         };
     }
-
-    private sealed record ResultadoAprobacion(
-        ResultadoSolicitudCompetencia<SolicitudCompetenciaDto> Resultado,
-        bool NuevaAprobacion,
-        int PacienteId
-    );
 }

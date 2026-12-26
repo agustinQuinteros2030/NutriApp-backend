@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using NutriApi.DTOs.PlanPaciente;
 using NutriApi.Services.PlanPaciente;
+using NutriApi.Services.Dietas;
 using NutriApi.Tests.Infraestructura;
 using NutriApp.Data;
 using NutriApp.Enums;
@@ -258,7 +259,7 @@ public class PlanPacienteServiceTests
                     break;
 
                 case "EquivalenciaRedondeadaACero":
-                    item.Cantidad = 0.01m;
+                    item.Cantidad = 0.001m;
                     destino.Proteinas = 100m;
                     break;
 
@@ -273,6 +274,14 @@ public class PlanPacienteServiceTests
 
         IPlanPacienteService service =
             new PlanPacienteService(consulta);
+
+        if (escenario == "MismoAlimento")
+        {
+            await Assert.ThrowsAsync<SnapshotNutricionalInvalidoException>(() => consultaProfesional
+                ? service.ObtenerPlanPorDietaAsync(1, 3, 2)
+                : service.ObtenerMiPlanAsync(3));
+            return;
+        }
 
         var plan = consultaProfesional
             ? await service.ObtenerPlanPorDietaAsync(1, 3, 2)
@@ -522,6 +531,37 @@ public class PlanPacienteServiceTests
     public async Task ObtenerMiPlanAsync_OtroPaciente_RetornaSuPropiaDieta()
     {
         await using var bd = await BaseDatosPruebas.CrearAsync();
+        await CrearEscenarioAsync(bd);
+        await using var context = bd.CrearContexto();
+        var comida = new Comida { DietaId = 4, Nombre = "Comida propia" };
+        var seccion = new SeccionComida { Comida = comida, Nombre = "Principal" };
+        var opcion = new OpcionSeccionComida { SeccionComida = seccion, Nombre = "Menú", EsPredeterminada = true };
+        var profesional = (await context.Pacientes.SingleAsync(p => p.Id == 4)).NutricionistaId;
+        var propio = new Alimento
+        {
+            Nombre = "Alimento propio", NutricionistaId = profesional,
+            UnidadBase = UnidadMedida.Gramos, CantidadBase = 100m, Calorias = 123m
+        };
+        context.Add(new ItemOpcionComida
+        {
+            OpcionSeccionComida = opcion, Alimento = propio, Cantidad = 100m, UnidadMedida = UnidadMedida.Gramos
+        });
+        await context.SaveChangesAsync();
+        await new SnapshotNutricionalDietaService(context, TimeProvider.System).CapturarAsync(profesional, 4, 4);
+        await context.SaveChangesAsync();
+        var plan = await new PlanPacienteService(context).ObtenerMiPlanAsync(4);
+        Assert.NotNull(plan);
+        Assert.Equal(4, plan.Id);
+        Assert.Equal("Dieta de otro paciente", plan.Nombre);
+        Assert.Equal(123m, plan.Totales.Calorias);
+        Assert.Null(plan.Hidratacion);
+        Assert.Null(plan.Suplementacion);
+    }
+
+    [Fact]
+    public async Task ObtenerMiPlanAsync_OtroPacienteSinCaptura_NoEntregaUnaDieta()
+    {
+        await using var bd = await BaseDatosPruebas.CrearAsync();
 
         await CrearEscenarioAsync(bd);
 
@@ -529,16 +569,7 @@ public class PlanPacienteServiceTests
 
         IPlanPacienteService service = new PlanPacienteService(context);
 
-        var plan = await service.ObtenerMiPlanAsync(4);
-
-        Assert.NotNull(plan);
-
-        Assert.Equal(4, plan!.Id);
-        Assert.Equal("Dieta de otro paciente", plan.Nombre);
-
-        Assert.Empty(plan.Comidas);
-        Assert.Null(plan.Hidratacion);
-        Assert.Null(plan.Suplementacion);
+        await Assert.ThrowsAsync<SnapshotNutricionalInvalidoException>(() => service.ObtenerMiPlanAsync(4));
     }
 
     // ==========================================
@@ -556,7 +587,7 @@ public class PlanPacienteServiceTests
     [InlineData("BaseDestinoInvalida")]
     [InlineData("CriterioDestinoCero")]
     [InlineData("UnidadIncompatible")]
-    public async Task ObtenerMiPlanAsync_AlternativaInvalida_NoLaExpone(
+    public async Task ObtenerMiPlanAsync_AlternativaUsaCapturaYDisponibilidadVigente(
         string escenario)
     {
         await using var bd = await BaseDatosPruebas.CrearAsync();
@@ -643,13 +674,22 @@ public class PlanPacienteServiceTests
 
         IPlanPacienteService service = new PlanPacienteService(consulta);
 
+        if (escenario == "UnidadIncompatible")
+        {
+            await Assert.ThrowsAsync<SnapshotNutricionalInvalidoException>(() => service.ObtenerMiPlanAsync(3));
+            return;
+        }
+
         var plan = await service.ObtenerMiPlanAsync(3);
 
         Assert.NotNull(plan);
 
         var itemOriginal = ObtenerItemPrincipal(plan!);
 
-        Assert.Empty(itemOriginal.Alternativas);
+        if (escenario is "BaseDestinoInvalida" or "CriterioDestinoCero" or "CriterioInvalido")
+            Assert.Single(itemOriginal.Alternativas);
+        else
+            Assert.Empty(itemOriginal.Alternativas);
 
         // El alimento original permanece dentro de la dieta.
 
@@ -671,7 +711,7 @@ public class PlanPacienteServiceTests
     [Theory]
     [InlineData("NutrienteNulo")]
     [InlineData("UnidadIncompatible")]
-    public async Task ObtenerMiPlanAsync_DatosIncompletos_NoDevuelveTotalesEnganosos(
+    public async Task ObtenerMiPlanAsync_ConservaNutrientesCapturadosYRechazaUnidadIncompatible(
         string escenario)
     {
         await using var bd = await BaseDatosPruebas.CrearAsync();
@@ -702,38 +742,17 @@ public class PlanPacienteServiceTests
 
         IPlanPacienteService service = new PlanPacienteService(consulta);
 
+        if (escenario == "UnidadIncompatible")
+        {
+            await Assert.ThrowsAsync<SnapshotNutricionalInvalidoException>(() => service.ObtenerMiPlanAsync(3));
+            return;
+        }
+
         var plan = await service.ObtenerMiPlanAsync(3);
-
         Assert.NotNull(plan);
+        Assert.Equal(20m, plan.Totales.Proteinas);
+        Assert.Equal(20m, ObtenerItemPrincipal(plan).Nutricion!.Proteinas);
 
-        var itemOriginal = ObtenerItemPrincipal(plan!);
-
-        Assert.False(plan!.Totales.EsCompleto);
-        Assert.Null(plan.Totales.Proteinas);
-
-        Assert.Empty(itemOriginal.Alternativas);
-
-        if (escenario == "NutrienteNulo")
-        {
-            Assert.NotNull(itemOriginal.Nutricion);
-            Assert.Null(itemOriginal.Nutricion!.Proteinas);
-
-            Assert.Equal<decimal?>(200m, plan.Totales.Calorias);
-            Assert.Equal<decimal?>(30m, plan.Totales.Carbohidratos);
-            Assert.Equal<decimal?>(10m, plan.Totales.Grasas);
-
-            Assert.Equal(0, plan.Totales.ItemsSinCalculo);
-        }
-        else
-        {
-            Assert.Null(itemOriginal.Nutricion);
-
-            Assert.Null(plan.Totales.Calorias);
-            Assert.Null(plan.Totales.Carbohidratos);
-            Assert.Null(plan.Totales.Grasas);
-
-            Assert.Equal(1, plan.Totales.ItemsSinCalculo);
-        }
     }
 
     // ==========================================
@@ -1030,6 +1049,10 @@ public class PlanPacienteServiceTests
             suplementoA
         );
 
+        await context.SaveChangesAsync();
+        var capturas = new SnapshotNutricionalDietaService(context, TimeProvider.System);
+        await capturas.CapturarAsync(1, 3, 1);
+        await capturas.CapturarAsync(1, 3, 2);
         await context.SaveChangesAsync();
     }
 }

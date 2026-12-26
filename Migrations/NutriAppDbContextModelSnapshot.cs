@@ -695,6 +695,9 @@ namespace NutriApi.Migrations
                     b.Property<int>("Version")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("VersionSnapshotNutricional")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PacienteId")
@@ -710,7 +713,119 @@ namespace NutriApi.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_Dietas_Paciente_Version");
 
-                    b.ToTable("Dietas");
+                    b.ToTable("Dietas", t =>
+                        {
+                            t.HasCheckConstraint("CK_Dietas_VersionSnapshotNutricional", "\"VersionSnapshotNutricional\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Dietas.DietaAlimentoSnapshot", b =>
+                {
+                    b.Property<int>("DietaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AlimentoId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Calorias")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal>("CantidadBase")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal?>("Carbohidratos")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<DateTime>("FechaCapturaUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("Grasas")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("OrigenCaptura")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Proteinas")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<int>("UnidadBase")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("VersionEsquema")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DietaId", "AlimentoId");
+
+                    b.HasIndex("AlimentoId");
+
+                    b.ToTable("DietasAlimentosSnapshot", t =>
+                        {
+                            t.HasCheckConstraint("CK_DAS_Base", "\"CantidadBase\" > 0 AND \"UnidadBase\" IN (1,2,3,4)");
+
+                            t.HasCheckConstraint("CK_DAS_Captura", "\"VersionEsquema\" > 0 AND \"OrigenCaptura\" IN (1,2)");
+
+                            t.HasCheckConstraint("CK_DAS_Nutrientes", "\"Calorias\" >= 0 AND \"Proteinas\" >= 0 AND \"Carbohidratos\" >= 0 AND \"Grasas\" >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Dietas.DietaAlternativaSnapshot", b =>
+                {
+                    b.Property<int>("AlternativaItemComidaId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AlimentoDestinoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("AlimentoOrigenId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Criterio")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DietaId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FechaCapturaUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("GrupoEquivalenciaId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("NombreGrupo")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<int>("OrigenCaptura")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("VersionEsquema")
+                        .HasColumnType("integer");
+
+                    b.HasKey("AlternativaItemComidaId");
+
+                    b.HasIndex("GrupoEquivalenciaId");
+
+                    b.HasIndex("DietaId", "AlimentoDestinoId");
+
+                    b.HasIndex("DietaId", "AlimentoOrigenId");
+
+                    b.ToTable("DietasAlternativasSnapshot", t =>
+                        {
+                            t.HasCheckConstraint("CK_DAltS_Captura", "\"VersionEsquema\" > 0 AND \"OrigenCaptura\" IN (1,2)");
+
+                            t.HasCheckConstraint("CK_DAltS_Criterio", "\"Criterio\" IN (1,2,3,4)");
+                        });
                 });
 
             modelBuilder.Entity("NutriApp.Models.Dietas.HidratacionDieta", b =>
@@ -2331,6 +2446,49 @@ namespace NutriApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Paciente");
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Dietas.DietaAlimentoSnapshot", b =>
+                {
+                    b.HasOne("NutriApp.Models.Alimentos.Alimento", null)
+                        .WithMany()
+                        .HasForeignKey("AlimentoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NutriApp.Models.Dietas.Dieta", null)
+                        .WithMany()
+                        .HasForeignKey("DietaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("NutriApp.Models.Dietas.DietaAlternativaSnapshot", b =>
+                {
+                    b.HasOne("NutriApp.Models.Dietas.AlternativaItemComida", null)
+                        .WithOne()
+                        .HasForeignKey("NutriApp.Models.Dietas.DietaAlternativaSnapshot", "AlternativaItemComidaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NutriApp.Models.Alimentos.GrupoEquivalencia", null)
+                        .WithMany()
+                        .HasForeignKey("GrupoEquivalenciaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NutriApp.Models.Dietas.DietaAlimentoSnapshot", null)
+                        .WithMany()
+                        .HasForeignKey("DietaId", "AlimentoDestinoId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("NutriApp.Models.Dietas.DietaAlimentoSnapshot", null)
+                        .WithMany()
+                        .HasForeignKey("DietaId", "AlimentoOrigenId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_DietasAlternativasSnapshot_DietasAlimentosSnapshot_DietaId~1");
                 });
 
             modelBuilder.Entity("NutriApp.Models.Dietas.HidratacionDieta", b =>

@@ -265,6 +265,9 @@ public partial class AutorizacionHttpTests
         Assert.Empty(sinDatos.PlanificacionNutricional!.ComparacionMenus!.Comidas[0].Menus[0].Reemplazos);
         Assert.Contains(sinDatos.PlanificacionNutricional.ComparacionMenus.Comidas[0].Menus[0].Diagnosticos,
             d => d.Codigo == "ReemplazoNoAplicable");
+        var otraDieta = await db.Dietas.SingleAsync(d => d.Id == e.DietaId);
+        otraDieta.Estado = NutriApp.Enums.EstadoDieta.Borrador;
+        await db.SaveChangesAsync();
         using var cruzada = await cliente.PostAsJsonAsync($"{raiz}/{e.DietaId}/editor/previsualizar", solicitud);
         Assert.Equal(HttpStatusCode.BadRequest, cruzada.StatusCode);
         using var ajena = await cliente.PostAsJsonAsync($"/api/pacientes/{e.PacienteAjenoId}/dietas/{e.DietaAjenaId}/editor/previsualizar", solicitud);

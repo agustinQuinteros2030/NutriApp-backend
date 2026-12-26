@@ -53,7 +53,7 @@ public class AlternativasItemComidaController : ControllerBase
             dto
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -82,7 +82,7 @@ public class AlternativasItemComidaController : ControllerBase
             incluirInactivas
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -112,7 +112,7 @@ public class AlternativasItemComidaController : ControllerBase
             true
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -142,7 +142,7 @@ public class AlternativasItemComidaController : ControllerBase
             false
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -159,29 +159,5 @@ public class AlternativasItemComidaController : ControllerBase
         }
 
         return id;
-    }
-
-    // ==========================================
-    // RESULTADO
-    // ==========================================
-
-    private IActionResult ConvertirResultado<T>(ResultadoDieta<T> resultado)
-    {
-        if (resultado.Exitoso)
-        {
-            return Ok(resultado.Datos);
-        }
-
-        return resultado.TipoError switch
-        {
-            TipoErrorDieta.Validacion => BadRequest(new { mensaje = resultado.Error }),
-
-            TipoErrorDieta.NoEncontrado => NotFound(new { mensaje = resultado.Error }),
-
-            _ => StatusCode(
-                StatusCodes.Status500InternalServerError,
-                new { mensaje = "Ocurrió un error interno." }
-            ),
-        };
     }
 }

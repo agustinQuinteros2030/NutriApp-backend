@@ -57,20 +57,9 @@ public sealed class CreadorDietaDesdeContenido
             return Error("La solicitud no es válida.");
         }
 
-        if (dto.FechaInicio == default)
+        if (ValidacionEdicionDieta.Vigencia(dto.FechaInicio, dto.FechaFin) is { } errorVigencia)
         {
-            return Error(
-                "La fecha de inicio es obligatoria."
-            );
-        }
-
-        if (dto.FechaFin.HasValue
-            && dto.FechaFin.Value < dto.FechaInicio)
-        {
-            return Error(
-                "La fecha de fin no puede ser anterior "
-                + "a la fecha de inicio."
-            );
+            return Error(errorVigencia);
         }
 
         var contenido = dto.Contenido;
@@ -94,7 +83,6 @@ public sealed class CreadorDietaDesdeContenido
             dto.FechaInicio,
             dto.FechaFin,
             contenido!,
-            validarNuevo: true,
             cancellationToken: cancellationToken
         );
     }
@@ -150,20 +138,9 @@ public sealed class CreadorDietaDesdeContenido
             );
         }
 
-        if (dto.FechaInicio == default)
+        if (ValidacionEdicionDieta.Vigencia(dto.FechaInicio, dto.FechaFin) is { } errorVigencia)
         {
-            return Error(
-                "La fecha de inicio es obligatoria."
-            );
-        }
-
-        if (dto.FechaFin.HasValue
-            && dto.FechaFin.Value < dto.FechaInicio)
-        {
-            return Error(
-                "La fecha de fin no puede ser anterior "
-                + "a la fecha de inicio."
-            );
+            return Error(errorVigencia);
         }
 
         var hashPropuesta =
@@ -186,69 +163,11 @@ public sealed class CreadorDietaDesdeContenido
 
             dto.Contenido,
 
-            validarNuevo: true,
-
             cancellationToken: cancellationToken,
 
             operacionId: operacionId,
 
             hashPropuesta: hashPropuesta
-        );
-    }
-
-    // ==========================================
-    // CREAR DIETA DESDE PLANTILLA EXISTENTE
-    // ==========================================
-
-    internal async Task<ResultadoDieta<DietaDetalleDto>>
-        CrearDesdePlantillaAsync(
-            int nutricionistaId,
-            int pacienteId,
-            string nombre,
-            string? descripcion,
-            PlantillaDietaContenidoDto contenido,
-            CancellationToken cancellationToken = default
-        )
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        if (!await PerteneceAsync(
-            nutricionistaId,
-            pacienteId,
-            cancellationToken))
-        {
-            return NoEncontrado();
-        }
-
-        if (contenido is null
-            || !ValidadorPlantillaDieta.EstructuraValida(contenido))
-        {
-            return Error(
-                "El contenido de la plantilla no es válido."
-            );
-        }
-
-        var error = await ValidarPlantillaAsync(
-            nutricionistaId,
-            contenido,
-            cancellationToken
-        );
-
-        if (error is not null)
-        {
-            return Error(error);
-        }
-
-        return await PersistirAsync(
-            nutricionistaId,
-            pacienteId,
-            nombre,
-            descripcion,
-            DateOnly.FromDateTime(DateTime.UtcNow),
-            null,
-            contenido,
-            validarNuevo: false,
-            cancellationToken: cancellationToken
         );
     }
 
@@ -298,32 +217,6 @@ public sealed class CreadorDietaDesdeContenido
     }
 
     // ==========================================
-    // VALIDAR PLANTILLA EXISTENTE
-    // ==========================================
-
-    private async Task<string?> ValidarPlantillaAsync(
-        int nutricionistaId,
-        PlantillaDietaContenidoDto contenido,
-        CancellationToken cancellationToken
-    )
-    {
-        var error = await _validador.ValidarContenidoAsync(
-            nutricionistaId,
-            contenido,
-            cancellationToken
-        );
-
-        return error
-            ?? ValidadorPlantillaDieta.ValidarCamposContenido(
-                contenido
-            );
-    }
-
-    // ==========================================
-    // PERSISTENCIA TRANSACCIONAL
-    // ==========================================
-
-    // ==========================================
     // PERSISTENCIA TRANSACCIONAL
     // ==========================================
 
@@ -342,8 +235,6 @@ public sealed class CreadorDietaDesdeContenido
             DateOnly? fechaFin,
 
             PlantillaDietaContenidoDto contenido,
-
-            bool validarNuevo,
 
             CancellationToken cancellationToken,
 
@@ -504,23 +395,8 @@ public sealed class CreadorDietaDesdeContenido
                         Contenido = contenido
                     };
 
-                    var error = validarNuevo
-
-                        ? await ValidarNuevoAsync(
-                            nutricionistaId,
-
-                            dto,
-
-                            token
-                        )
-
-                        : await ValidarPlantillaAsync(
-                            nutricionistaId,
-
-                            contenido,
-
-                            token
-                        );
+                    await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId, token);
+                    var error = await ValidarNuevoAsync(nutricionistaId, dto, token);
 
                     if (error is not null)
                     {

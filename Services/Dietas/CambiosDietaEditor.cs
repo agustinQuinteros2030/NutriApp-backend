@@ -75,8 +75,7 @@ internal sealed class CambiosDietaEditor(bool previsualizacion, bool vincularPla
             Errores.Add(new("NombreInvalido", "nombre", "Ingresá un nombre de hasta 150 caracteres."));
         }
 
-        if ((!previsualizacion && dto.FechaInicio.GetValueOrDefault() == default)
-            || (dto.FechaInicio.HasValue && dto.FechaFin < dto.FechaInicio))
+        if (ValidacionEdicionDieta.Vigencia(dto.FechaInicio, dto.FechaFin, previsualizacion) is not null)
         {
             Errores.Add(new("VigenciaInvalida", "fechaInicio", "La dieta requiere una fecha de inicio y una vigencia válida."));
         }
@@ -265,12 +264,12 @@ internal sealed class CambiosDietaEditor(bool previsualizacion, bool vincularPla
         ValidarOrden(dto.Orden, $"{campo}.orden");
         ValidarLongitud(dto.Indicaciones, 1000, $"{campo}.indicaciones");
 
-        if (dto.Cantidad is < 0.01m or > 99999999.99m || decimal.Round(dto.Cantidad, 2) != dto.Cantidad)
+        if (!ValidacionEdicionDieta.CantidadValida(dto.Cantidad, 99999999.99m))
         {
             Errores.Add(new("CantidadInvalida", $"{campo}.cantidad", "Ingresá una cantidad positiva con hasta dos decimales."));
         }
 
-        if (!alimentos.TryGetValue(dto.AlimentoId, out var alimento) || !alimento.Activo || alimento.CantidadBase <= 0)
+        if (!alimentos.TryGetValue(dto.AlimentoId, out var alimento) || !ValidacionEdicionDieta.Disponible(alimento))
         {
             Errores.Add(new("AlimentoNoDisponible", $"{campo}.alimentoId", "El alimento no está disponible."));
             return null;
@@ -357,7 +356,7 @@ internal sealed class CambiosDietaEditor(bool previsualizacion, bool vincularPla
 
     private void ValidarObjetivo(decimal? objetivo, string campo)
     {
-        if (objetivo is decimal valor && (valor is < 0m or > 99999999.99m || decimal.Round(valor, 2) != valor))
+        if (!ValidacionEdicionDieta.ObjetivoValido(objetivo))
         {
             Errores.Add(new("ObjetivoInvalido", campo, "Ingresá un objetivo entre 0 y 99999999,99 con hasta dos decimales."));
         }

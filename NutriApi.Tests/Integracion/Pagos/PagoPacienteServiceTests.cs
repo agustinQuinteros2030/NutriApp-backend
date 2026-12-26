@@ -79,6 +79,10 @@ public class PagoPacienteServiceTests
     // ==========================================
 
     [Theory]
+    [InlineData("FechaOmitida", false)]
+    [InlineData("FechaOmitida", true)]
+    [InlineData("Precision", false)]
+    [InlineData("Precision", true)]
     [InlineData("FechaFutura", false)]
     [InlineData("VencimientoIgual", false)]
     [InlineData("VencimientoAnterior", false)]
@@ -123,6 +127,16 @@ public class PagoPacienteServiceTests
 
         switch (escenario)
         {
+            case "FechaOmitida":
+                dto.FechaPago = default;
+                mensaje = "La fecha de pago es obligatoria.";
+                break;
+
+            case "Precision":
+                dto.Monto = 100.125m;
+                mensaje = "El importe admite hasta dos decimales.";
+                break;
+
             case "FechaFutura":
                 dto.FechaPago = hoy.AddDays(1);
 

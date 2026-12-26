@@ -22,7 +22,8 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
     // AGREGAR ALTERNATIVA
     // ==========================================
 
-    public async Task<ResultadoDieta<AlternativaItemComidaDto>> AgregarInternaAsync(
+    private async Task<ResultadoDieta<AlternativaItemComidaDto>> AgregarInternaAsync(
+        SnapshotNutricionalDieta? captura,
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -33,6 +34,7 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
         AgregarAlternativaItemComidaDto dto
     )
     {
+        await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId);
         var item = await ObtenerItemAsync(
             nutricionistaId,
             pacienteId,
@@ -221,12 +223,23 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
         // VALIDAR CÁLCULO NUTRICIONAL
         // ======================================
 
+        var existente = await _context.AlternativasItemsComidas.FirstOrDefaultAsync(a =>
+            a.ItemOpcionComidaId == itemId && a.AlimentoId == alimentoAlternativo.Id
+        );
+        if (captura is not null)
+        {
+            item = item with { Alimento = captura.Resolver(item.Alimento) };
+            alimentoAlternativo = captura.Resolver(alimentoAlternativo);
+            // El grupo se consultó sin seguimiento. Solo una reactivación conserva su criterio.
+            if (existente is not null && captura.Alternativas.TryGetValue(existente.Id, out var copia)
+                && copia.GrupoEquivalenciaId == grupo.Id)
+            {
+                grupo.Criterio = copia.Criterio;
+                grupo.Nombre = copia.NombreGrupo;
+            }
+        }
         var errorCalculo = ValidarCalculoAutomatico(
-      item.Alimento,
-      alimentoAlternativo,
-      grupo.Criterio,
-      item.Cantidad
-  );
+            item.Alimento, alimentoAlternativo, grupo.Criterio, item.Cantidad);
         if (errorCalculo is not null)
         {
             return Error<AlternativaItemComidaDto>(errorCalculo, TipoErrorDieta.Validacion);
@@ -235,10 +248,6 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
         // ======================================
         // VER DUPLICADO
         // ======================================
-
-        var existente = await _context.AlternativasItemsComidas.FirstOrDefaultAsync(a =>
-            a.ItemOpcionComidaId == itemId && a.AlimentoId == alimentoAlternativo.Id
-        );
 
         /*
          * Existe un índice único:
@@ -326,7 +335,20 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
     // LISTAR ALTERNATIVAS
     // ==========================================
 
-    public async Task<ResultadoDieta<List<AlternativaItemComidaDto>>> ObtenerTodasAsync(
+    public Task<ResultadoDieta<List<AlternativaItemComidaDto>>> ObtenerTodasAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId,
+        int opcionId,
+        int itemId,
+        bool incluirInactivas
+    ) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context,
+            () => ConsultarTodasAsync(nutricionistaId, pacienteId, dietaId, comidaId, seccionId, opcionId, itemId, incluirInactivas));
+
+    private async Task<ResultadoDieta<List<AlternativaItemComidaDto>>> ConsultarTodasAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -354,6 +376,10 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
                 TipoErrorDieta.NoEncontrado
             );
         }
+
+        var captura = await new SnapshotNutricionalDietaService(_context, TimeProvider.System)
+            .ObtenerAsync(nutricionistaId, pacienteId, dietaId);
+        if (captura is not null) item = item with { Alimento = captura.Resolver(item.Alimento) };
 
         var resultado = new List<AlternativaItemComidaDto>();
 
@@ -387,8 +413,11 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             nutricionistaId, itemId, item.AlimentoId, incluirInactivas
         ).ToListAsync();
 
-        foreach (var alternativa in alternativas)
+        foreach (var fila in alternativas)
         {
+            var alternativa = captura is not null && captura.Alternativas.TryGetValue(fila.Id, out var copia)
+                ? fila with { Alimento = captura.Resolver(fila.Alimento), Criterio = copia.Criterio, NombreGrupo = copia.NombreGrupo }
+                : fila;
             if (!Enum.IsDefined(alternativa.Criterio))
             {
                 continue;
@@ -470,7 +499,8 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
     // ACTIVAR / DESACTIVAR
     // ==========================================
 
-    public async Task<ResultadoDieta<bool>> CambiarEstadoInternoAsync(
+    private async Task<ResultadoDieta<bool>> CambiarEstadoInternoAsync(
+        SnapshotNutricionalDieta? captura,
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -482,6 +512,9 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
         bool activa
     )
     {
+        if (activa)
+            await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId);
+
         var item = await ObtenerItemAsync(
             nutricionistaId,
             pacienteId,
@@ -581,11 +614,10 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             }
 
             var errorCalculo = ValidarCalculoAutomatico(
-      item.Alimento,
-      alternativa.Alimento,
-      alternativa.GrupoEquivalencia.Criterio,
-      item.Cantidad
-  );
+                captura?.Resolver(item.Alimento) ?? item.Alimento,
+                captura?.Resolver(alternativa.Alimento) ?? alternativa.Alimento,
+                captura?.Criterio(alternativa.Id, alternativa.GrupoEquivalencia) ?? alternativa.GrupoEquivalencia.Criterio,
+                item.Cantidad);
 
             if (errorCalculo is not null)
             {
@@ -669,6 +701,12 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
             return $"El alimento '{alimentoOrigen.Nombre}' se encuentra inactivo.";
         }
 
+        return ValidarConversion(alimentoOrigen, alimentoDestino, criterio, cantidadOrigen);
+    }
+
+    internal static string? ValidarConversion(
+        Alimento alimentoOrigen, Alimento alimentoDestino, CriterioEquivalencia criterio, decimal cantidadOrigen)
+    {
         if (!Enum.IsDefined(criterio))
         {
             return "El criterio de equivalencia no es válido.";
@@ -727,12 +765,14 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
     AgregarAlternativaItemComidaDto dto
 )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+        return ConcurrenciaDietaPaciente.EjecutarCambioContenidoAsync(
             _context,
             nutricionistaId,
             pacienteId,
+            dietaId,
             "Ítem no encontrado.",
-            () => AgregarInternaAsync(
+            captura => AgregarInternaAsync(
+                captura,
                 nutricionistaId,
                 pacienteId,
                 dietaId,
@@ -757,12 +797,14 @@ public class AlternativaItemComidaService : IAlternativaItemComidaService
         bool activa
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+        return ConcurrenciaDietaPaciente.EjecutarCambioContenidoAsync(
             _context,
             nutricionistaId,
             pacienteId,
+            dietaId,
             "Ítem no encontrado.",
-            () => CambiarEstadoInternoAsync(
+            captura => CambiarEstadoInternoAsync(
+                captura,
                 nutricionistaId,
                 pacienteId,
                 dietaId,

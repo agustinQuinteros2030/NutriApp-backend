@@ -33,4 +33,6 @@ public enum TipoNotificacion
     CompetenciaReprogramada = 15,
 
     CompetenciaCancelada = 16,
+
+    ActivacionDietaCancelada = 17,
 }

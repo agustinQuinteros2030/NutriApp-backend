@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NutriApi.Calculos;
 using NutriApi.DTOs.Equivalencias;
+using NutriApi.Services.Dietas;
 using NutriApi.Utilidades;
 using NutriApp.Data;
 using NutriApp.Models.Alimentos;
@@ -45,16 +46,16 @@ public class EquivalenciaService : IEquivalenciaService
         // ======================================
 
         var existe = await _context.GruposEquivalencias.AnyAsync(g =>
-            g.NutricionistaId == nutricionistaId && EF.Functions.ILike(g.Nombre, nombre)
+            g.NutricionistaId == nutricionistaId && EF.Functions.ILike(g.Nombre, patronNombre, "!")
+        );
+
+        static ResultadoEquivalencia<GrupoEquivalenciaDetalleDto> NombreDuplicado() => ErrorGrupo(
+            "Ya existe un grupo de equivalencias con ese nombre.",
+            TipoErrorEquivalencia.Validacion
         );
 
         if (existe)
-        {
-            return ErrorGrupo(
-                "Ya existe un grupo de equivalencias con ese nombre.",
-                TipoErrorEquivalencia.Validacion
-            );
-        }
+            return NombreDuplicado();
 
         // ======================================
         // CREAR
@@ -77,7 +78,14 @@ public class EquivalenciaService : IEquivalenciaService
 
         _context.GruposEquivalencias.Add(grupo);
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException error) when (UnicidadNombreCatalogo.EsDuplicado(error))
+        {
+            return NombreDuplicado();
+        }
 
         return new ResultadoEquivalencia<GrupoEquivalenciaDetalleDto>
         {
@@ -168,6 +176,23 @@ public class EquivalenciaService : IEquivalenciaService
         EditarGrupoEquivalenciaDto dto
     )
     {
+        if (!_context.Database.IsRelational())
+            return await GuardarEdicionGrupoAsync(nutricionistaId, grupoId, dto);
+
+        return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+            await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId, exclusivo: true);
+            var resultado = await GuardarEdicionGrupoAsync(nutricionistaId, grupoId, dto);
+            if (resultado.Exitoso) await transaccion.CommitAsync();
+            return resultado;
+        });
+    }
+
+    private async Task<ResultadoEquivalencia<GrupoEquivalenciaDetalleDto>> GuardarEdicionGrupoAsync(
+        int nutricionistaId, int grupoId, EditarGrupoEquivalenciaDto dto)
+    {
         var grupo = await _context
             .GruposEquivalencias.Include(g => g.Equivalencias)
                 .ThenInclude(e => e.Alimento)
@@ -200,15 +225,34 @@ public class EquivalenciaService : IEquivalenciaService
         var existe = await _context.GruposEquivalencias.AnyAsync(g =>
             g.NutricionistaId == nutricionistaId
             && g.Id != grupoId
-            && EF.Functions.ILike(g.Nombre, nombre)
+            && EF.Functions.ILike(g.Nombre, patronNombre, "!")
+        );
+
+        static ResultadoEquivalencia<GrupoEquivalenciaDetalleDto> NombreDuplicado() => ErrorGrupo(
+            "Ya existe otro grupo con ese nombre.",
+            TipoErrorEquivalencia.Validacion
         );
 
         if (existe)
+            return NombreDuplicado();
+
+        if (grupo.Criterio != dto.Criterio)
         {
-            return ErrorGrupo(
-                "Ya existe otro grupo con ese nombre.",
-                TipoErrorEquivalencia.Validacion
-            );
+            // También se conservan las alternativas desactivadas para poder reactivarlas.
+            var alimentos = grupo.Equivalencias.ToDictionary(e => e.AlimentoId, e => e.Alimento);
+            await foreach (var referencia in ConsultarConversiones(grupo.Id).AsAsyncEnumerable())
+            {
+                if (referencia.Cantidad <= 0
+                    || !alimentos.TryGetValue(referencia.Origen, out var origen)
+                    || !alimentos.TryGetValue(referencia.Destino, out var destino)
+                    || AlternativaItemComidaService.ValidarConversion(
+                        origen, destino, dto.Criterio, referencia.Cantidad) is not null)
+                {
+                    return ErrorGrupo(
+                        "El nuevo criterio no permite calcular una alternativa existente. Conservá el criterio actual o creá otro grupo.",
+                        TipoErrorEquivalencia.Validacion);
+                }
+            }
         }
 
         // ======================================
@@ -221,7 +265,14 @@ public class EquivalenciaService : IEquivalenciaService
 
         grupo.Criterio = dto.Criterio;
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException error) when (UnicidadNombreCatalogo.EsDuplicado(error))
+        {
+            return NombreDuplicado();
+        }
 
         return new ResultadoEquivalencia<GrupoEquivalenciaDetalleDto>
         {
@@ -232,6 +283,15 @@ public class EquivalenciaService : IEquivalenciaService
             Datos = MapearGrupo(grupo),
         };
     }
+
+    internal sealed record ConversionGrupo(int Origen, int Destino, decimal Cantidad);
+
+    // Para cada par basta comprobar la cantidad menor, que es la más susceptible de redondearse a cero.
+    internal IQueryable<ConversionGrupo> ConsultarConversiones(int grupoId) =>
+        _context.AlternativasItemsComidas
+            .Where(a => a.GrupoEquivalenciaId == grupoId)
+            .GroupBy(a => new { Origen = a.ItemOpcionComida.AlimentoId, Destino = a.AlimentoId })
+            .Select(g => new ConversionGrupo(g.Key.Origen, g.Key.Destino, g.Min(a => a.ItemOpcionComida.Cantidad)));
 
     // ==========================================
     // ACTIVAR / DESACTIVAR GRUPO

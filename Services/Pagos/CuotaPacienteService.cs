@@ -591,19 +591,15 @@ public class CuotaPacienteService : ICuotaPacienteService
             return "El importe del pago no es válido.";
         }
 
-        if (decimal.Round(dto.Monto, 2) != dto.Monto)
+        if (!ValidacionPago.TienePrecisionValida(dto.Monto))
         {
             return "El importe admite hasta dos decimales.";
         }
 
-        if (dto.FechaPago == default)
+        var errorFecha = ValidacionPago.Fecha(dto.FechaPago, hoy);
+        if (errorFecha is not null)
         {
-            return "La fecha de pago es obligatoria.";
-        }
-
-        if (dto.FechaPago > hoy)
-        {
-            return "La fecha de pago no puede ser futura.";
+            return errorFecha;
         }
 
         if (dto.MetodoPago?.Trim().Length > 100)
@@ -789,7 +785,7 @@ public class CuotaPacienteService : ICuotaPacienteService
             return "El monto de la cuota no es válido.";
         }
 
-        if (decimal.Round(dto.Monto, 2) != dto.Monto)
+        if (!ValidacionPago.TienePrecisionValida(dto.Monto))
         {
             return "El monto admite hasta dos decimales.";
         }

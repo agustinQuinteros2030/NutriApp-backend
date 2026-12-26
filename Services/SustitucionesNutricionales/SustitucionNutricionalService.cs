@@ -22,13 +22,23 @@ public class SustitucionNutricionalService : ISustitucionNutricionalService
     // SIMULAR SUSTITUCIONES NUTRICIONALES
     // ==========================================
 
-    public async Task<ResultadoDieta<SimulacionSustitucionesDto>>
+    public Task<ResultadoDieta<SimulacionSustitucionesDto>>
         SimularAsync(
             int nutricionistaId,
             int pacienteId,
             int dietaId,
             int comidaId,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context,
+            () => ConsultarSimularAsync(nutricionistaId, pacienteId, dietaId, comidaId, cancellationToken), cancellationToken);
+
+    private async Task<ResultadoDieta<SimulacionSustitucionesDto>>
+        ConsultarSimularAsync(
+            int nutricionistaId,
+            int pacienteId,
+            int dietaId,
+            int comidaId,
+            CancellationToken cancellationToken)
     {
         // ==========================================
         // 1. OBTENER COMIDA Y VALIDAR PERTENENCIA
@@ -127,13 +137,19 @@ public class SustitucionNutricionalService : ISustitucionNutricionalService
         // 4. CONSTRUIR CANDIDATOS
         // ==========================================
 
+        var captura = await new SnapshotNutricionalDietaService(_context, TimeProvider.System)
+            .ObtenerAsync(nutricionistaId, pacienteId, dietaId, cancellationToken);
+        if (captura is not null)
+            foreach (var item in items.Values)
+                item.Alimento = captura.Resolver(item.Alimento);
+
         var candidatos = alternativas
             .Where(a => items.ContainsKey(a.ItemOpcionComidaId))
             .Select(a => new CandidatoSustitucion(
                 items[a.ItemOpcionComidaId],
-                a.Alimento,
+                captura?.Resolver(a.Alimento) ?? a.Alimento,
                 a.GrupoEquivalenciaId,
-                a.GrupoEquivalencia.Criterio
+                captura?.Criterio(a.Id, a.GrupoEquivalencia) ?? a.GrupoEquivalencia.Criterio
             ))
             .ToList();
 

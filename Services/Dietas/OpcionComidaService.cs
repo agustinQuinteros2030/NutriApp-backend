@@ -105,7 +105,17 @@ public class OpcionComidaService : IOpcionComidaService
     // LISTAR OPCIONES
     // ==========================================
 
-    public async Task<ResultadoDieta<List<OpcionSeccionComidaDto>>> ObtenerOpcionesAsync(
+    public Task<ResultadoDieta<List<OpcionSeccionComidaDto>>> ObtenerOpcionesAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId
+    ) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context,
+            () => ConsultarOpcionesAsync(nutricionistaId, pacienteId, dietaId, comidaId, seccionId));
+
+    private async Task<ResultadoDieta<List<OpcionSeccionComidaDto>>> ConsultarOpcionesAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -136,7 +146,9 @@ public class OpcionComidaService : IOpcionComidaService
             .OrderBy(o => o.Orden)
             .ThenBy(o => o.Id);
 
-        var opciones = await ProyectarOpciones(consulta).ToListAsync();
+        var captura = await new SnapshotNutricionalDietaService(_context, TimeProvider.System)
+            .ObtenerAsync(nutricionistaId, pacienteId, dietaId);
+        var opciones = await ProyectarOpciones(consulta, captura).ToListAsync();
 
         return new ResultadoDieta<List<OpcionSeccionComidaDto>>
         {
@@ -152,7 +164,18 @@ public class OpcionComidaService : IOpcionComidaService
     // DETALLE OPCIÓN
     // ==========================================
 
-    public async Task<ResultadoDieta<OpcionSeccionComidaDto>> ObtenerOpcionAsync(
+    public Task<ResultadoDieta<OpcionSeccionComidaDto>> ObtenerOpcionAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        int seccionId,
+        int opcionId
+    ) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context,
+            () => ConsultarOpcionAsync(nutricionistaId, pacienteId, dietaId, comidaId, seccionId, opcionId));
+
+    private async Task<ResultadoDieta<OpcionSeccionComidaDto>> ConsultarOpcionAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -171,7 +194,9 @@ public class OpcionComidaService : IOpcionComidaService
                 && o.SeccionComida.Comida.Dieta.Paciente.NutricionistaId == nutricionistaId
             );
 
-        var opcion = await ProyectarOpciones(consulta).FirstOrDefaultAsync();
+        var captura = await new SnapshotNutricionalDietaService(_context, TimeProvider.System)
+            .ObtenerAsync(nutricionistaId, pacienteId, dietaId, permitirDietaAusente: true);
+        var opcion = await ProyectarOpciones(consulta, captura).FirstOrDefaultAsync();
 
         if (opcion is null)
         {
@@ -268,20 +293,56 @@ public class OpcionComidaService : IOpcionComidaService
 
         await _context.SaveChangesAsync();
 
-        var items = opcion
-            .Items.OrderBy(i => i.Orden)
-            .ThenBy(i => i.Id)
-            .Select(i => MapearItem(i))
-            .ToList();
+        var captura = await new SnapshotNutricionalDietaService(_context, TimeProvider.System)
+            .ObtenerAsync(nutricionistaId, pacienteId, dietaId);
+        OpcionSeccionComidaDto Detalle() => MapearOpcion(opcion, opcion.Items
+            .OrderBy(i => i.Orden).ThenBy(i => i.Id).Select(i => MapearItem(i)).ToList());
 
         return new ResultadoDieta<OpcionSeccionComidaDto>
         {
             Exitoso = true,
 
-            Datos = MapearOpcion(opcion, items),
+            Datos = captura is null ? Detalle() : captura.Proyectar(opcion.Items, Detalle),
 
             TipoError = TipoErrorDieta.Ninguno,
         };
+    }
+
+    private async Task<(Alimento? Alimento, string? Error)> ValidarItemAsync(
+        int nutricionistaId,
+        int alimentoId,
+        decimal cantidad,
+        UnidadMedida unidad,
+        EstadoDieta estado
+    )
+    {
+        if (estado == EstadoDieta.Archivada)
+            return (null, "No se puede modificar una dieta archivada.");
+
+        if (!Enum.IsDefined(unidad))
+            return (null, "La unidad de medida no es válida.");
+
+        if (!ValidacionEdicionDieta.CantidadValida(cantidad, 999999m))
+            return (null, "La cantidad del ítem no es válida.");
+
+        // Mantener la unidad validada hasta confirmar el ítem, incluso en borradores.
+        await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId);
+
+        var alimento = await _context.Alimentos.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == alimentoId && a.NutricionistaId == nutricionistaId);
+
+        if (alimento is null)
+            return (null, "Alimento no encontrado.");
+
+        if (!ValidacionEdicionDieta.Disponible(alimento))
+            return (null, alimento.Activo
+                ? "El alimento tiene una cantidad o unidad base inválida."
+                : "No se puede utilizar un alimento inactivo.");
+
+        if (unidad != alimento.UnidadBase)
+            return (null, $"La unidad del ítem debe ser '{alimento.UnidadBase}' para el alimento '{alimento.Nombre}'.");
+
+        return (alimento, null);
     }
 
     // ==========================================
@@ -289,6 +350,7 @@ public class OpcionComidaService : IOpcionComidaService
     // ==========================================
 
     private async Task<ResultadoDieta<ItemOpcionComidaDto>> CrearItemInternoAsync(
+        SnapshotNutricionalDieta? captura,
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -317,65 +379,12 @@ public class OpcionComidaService : IOpcionComidaService
             return Error<ItemOpcionComidaDto>("Opción no encontrada.", TipoErrorDieta.NoEncontrado);
         }
 
-        if (opcion.SeccionComida.Comida.Dieta.Estado == EstadoDieta.Archivada)
-        {
-            return Error<ItemOpcionComidaDto>(
-                "No se puede modificar una dieta archivada.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        if (!Enum.IsDefined(dto.UnidadMedida))
-        {
-            return Error<ItemOpcionComidaDto>(
-                "La unidad de medida no es válida.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        if (dto.Cantidad < 0.01m || dto.Cantidad > 999999m)
-        {
-            return Error<ItemOpcionComidaDto>(
-                "La cantidad del ítem no es válida.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        /*
-         * El alimento debe pertenecer
-         * al nutricionista autenticado.
-         */
-
-        var alimento = await _context
-            .Alimentos.AsNoTracking()
-            .FirstOrDefaultAsync(a =>
-                a.Id == dto.AlimentoId && a.NutricionistaId == nutricionistaId
-            );
-
+        var (alimento, error) = await ValidarItemAsync(
+            nutricionistaId, dto.AlimentoId, dto.Cantidad, dto.UnidadMedida,
+            opcion.SeccionComida.Comida.Dieta.Estado
+        );
         if (alimento is null)
-        {
-            return Error<ItemOpcionComidaDto>("Alimento no encontrado.", TipoErrorDieta.Validacion);
-        }
-
-        if (!alimento.Activo)
-        {
-            return Error<ItemOpcionComidaDto>(
-                "No se puede utilizar un alimento inactivo.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        // ======================================
-        // VALIDAR UNIDAD BASE DEL ALIMENTO
-        // ======================================
-
-        if (dto.UnidadMedida != alimento.UnidadBase)
-        {
-            return Error<ItemOpcionComidaDto>(
-                $"La unidad del ítem debe ser '{alimento.UnidadBase}' para el alimento '{alimento.Nombre}'.",
-                TipoErrorDieta.Validacion
-            );
-        }
+            return Error<ItemOpcionComidaDto>(error!, TipoErrorDieta.Validacion);
 
         var item = new ItemOpcionComida
         {
@@ -400,7 +409,7 @@ public class OpcionComidaService : IOpcionComidaService
         {
             Exitoso = true,
 
-            Datos = MapearItem(item, alimento),
+            Datos = MapearItem(item, captura?.Resolver(alimento) ?? alimento),
 
             TipoError = TipoErrorDieta.Ninguno,
         };
@@ -410,6 +419,7 @@ public class OpcionComidaService : IOpcionComidaService
     // EDITAR ITEM
     // ==========================================
     private async Task<ResultadoDieta<ItemOpcionComidaDto>> EditarItemInternoAsync(
+        SnapshotNutricionalDieta? captura,
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -443,60 +453,12 @@ public class OpcionComidaService : IOpcionComidaService
             return Error<ItemOpcionComidaDto>("Ítem no encontrado.", TipoErrorDieta.NoEncontrado);
         }
 
-        if (item.OpcionSeccionComida.SeccionComida.Comida.Dieta.Estado == EstadoDieta.Archivada)
-        {
-            return Error<ItemOpcionComidaDto>(
-                "No se puede modificar una dieta archivada.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        if (!Enum.IsDefined(dto.UnidadMedida))
-        {
-            return Error<ItemOpcionComidaDto>(
-                "La unidad de medida no es válida.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        if (dto.Cantidad < 0.01m || dto.Cantidad > 999999m)
-        {
-            return Error<ItemOpcionComidaDto>(
-                "La cantidad del ítem no es válida.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        var alimento = await _context
-            .Alimentos.AsNoTracking()
-            .FirstOrDefaultAsync(a =>
-                a.Id == dto.AlimentoId && a.NutricionistaId == nutricionistaId
-            );
-
+        var (alimento, error) = await ValidarItemAsync(
+            nutricionistaId, dto.AlimentoId, dto.Cantidad, dto.UnidadMedida,
+            item.OpcionSeccionComida.SeccionComida.Comida.Dieta.Estado
+        );
         if (alimento is null)
-        {
-            return Error<ItemOpcionComidaDto>("Alimento no encontrado.", TipoErrorDieta.Validacion);
-        }
-
-        if (!alimento.Activo)
-        {
-            return Error<ItemOpcionComidaDto>(
-                "No se puede utilizar un alimento inactivo.",
-                TipoErrorDieta.Validacion
-            );
-        }
-
-        // ======================================
-        // VALIDAR UNIDAD BASE DEL ALIMENTO
-        // ======================================
-
-        if (dto.UnidadMedida != alimento.UnidadBase)
-        {
-            return Error<ItemOpcionComidaDto>(
-                $"La unidad del ítem debe ser '{alimento.UnidadBase}' para el alimento '{alimento.Nombre}'.",
-                TipoErrorDieta.Validacion
-            );
-        }
+            return Error<ItemOpcionComidaDto>(error!, TipoErrorDieta.Validacion);
 
         item.AlimentoId = alimento.Id;
 
@@ -514,7 +476,7 @@ public class OpcionComidaService : IOpcionComidaService
         {
             Exitoso = true,
 
-            Datos = MapearItem(item, alimento),
+            Datos = MapearItem(item, captura?.Resolver(alimento) ?? alimento),
 
             TipoError = TipoErrorDieta.Ninguno,
         };
@@ -557,6 +519,12 @@ public class OpcionComidaService : IOpcionComidaService
                 "No se puede modificar una dieta archivada.",
                 TipoErrorDieta.Validacion
             );
+        }
+
+        if (await ContenidoDietaActiva.QuedariaVaciaAsync(
+            _context, nutricionistaId, opcion.SeccionComida.Comida.Dieta, i => i.OpcionSeccionComidaId != opcionId))
+        {
+            return Error<bool>(ContenidoDietaActiva.Mensaje, TipoErrorDieta.Validacion);
         }
 
         _context.OpcionesSeccionesComidas.Remove(opcion);
@@ -614,6 +582,12 @@ public class OpcionComidaService : IOpcionComidaService
             );
         }
 
+        if (await ContenidoDietaActiva.QuedariaVaciaAsync(
+            _context, nutricionistaId, item.OpcionSeccionComida.SeccionComida.Comida.Dieta, i => i.Id != itemId))
+        {
+            return Error<bool>(ContenidoDietaActiva.Mensaje, TipoErrorDieta.Validacion);
+        }
+
         _context.ItemsOpcionesComidas.Remove(item);
 
         await _context.SaveChangesAsync();
@@ -658,7 +632,7 @@ public class OpcionComidaService : IOpcionComidaService
     private sealed record ItemLectura(ItemOpcionComida Item, Alimento Alimento, int AlternativasActivas);
 
     internal static IQueryable<OpcionSeccionComidaDto> ProyectarOpciones(
-        IQueryable<OpcionSeccionComida> consulta
+        IQueryable<OpcionSeccionComida> consulta, SnapshotNutricionalDieta? captura = null
     )
     {
         return consulta.AsNoTracking().AsSingleQuery()
@@ -667,20 +641,20 @@ public class OpcionComidaService : IOpcionComidaService
                 o.Items.OrderBy(i => i.Orden)
                     .ThenBy(i => i.Id)
                     .Select(i => new ItemLectura(i, i.Alimento, i.Alternativas.Count(a => a.Activa)))
-                    .ToList()
+                    .ToList(), captura
             ));
     }
 
     private static OpcionSeccionComidaDto MapearLectura(
         OpcionSeccionComida opcion,
-        List<ItemLectura> filas
+        List<ItemLectura> filas, SnapshotNutricionalDieta? captura
     )
     {
         // La calculadora de totales usa los alimentos de los ítems sin seguimiento.
         var items = new List<ItemOpcionComidaDto>(filas.Count);
         foreach (var fila in filas)
         {
-            fila.Item.Alimento = fila.Alimento;
+            fila.Item.Alimento = captura?.Resolver(fila.Alimento) ?? fila.Alimento;
             opcion.Items.Add(fila.Item);
             items.Add(MapearItem(fila.Item, alternativasActivas: fila.AlternativasActivas));
         }
@@ -785,7 +759,8 @@ public class OpcionComidaService : IOpcionComidaService
          * 350 * 2 = 700
          */
 
-        if (unidadMedida != alimento.UnidadBase)
+        if (cantidad <= 0 || alimento.CantidadBase <= 0 || !Enum.IsDefined(unidadMedida)
+            || unidadMedida != alimento.UnidadBase)
         {
             return null;
         }
@@ -888,12 +863,13 @@ public class OpcionComidaService : IOpcionComidaService
         int opcionId
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+        return ConcurrenciaDietaPaciente.EjecutarCambioContenidoAsync(
             _context,
             nutricionistaId,
             pacienteId,
+            dietaId,
             "Opción no encontrada.",
-            () => EliminarOpcionInternaAsync(
+            _ => EliminarOpcionInternaAsync(
                 nutricionistaId,
                 pacienteId,
                 dietaId,
@@ -914,12 +890,14 @@ public class OpcionComidaService : IOpcionComidaService
         CrearItemOpcionComidaDto dto
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+        return ConcurrenciaDietaPaciente.EjecutarCambioContenidoAsync(
             _context,
             nutricionistaId,
             pacienteId,
+            dietaId,
             "Opción no encontrada.",
-            () => CrearItemInternoAsync(
+            captura => CrearItemInternoAsync(
+                captura,
                 nutricionistaId,
                 pacienteId,
                 dietaId,
@@ -942,12 +920,14 @@ public class OpcionComidaService : IOpcionComidaService
         EditarItemOpcionComidaDto dto
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+        return ConcurrenciaDietaPaciente.EjecutarCambioContenidoAsync(
             _context,
             nutricionistaId,
             pacienteId,
+            dietaId,
             "Ítem no encontrado.",
-            () => EditarItemInternoAsync(
+            captura => EditarItemInternoAsync(
+                captura,
                 nutricionistaId,
                 pacienteId,
                 dietaId,
@@ -970,12 +950,13 @@ public class OpcionComidaService : IOpcionComidaService
         int itemId
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+        return ConcurrenciaDietaPaciente.EjecutarCambioContenidoAsync(
             _context,
             nutricionistaId,
             pacienteId,
+            dietaId,
             "Ítem no encontrado.",
-            () => EliminarItemInternoAsync(
+            _ => EliminarItemInternoAsync(
                 nutricionistaId,
                 pacienteId,
                 dietaId,

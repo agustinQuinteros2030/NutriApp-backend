@@ -18,6 +18,9 @@ public class Dieta
 
     public int Version { get; set; } = 1;
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? VersionSnapshotNutricional { get; set; }
+
     public DateOnly FechaInicio { get; set; }
 
     public DateOnly? FechaFin { get; set; }

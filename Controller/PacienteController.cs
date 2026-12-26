@@ -145,16 +145,27 @@ public class PacientesController : ControllerBase
     // DESACTIVAR
     // ========================================
 
+    [HttpGet("{id:int}/impacto-desactivacion")]
+    public async Task<IActionResult> ObtenerImpactoDesactivacion(int id)
+    {
+        var resultado = await _pacienteService.ObtenerImpactoDesactivacionAsync(
+            ObtenerUsuarioIdActual(), id, HttpContext.RequestAborted);
+        return ConvertirResultado(resultado);
+    }
+
     [HttpPatch("{id:int}/desactivar")]
     public async Task<IActionResult> Desactivar(
-        int id)
+        int id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+        DesactivarPacienteDto? dto = null)
     {
         var resultado =
             await _pacienteService
                 .CambiarEstadoAsync(
                     ObtenerUsuarioIdActual(),
                     id,
-                    false
+                    false,
+                    dto?.CancelarTurnosFuturos ?? false
                 );
 
 
@@ -197,6 +208,7 @@ public class PacientesController : ControllerBase
 
         return resultado.TipoError switch
         {
+            TipoErrorPaciente.Conflicto => Conflict(new { mensaje = resultado.Error }),
             TipoErrorPaciente.Validacion =>
                 BadRequest(new
                 {

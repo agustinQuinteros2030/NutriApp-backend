@@ -31,6 +31,35 @@ dotnet ef database update 20261218201132_AgregarPlanificacionNutricionalDieta --
 
 El backend anterior puede ejecutarse con los dos índices presentes. Para revertir la aplicación, restaurá el artefacto anterior y verificá el servicio antes de decidir si corresponde eliminar los índices.
 
+## Configuración de Render · Fase 64.15
+
+La [plantilla de prueba](render.yaml) define un servicio Docker en la rama `refactor/modulo-dietas`. Para crear un servicio nuevo, una vez publicada la plantilla, seleccionar esa rama y la ruta `Documentacion/render.yaml` al crear el [Blueprint](https://render.com/docs/blueprint-spec). Revisar nombre, región cercana a PostgreSQL y plan antes de confirmar. Crear el Blueprint inicia el primer despliegue aunque los despliegues automáticos posteriores estén desactivados. Si ya existe el servicio, comparar y ajustar su configuración en el panel para evitar duplicarlo.
+
+Usar una base de prueba con esquema actualizado, cuentas sintéticas y un remitente verificado. El arranque inicializa roles y ejecuta procesos de fondo. El [plan gratuito](https://render.com/docs/free) puede suspenderse después de 15 minutos sin tráfico entrante. Durante la suspensión no se procesan tareas programadas y al recrear el contenedor pueden perderse las claves.
+
+Completar los campos `sync: false` en Render. Para un servicio existente, conservar las credenciales vigentes y configurar los nuevos campos manualmente. Nunca guardar valores privados en el YAML.
+
+| Variable | Valor esperado |
+|---|---|
+| `ConnectionStrings__DefaultConnection` | Cadena Npgsql del entorno correcto con TLS y validación del certificado. Verificar acceso desde Render. El backend limita el pool a cinco conexiones por instancia. |
+| `Jwt__Key` | Secreto Base64 estable de al menos 32 bytes decodificados. Usar claves distintas por entorno. Revisar también emisor y audiencia antes de admitir sesiones. |
+| `Aplicacion__FrontendUrl` y `Cors__AllowedOrigins__0` | El mismo origen HTTPS exacto, sin ruta, barra final ni localhost. Agregar otros orígenes autorizados con índices consecutivos. |
+| `Email__ApiKey` y `Email__FromEmail` | Credencial de Brevo y remitente verificado. El correo queda habilitado. Mantener los avisos de cuotas según la decisión operativa del entorno. |
+| `InteligenciaArtificial__ApiKey` | Credencial de Groq para ambos módulos bajo demanda. |
+
+Para producción con persistencia, elegir un plan de pago de una instancia y agregar al servicio, al mismo nivel que `envVars`, el siguiente bloque antes de sincronizar.
+
+```yaml
+    disk:
+      name: thresh-keys
+      mountPath: /var/data
+      sizeGB: 1
+```
+
+Preparar el archivo secreto y las dos variables de Data Protection de la sección de enlaces antes de emitir enlaces reales. Verificar permisos del usuario del contenedor. Confirmar un respaldo y la versión del esquema antes de apuntar a la base definitiva.
+
+Para cerrar HTTP-01, confirmar la cadena de entrada real con Render. Configurar `ProxyRender__ProxiesConfiables__0` y siguientes solo con IP o redes verificadas, y `ProxyRender__LimiteSaltos` con el número comprobado de saltos (1 a 8). Dejar ausente `ASPNETCORE_FORWARDEDHEADERS_ENABLED`. Hasta confirmar la cadena, omitir toda la sección de proxies y considerar que los límites por IP pueden agrupar a distintos clientes.
+
 ## Comprobaciones en Render
 
 - Configurar la ruta de vida en `/health/live`. Una solicitud GET por HTTPS debe devolver 200, texto `Healthy` y directiva `no-store`. No informa versiones ni datos de infraestructura. No comprueba PostgreSQL, correo ni IA.

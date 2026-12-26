@@ -16,7 +16,7 @@ public class CrearPagoPacienteDto
         ParseLimitsInInvariantCulture = true,
         ConvertValueInInvariantCulture = true,
         ErrorMessage =
-            "El monto debe ser mayor a cero."
+            "El monto mínimo es 0,01 y el máximo es 999.999.999.999."
     )]
     public decimal? Monto { get; set; }
 

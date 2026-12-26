@@ -2,7 +2,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NutriApi.DTOs.PlantillasDietas;
-using NutriApi.Services.Dietas;
 using NutriApi.Services.PlantillasDietas;
 
 namespace NutriApi.Controllers;
@@ -33,7 +32,7 @@ public class PlantillasDietaController : ControllerBase
 
         if (!resultado.Exitoso)
         {
-            return ConvertirResultado(resultado);
+            return this.ResponderConMensaje(resultado);
         }
 
         return CreatedAtAction(
@@ -59,7 +58,7 @@ public class PlantillasDietaController : ControllerBase
             dto
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
 
@@ -75,7 +74,7 @@ public class PlantillasDietaController : ControllerBase
 
         if (!resultado.Exitoso)
         {
-            return ConvertirResultado(resultado);
+            return this.ResponderConMensaje(resultado);
         }
 
         return CreatedAtAction(
@@ -105,7 +104,7 @@ public class PlantillasDietaController : ControllerBase
             dto
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -117,7 +116,7 @@ public class PlantillasDietaController : ControllerBase
     {
         var resultado = await _plantillaService.ObtenerTodasAsync(ObtenerUsuarioIdActual());
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -132,7 +131,7 @@ public class PlantillasDietaController : ControllerBase
             plantillaId
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -148,7 +147,7 @@ public class PlantillasDietaController : ControllerBase
             pacienteId
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
 
@@ -165,7 +164,7 @@ public class PlantillasDietaController : ControllerBase
             plantillaId
         );
 
-        return ConvertirResultado(resultado);
+        return this.ResponderConMensaje(resultado);
     }
 
     // ==========================================
@@ -182,29 +181,5 @@ public class PlantillasDietaController : ControllerBase
         }
 
         return id;
-    }
-
-    // ==========================================
-    // RESULTADO
-    // ==========================================
-
-    private IActionResult ConvertirResultado<T>(ResultadoDieta<T> resultado)
-    {
-        if (resultado.Exitoso)
-        {
-            return Ok(resultado.Datos);
-        }
-
-        return resultado.TipoError switch
-        {
-            TipoErrorDieta.Validacion => BadRequest(new { mensaje = resultado.Error }),
-
-            TipoErrorDieta.NoEncontrado => NotFound(new { mensaje = resultado.Error }),
-
-            _ => StatusCode(
-                StatusCodes.Status500InternalServerError,
-                new { mensaje = "Ocurrió un error interno." }
-            ),
-        };
     }
 }

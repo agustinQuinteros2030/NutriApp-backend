@@ -1,7 +1,9 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NutriApi.DTOs.Alimentos;
+using NutriApi.Services.Dietas;
 using NutriApi.Utilidades;
 using NutriApp.Data;
+using NutriApp.Enums;
 using NutriApp.Models.Alimentos;
 
 namespace NutriApi.Services.Alimentos;
@@ -52,24 +54,28 @@ public class AlimentoService : IAlimentoService
             };
         }
 
+        if (ValidarComposicion(dto.CantidadBase, dto.UnidadBase, dto.Calorias, dto.Proteinas,
+            dto.Carbohidratos, dto.Grasas) is { } errorComposicion)
+            return errorComposicion;
+
         var nombre = dto.Nombre.Trim();
         var patronNombre = PatronesBusqueda.Escapar(nombre);
 
         var existe = await _context.Alimentos.AnyAsync(a =>
-            a.NutricionistaId == nutricionistaId && EF.Functions.ILike(a.Nombre, nombre)
+            a.NutricionistaId == nutricionistaId && EF.Functions.ILike(a.Nombre, patronNombre, "!")
         );
 
-        if (existe)
+        static ResultadoAlimento<AlimentoDetalleDto> NombreDuplicado() => new ResultadoAlimento<AlimentoDetalleDto>
         {
-            return new ResultadoAlimento<AlimentoDetalleDto>
-            {
-                Exitoso = false,
+            Exitoso = false,
 
-                Error = "Ya existe un alimento con ese nombre.",
+            Error = "Ya existe un alimento con ese nombre.",
 
-                TipoError = TipoErrorAlimento.Validacion,
-            };
-        }
+            TipoError = TipoErrorAlimento.Validacion,
+        };
+
+        if (existe)
+            return NombreDuplicado();
 
         var alimento = new Alimento
         {
@@ -98,7 +104,14 @@ public class AlimentoService : IAlimentoService
 
         _context.Alimentos.Add(alimento);
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException error) when (UnicidadNombreCatalogo.EsDuplicado(error))
+        {
+            return NombreDuplicado();
+        }
 
         return new ResultadoAlimento<AlimentoDetalleDto>
         {
@@ -265,6 +278,23 @@ public class AlimentoService : IAlimentoService
         EditarAlimentoDto dto
     )
     {
+        if (!_context.Database.IsRelational())
+            return await GuardarEdicionAsync(nutricionistaId, alimentoId, dto);
+
+        return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+            await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId, exclusivo: true);
+            var resultado = await GuardarEdicionAsync(nutricionistaId, alimentoId, dto);
+            if (resultado.Exitoso) await transaccion.CommitAsync();
+            return resultado;
+        });
+    }
+
+    private async Task<ResultadoAlimento<AlimentoDetalleDto>> GuardarEdicionAsync(
+        int nutricionistaId, int alimentoId, EditarAlimentoDto dto)
+    {
         var alimento = await _context.Alimentos.Include(a => a.GrupoNutricional)
             .FirstOrDefaultAsync(a => a.Id == alimentoId && a.NutricionistaId == nutricionistaId);
 
@@ -301,23 +331,39 @@ public class AlimentoService : IAlimentoService
             };
         }
 
+        if (ValidarComposicion(dto.CantidadBase, dto.UnidadBase, dto.Calorias, dto.Proteinas,
+            dto.Carbohidratos, dto.Grasas) is { } errorComposicion)
+            return errorComposicion;
+
         var nombre = dto.Nombre.Trim();
         var patronNombre = PatronesBusqueda.Escapar(nombre);
 
         var existeOtro = await _context.Alimentos.AnyAsync(a =>
             a.NutricionistaId == nutricionistaId
             && a.Id != alimentoId
-            && EF.Functions.ILike(a.Nombre, nombre)
+            && EF.Functions.ILike(a.Nombre, patronNombre, "!")
         );
 
+        static ResultadoAlimento<AlimentoDetalleDto> NombreDuplicado() => new ResultadoAlimento<AlimentoDetalleDto>
+        {
+            Exitoso = false,
+
+            Error = "Ya existe otro alimento con ese nombre.",
+
+            TipoError = TipoErrorAlimento.Validacion,
+        };
+
         if (existeOtro)
+            return NombreDuplicado();
+
+        if (alimento.UnidadBase != dto.UnidadBase
+            && await _context.ItemsOpcionesComidas.AnyAsync(i =>
+                i.AlimentoId == alimentoId && i.UnidadMedida != dto.UnidadBase))
         {
             return new ResultadoAlimento<AlimentoDetalleDto>
             {
                 Exitoso = false,
-
-                Error = "Ya existe otro alimento con ese nombre.",
-
+                Error = "Hay dietas que usan este alimento con otra unidad. Para usar la nueva unidad, creá otro alimento.",
                 TipoError = TipoErrorAlimento.Validacion,
             };
         }
@@ -340,7 +386,14 @@ public class AlimentoService : IAlimentoService
 
         alimento.FechaActualizacion = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException error) when (UnicidadNombreCatalogo.EsDuplicado(error))
+        {
+            return NombreDuplicado();
+        }
 
         return new ResultadoAlimento<AlimentoDetalleDto>
         {
@@ -362,6 +415,22 @@ public class AlimentoService : IAlimentoService
         bool activo
     )
     {
+        if (activo || !_context.Database.IsRelational())
+            return await GuardarEstadoAsync(nutricionistaId, alimentoId, activo);
+
+        return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+            await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId, exclusivo: true);
+            var resultado = await GuardarEstadoAsync(nutricionistaId, alimentoId, false);
+            if (resultado.Exitoso) await transaccion.CommitAsync();
+            return resultado;
+        });
+    }
+
+    private async Task<ResultadoAlimento<bool>> GuardarEstadoAsync(int nutricionistaId, int alimentoId, bool activo)
+    {
         var alimento = await _context.Alimentos.FirstOrDefaultAsync(a =>
             a.Id == alimentoId && a.NutricionistaId == nutricionistaId
         );
@@ -375,6 +444,17 @@ public class AlimentoService : IAlimentoService
                 Error = "Alimento no encontrado.",
 
                 TipoError = TipoErrorAlimento.NoEncontrado,
+            };
+        }
+
+        if (!activo && alimento.Activo
+            && await ContenidoDietaActiva.UltimosItemsDelCatalogo(_context, nutricionistaId, alimentoId).AnyAsync())
+        {
+            return new ResultadoAlimento<bool>
+            {
+                Exitoso = false,
+                Error = ContenidoDietaActiva.Mensaje,
+                TipoError = TipoErrorAlimento.Validacion
             };
         }
 
@@ -397,6 +477,42 @@ public class AlimentoService : IAlimentoService
     // =========================================
     // HELPERS
     // =========================================
+
+    private static ResultadoAlimento<AlimentoDetalleDto>? ValidarComposicion(
+        decimal cantidad, UnidadMedida unidad, decimal? calorias, decimal? proteinas,
+        decimal? carbohidratos, decimal? grasas)
+    {
+        string? error = cantidad switch
+        {
+            < 0.01m or > 999999m => "La cantidad base debe estar entre 0,01 y 999999.",
+            _ when decimal.Round(cantidad, 2) != cantidad => "La cantidad base admite hasta dos decimales.",
+            _ when !Enum.IsDefined(unidad) => "Seleccioná gramos, mililitros, unidad o porción.",
+            _ => null
+        };
+
+        error ??= ValidarNutriente(calorias, "Calorías")
+            ?? ValidarNutriente(proteinas, "Proteínas")
+            ?? ValidarNutriente(carbohidratos, "Carbohidratos")
+            ?? ValidarNutriente(grasas, "Grasas");
+
+        return error is null ? null : new ResultadoAlimento<AlimentoDetalleDto>
+        {
+            Exitoso = false,
+            Error = error,
+            TipoError = TipoErrorAlimento.Validacion
+        };
+    }
+
+    private static string? ValidarNutriente(decimal? valor, string nombre)
+    {
+        if (valor is null) return null;
+        if (valor is < 0m or > 999999m)
+            return $"{nombre}: ingresá un valor entre 0 y 999999.";
+
+        return decimal.Round(valor.Value, 2) == valor.Value
+            ? null
+            : $"{nombre}: ingresá un valor con hasta dos decimales.";
+    }
 
     private static AlimentoDetalleDto MapearDetalle(Alimento alimento, string categoria)
     {

@@ -59,6 +59,8 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
     // =========================
 
     public DbSet<Dieta> Dietas { get; set; }
+    public DbSet<DietaAlimentoSnapshot> DietasAlimentosSnapshot { get; set; }
+    public DbSet<DietaAlternativaSnapshot> DietasAlternativasSnapshot { get; set; }
     public DbSet<PlanificacionNutricionalDieta> PlanificacionesNutricionalesDietas { get; set; }
     public DbSet<PlanificacionNutricionalComida> PlanificacionesNutricionalesComidas { get; set; }
 
@@ -164,6 +166,7 @@ public class NutriAppDbContext : IdentityDbContext<UsuarioAplicacion, IdentityRo
         ConfigurarAlimentos(modelBuilder);
 
         ConfigurarDietas(modelBuilder);
+        ConfiguracionSnapshotNutricional.Configurar(modelBuilder);
 
         ConfigurarDecimales(modelBuilder);
 

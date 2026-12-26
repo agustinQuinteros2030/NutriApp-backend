@@ -135,8 +135,7 @@ public static class CalculadoraTotalesNutricionales
          * directamente.
          */
 
-        if (item.UnidadMedida !=
-            item.Alimento.UnidadBase)
+        if (!Enum.IsDefined(item.UnidadMedida) || item.UnidadMedida != item.Alimento.UnidadBase)
         {
             return null;
         }

@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using NutriApi.Calculos;
 using NutriApi.DTOs.PlantillasDietas;
+using NutriApi.Services.Dietas;
 using NutriApp.Data;
 using NutriApp.Enums;
 
@@ -21,10 +22,24 @@ public sealed class ValidadorPlantillaDieta
     // VALIDAR GUARDADO
     // ==========================================
 
-    public async Task<string?> ValidarGuardadoAsync(
+    private enum Modo { ContenidoNuevo, GuardarPlantilla, AplicarPlantilla }
+
+    public Task<string?> ValidarGuardadoAsync(
+        int nutricionistaId, GuardarPlantillaDietaDto dto, CancellationToken cancellationToken = default
+    ) => ValidarGuardadoAsync(nutricionistaId, dto, Modo.ContenidoNuevo, cancellationToken);
+
+    internal Task<string?> ValidarPlantillaAsync(int nutricionistaId, GuardarPlantillaDietaDto dto) =>
+        ValidarGuardadoAsync(nutricionistaId, dto, Modo.GuardarPlantilla, CancellationToken.None);
+
+    internal async Task<string?> ValidarAplicacionAsync(int nutricionistaId, PlantillaDietaContenidoDto contenido) =>
+        await ValidarContenidoAsync(nutricionistaId, contenido, Modo.AplicarPlantilla, CancellationToken.None)
+        ?? ValidarCamposContenido(contenido, Modo.AplicarPlantilla);
+
+    private async Task<string?> ValidarGuardadoAsync(
         int nutricionistaId,
         GuardarPlantillaDietaDto dto,
-        CancellationToken cancellationToken = default
+        Modo modo,
+        CancellationToken cancellationToken
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -63,7 +78,7 @@ public sealed class ValidadorPlantillaDieta
             return "El nutricionista no existe.";
         }
 
-        var errorCampos = ValidarCamposContenido(contenido);
+        var errorCampos = ValidarCamposContenido(contenido, modo);
 
         if (errorCampos is not null)
         {
@@ -73,6 +88,7 @@ public sealed class ValidadorPlantillaDieta
         return await ValidarContenidoAsync(
             nutricionistaId,
             contenido,
+            modo,
             cancellationToken
         );
     }
@@ -81,10 +97,11 @@ public sealed class ValidadorPlantillaDieta
     // VALIDAR CONTENIDO NUTRICIONAL
     // ==========================================
 
-    internal async Task<string?> ValidarContenidoAsync(
+    private async Task<string?> ValidarContenidoAsync(
         int nutricionistaId,
         PlantillaDietaContenidoDto contenido,
-        CancellationToken cancellationToken = default
+        Modo modo,
+        CancellationToken cancellationToken
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -193,19 +210,29 @@ public sealed class ValidadorPlantillaDieta
         // ALIMENTOS + OWNERSHIP
         // ======================================
 
+        if (modo == Modo.AplicarPlantilla)
+        {
+            await ConcurrenciaDietaPaciente.BloquearAlimentosAsync(
+                _context, nutricionistaId, alimentosIds.ToArray(), cancellationToken);
+        }
+
+        // En plantillas se conservan las alternativas desactivadas, incluso si su alimento está inactivo.
         var alimentos = await _context.Alimentos
             .AsNoTracking()
             .Where(a =>
                 alimentosIds.Contains(a.Id)
                 && a.NutricionistaId == nutricionistaId
-                && a.Activo
+                && (modo != Modo.ContenidoNuevo || a.Activo)
             )
             .ToDictionaryAsync(
                 a => a.Id,
                 cancellationToken
             );
 
-        if (alimentos.Count != alimentosIds.Count)
+        if (alimentos.Count != alimentosIds.Count
+            || (modo != Modo.ContenidoNuevo && items.Any(i =>
+                !alimentos[i.AlimentoId].Activo
+                || i.Alternativas.Any(a => a.Activa && !alimentos[a.AlimentoId].Activo))))
         {
             return "La plantilla utiliza uno o más alimentos inexistentes, inactivos o pertenecientes a otro nutricionista.";
         }
@@ -480,8 +507,8 @@ public sealed class ValidadorPlantillaDieta
     // VALIDAR CAMPOS DE CONTENIDO
     // ==========================================
 
-    internal static string? ValidarCamposContenido(
-        PlantillaDietaContenidoDto contenido
+    private static string? ValidarCamposContenido(
+        PlantillaDietaContenidoDto contenido, Modo modo
     )
     {
         if (contenido.ObservacionesGenerales?.Length > 3000)
@@ -491,8 +518,11 @@ public sealed class ValidadorPlantillaDieta
 
         foreach (var comida in contenido.Comidas)
         {
+            var usaMenusCompletos = modo != Modo.ContenidoNuevo
+                && comida.Secciones.Count == 1
+                && comida.Secciones[0].Tipo == (int)TipoSeccionComida.General;
             if (!NombreValido(comida.Nombre, 100)
-                || !OrdenValido(comida.Orden)
+                || !OrdenValido(comida.Orden, usaMenusCompletos)
                 || comida.Observaciones?.Length > 1000)
             {
                 return "La plantilla contiene datos de comida inválidos.";
@@ -510,7 +540,7 @@ public sealed class ValidadorPlantillaDieta
                 foreach (var opcion in seccion.Opciones)
                 {
                     if (!NombreValido(opcion.Nombre, 100)
-                        || !OrdenValido(opcion.Orden)
+                        || !OrdenValido(opcion.Orden, usaMenusCompletos)
                         || opcion.Observaciones?.Length > 1000)
                     {
                         return "La plantilla contiene una opción inválida.";
@@ -520,10 +550,10 @@ public sealed class ValidadorPlantillaDieta
                     {
                         if (item.AlimentoId <= 0
                             || item.Cantidad < 0.01m
-                            || item.Cantidad > 999999m
+                            || item.Cantidad > (usaMenusCompletos ? 99999999.99m : 999999m)
                             || decimal.Round(item.Cantidad, 2)
                                 != item.Cantidad
-                            || !OrdenValido(item.Orden)
+                            || !OrdenValido(item.Orden, usaMenusCompletos)
                             || item.Indicaciones?.Length > 1000)
                         {
                             return "La plantilla contiene un ítem alimenticio inválido.";
@@ -610,10 +640,8 @@ public sealed class ValidadorPlantillaDieta
     // VALIDAR ORDEN
     // ==========================================
 
-    private static bool OrdenValido(int orden)
-    {
-        return orden >= 1 && orden <= 100;
-    }
+    private static bool OrdenValido(int orden, bool usaMenusCompletos = false) =>
+        usaMenusCompletos ? orden >= 0 : orden is >= 1 and <= 100;
 
     // ==========================================
     // VALIDAR OBJETIVOS NUTRICIONALES

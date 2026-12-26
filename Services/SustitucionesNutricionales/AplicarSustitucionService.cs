@@ -90,6 +90,7 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                 // OBTENER ITEM CON OWNERSHIP
                 // ==================================
 
+                await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId, cancellationToken);
                 var item = await _context
                     .ItemsOpcionesComidas.Include(i => i.Alimento)
                     .Include(i => i.Alternativas)
@@ -170,7 +171,11 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                 // ALIMENTO ORIGINAL
                 // ==================================
 
-                var origen = item.Alimento;
+                var instantaneas = new SnapshotNutricionalDietaService(_context, TimeProvider.System);
+                var captura = dieta.Estado == EstadoDieta.Activa
+                    ? await instantaneas.AntesDeEditarAsync(nutricionistaId, pacienteId, dietaId, cancellationToken)
+                    : null;
+                var origen = captura?.Resolver(item.Alimento) ?? item.Alimento;
 
                 if (
                     !origen.Activo
@@ -203,8 +208,9 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                     );
                 }
 
-                var destino = alternativa.Alimento;
+                var destino = captura?.Resolver(alternativa.Alimento) ?? alternativa.Alimento;
                 var grupo = alternativa.GrupoEquivalencia;
+                var criterio = captura?.Criterio(alternativa.Id, grupo) ?? grupo.Criterio;
 
                 if (
                     origen.Id == destino.Id
@@ -213,7 +219,7 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                     || !DatosValidos(destino)
                     || !grupo.Activo
                     || grupo.NutricionistaId != nutricionistaId
-                    || !Enum.IsDefined(grupo.Criterio)
+                    || !Enum.IsDefined(criterio)
                 )
                 {
                     return Error(
@@ -274,7 +280,7 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                     item.Cantidad,
                     origen,
                     destino,
-                    grupo.Criterio
+                    criterio
                 );
 
                 var cantidadNueva = AjustarCantidad(cantidadTeorica, destino.UnidadBase);
@@ -311,7 +317,7 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                 // ==================================
 
                 item.AlimentoId = destino.Id;
-                item.Alimento = destino;
+                item.Alimento = alternativa.Alimento;
                 item.Cantidad = cantidadNueva;
                 item.UnidadMedida = destino.UnidadBase;
 
@@ -327,12 +333,13 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                 foreach (var otra in alternativasActivas)
                 {
                     var otroGrupo = otra.GrupoEquivalencia;
-                    var otroAlimento = otra.Alimento;
+                    var otroAlimento = captura?.Resolver(otra.Alimento) ?? otra.Alimento;
+                    var otroCriterio = captura?.Criterio(otra.Id, otroGrupo) ?? otroGrupo.Criterio;
 
                     var grupoValido =
                         otroGrupo.Activo
                         && otroGrupo.NutricionistaId == nutricionistaId
-                        && Enum.IsDefined(otroGrupo.Criterio);
+                        && Enum.IsDefined(otroCriterio);
 
                     var alimentoValido =
                         otroAlimento.Activo
@@ -359,12 +366,12 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                     {
                         var valorOrigen = CalculadoraEquivalencias.ObtenerValorCriterio(
                             destino,
-                            otroGrupo.Criterio
+                            otroCriterio
                         );
 
                         var valorDestino = CalculadoraEquivalencias.ObtenerValorCriterio(
                             otroAlimento,
-                            otroGrupo.Criterio
+                            otroCriterio
                         );
 
                         criterioValido =
@@ -394,6 +401,8 @@ public class AplicarSustitucionService : IAplicarSustitucionService
                 // ==================================
 
                 await _context.SaveChangesAsync(cancellationToken);
+                if (captura is not null)
+                    await instantaneas.SincronizarAsync(nutricionistaId, pacienteId, dietaId, captura, cancellationToken);
                 if (transaction is not null)
                 {
                     await transaction.CommitAsync(cancellationToken);

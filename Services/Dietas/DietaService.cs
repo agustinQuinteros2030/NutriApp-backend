@@ -2,9 +2,12 @@
 using NutriApi.Calculos;
 using NutriApi.DTOs.Dietas;
 using NutriApi.Services.RegistroDiario;
+using NutriApi.Utilidades;
 using NutriApp.Data;
 using NutriApp.Enums;
+using NutriApp.Enums.Notificaciones;
 using NutriApp.Models.Dietas;
+using NutriApp.Models.Notificaciones;
 
 namespace NutriApi.Services.Dietas;
 
@@ -12,11 +15,13 @@ public partial class DietaService : IDietaService
 {
     private readonly NutriAppDbContext _context;
     private readonly TimeProvider _reloj;
+    private readonly SnapshotNutricionalDietaService _instantaneas;
 
     public DietaService(NutriAppDbContext context, TimeProvider? reloj = null)
     {
         _context = context;
         _reloj = reloj ?? TimeProvider.System;
+        _instantaneas = new SnapshotNutricionalDietaService(context, _reloj);
     }
 
     // ==========================================
@@ -38,10 +43,8 @@ public partial class DietaService : IDietaService
             return DietaNoEncontrada("Paciente no encontrado.");
         }
 
-        if (dto.FechaFin.HasValue && dto.FechaFin.Value < dto.FechaInicio)
-        {
-            return ErrorValidacion("La fecha de fin no puede ser anterior a la fecha de inicio.");
-        }
+        if (ValidacionEdicionDieta.Vigencia(dto.FechaInicio, dto.FechaFin) is { } errorVigencia)
+            return ErrorValidacion(errorVigencia);
 
         var estrategia = _context.Database.CreateExecutionStrategy();
 
@@ -199,27 +202,8 @@ public partial class DietaService : IDietaService
             "No se pueden modificar los objetivos de una dieta archivada.",
             dieta =>
             {
-                var valores = new decimal?[]
-                {
-                dto.ObjetivoCalorias,
-                dto.ObjetivoProteinas,
-                dto.ObjetivoCarbohidratos,
-                dto.ObjetivoGrasas,
-                };
-
-                if (
-                    valores.Any(valor =>
-                        valor.HasValue
-                        && (
-                            valor.Value < 0m
-                            || valor.Value > 99999999.99m
-                        )
-                    )
-                )
-                {
-                    return "Los objetivos deben estar entre "
-                        + "0 y 99999999.99.";
-                }
+                if (ValidacionEdicionDieta.Objetivos(dto) is { } errorObjetivos)
+                    return errorObjetivos;
 
                 dieta.ObjetivoCalorias = dto.ObjetivoCalorias;
 
@@ -238,7 +222,15 @@ public partial class DietaService : IDietaService
     // DETALLE
     // ==========================================
 
-    public async Task<ResultadoDieta<DietaDetalleDto>> ObtenerPorIdAsync(
+    public Task<ResultadoDieta<DietaDetalleDto>> ObtenerPorIdAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId
+    ) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context,
+            () => ConsultarPorIdAsync(nutricionistaId, pacienteId, dietaId));
+
+    private async Task<ResultadoDieta<DietaDetalleDto>> ConsultarPorIdAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId
@@ -276,11 +268,13 @@ public partial class DietaService : IDietaService
             return DietaNoEncontrada();
         }
 
+        var captura = await _instantaneas.ObtenerAsync(nutricionistaId, pacienteId, dietaId);
+        DietaDetalleDto Detalle() => MapearDetalle(dieta, dieta.Comidas.Count);
         return new ResultadoDieta<DietaDetalleDto>
         {
             Exitoso = true,
 
-            Datos = MapearDetalle(dieta, dieta.Comidas.Count),
+            Datos = captura is null ? Detalle() : captura.Proyectar(ItemsDelEditor(dieta), Detalle),
 
             TipoError = TipoErrorDieta.Ninguno,
         };
@@ -296,15 +290,15 @@ public partial class DietaService : IDietaService
         var consulta = ConsultarDietaEditor(nutricionistaId, pacienteId, dietaId)
             .AsNoTrackingWithIdentityResolution();
 
-        var dieta = _context.Database.IsRelational()
-            ? await ConcurrenciaDietaPaciente.LeerInstantaneaAsync(
-                _context,
-                () => consulta.FirstOrDefaultAsync(cancellationToken),
-                cancellationToken
-            )
-            : await consulta.FirstOrDefaultAsync(cancellationToken);
+        var dto = await ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context, async () =>
+        {
+            var dieta = await consulta.FirstOrDefaultAsync(cancellationToken);
+            if (dieta is null || TieneReferenciasDeOtroCatalogo(dieta, nutricionistaId)) return null;
+            var captura = await _instantaneas.ObtenerAsync(nutricionistaId, pacienteId, dietaId, cancellationToken);
+            return ProyectarEditor(dieta, captura);
+        }, cancellationToken);
 
-        if (dieta is null || TieneReferenciasDeOtroCatalogo(dieta, nutricionistaId))
+        if (dto is null)
         {
             return new ResultadoDieta<DietaEditorDto>
             {
@@ -316,7 +310,7 @@ public partial class DietaService : IDietaService
         return new ResultadoDieta<DietaEditorDto>
         {
             Exitoso = true,
-            Datos = ProyectarEditor(dieta)
+            Datos = dto
         };
     }
 
@@ -388,14 +382,8 @@ public partial class DietaService : IDietaService
             "No se puede editar una dieta archivada.",
             dieta =>
             {
-                if (
-                    dto.FechaFin.HasValue
-                    && dto.FechaFin.Value < dto.FechaInicio
-                )
-                {
-                    return "La fecha de fin no puede ser anterior "
-                        + "a la fecha de inicio.";
-                }
+                if (ValidacionEdicionDieta.Vigencia(dto.FechaInicio, dto.FechaFin) is { } errorVigencia)
+                    return errorVigencia;
 
                 dieta.Nombre = dto.Nombre.Trim();
 
@@ -684,8 +672,9 @@ public partial class DietaService : IDietaService
                 );
             }
 
-            var hoy = ObtenerFechaLocalActual();
+            var hoy = CalendarioSeguimiento.FechaLocal(_reloj.GetUtcNow().UtcDateTime);
 
+            await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId);
             if (!await TieneAlimentosAsync(dietaId))
             {
                 return ErrorValidacion(
@@ -700,21 +689,31 @@ public partial class DietaService : IDietaService
                 );
             }
 
-            var existeOtraProgramada = await _context
-                .Dietas.AsNoTracking()
-                .AnyAsync(d =>
+            var validos = ContenidoDietaActiva.Validos(_context);
+            var otrasProgramadas = await _context.Dietas
+                .Where(d =>
                     d.PacienteId == pacienteId
                     && d.Id != dietaId
                     && d.Estado == EstadoDieta.Borrador
                     && d.FechaActivacionProgramada.HasValue
-                );
+                )
+                .Select(d => new
+                {
+                    Dieta = d,
+                    TieneContenido = validos.Any(i => i.OpcionSeccionComida.SeccionComida.Comida.DietaId == d.Id)
+                })
+                .AsTracking()
+                .ToListAsync();
 
-            if (existeOtraProgramada)
+            if (otrasProgramadas.Any(p => p.TieneContenido))
             {
                 return ErrorValidacion(
                     "El paciente ya tiene otra dieta con activación programada."
                 );
             }
+
+            foreach (var anterior in otrasProgramadas)
+                CancelarPorFaltaDeContenido(anterior.Dieta, nutricionistaId);
 
             dieta.FechaActivacionProgramada = dto.FechaActivacion;
             dieta.FechaActualizacion = DateTime.UtcNow;
@@ -808,11 +807,33 @@ public partial class DietaService : IDietaService
     // PROCESAR ACTIVACIONES PROGRAMADAS
     // ==========================================
 
+    private void CancelarPorFaltaDeContenido(Dieta dieta, int nutricionistaId,
+        string indicacion = "Agregá al menos un alimento activo con cantidad positiva y volvé a programarla.")
+    {
+        var ahora = _reloj.GetUtcNow().UtcDateTime;
+        var fecha = dieta.FechaActivacionProgramada;
+        dieta.FechaActivacionProgramada = null;
+        dieta.FechaActualizacion = ahora;
+
+        // Se guarda junto con la cancelación para evitar avisos duplicados en reintentos.
+        _context.Notificaciones.Add(new Notificacion
+        {
+            UsuarioId = nutricionistaId,
+            Tipo = TipoNotificacion.ActivacionDietaCancelada,
+            Titulo = "Activación de dieta cancelada",
+            Mensaje = $"La dieta versión {dieta.Version} programada para el {fecha:dd/MM/yyyy} quedó en borrador. "
+                + indicacion,
+            RecursoTipo = "Paciente",
+            RecursoId = dieta.PacienteId,
+            FechaCreacion = ahora
+        });
+    }
+
     public async Task<int> ProcesarActivacionesProgramadasAsync(
      CancellationToken cancellationToken = default
  )
     {
-        var hoy = ObtenerFechaLocalActual();
+        var hoy = CalendarioSeguimiento.FechaLocal(_reloj.GetUtcNow().UtcDateTime);
 
         var pendientes = await _context
             .Dietas.AsNoTracking()
@@ -820,13 +841,15 @@ public partial class DietaService : IDietaService
                 d.Estado == EstadoDieta.Borrador
                 && d.FechaActivacionProgramada.HasValue
                 && d.FechaActivacionProgramada.Value <= hoy
+                && d.Paciente.Activo
             )
             .OrderBy(d => d.FechaActivacionProgramada)
             .ThenBy(d => d.Id)
             .Select(d => new
             {
                 d.Id,
-                d.PacienteId
+                d.PacienteId,
+                d.Paciente.NutricionistaId
             })
             .ToListAsync(cancellationToken);
 
@@ -841,6 +864,7 @@ public partial class DietaService : IDietaService
                     pendiente.PacienteId,
                     pendiente.Id,
                     fechaLimiteProgramada: hoy,
+                    nutricionistaId: pendiente.NutricionistaId,
                     cancellationToken: cancellationToken
                 )
             )
@@ -893,11 +917,15 @@ public partial class DietaService : IDietaService
             );
         }
 
-        var activada = await ActivarDietaInternamenteAsync(
-            pacienteId,
-            dietaId,
-            nutricionistaId: nutricionistaId
-        );
+        bool activada;
+        try
+        {
+            activada = await ActivarDietaInternamenteAsync(pacienteId, dietaId, nutricionistaId);
+        }
+        catch (SnapshotNutricionalInvalidoException)
+        {
+            return ErrorValidacion("No se pudo conservar la composición nutricional. Revisá los alimentos y las alternativas de las dietas.");
+        }
 
         if (!activada)
         {
@@ -912,6 +940,15 @@ public partial class DietaService : IDietaService
     // ==========================================
     // ARCHIVAR
     // ==========================================
+
+    private async Task ValidarCapturaAntesDeArchivarAsync(Dieta dieta, CancellationToken token = default)
+    {
+        // Una dieta vacía no tiene valores históricos que reconstruir.
+        if (dieta.Estado == EstadoDieta.Activa && dieta.VersionSnapshotNutricional is null
+            && await _context.ItemsOpcionesComidas.AnyAsync(i =>
+                i.OpcionSeccionComida.SeccionComida.Comida.DietaId == dieta.Id, token))
+            throw new SnapshotNutricionalInvalidoException();
+    }
 
     public async Task<ResultadoDieta<DietaDetalleDto>> ArchivarAsync(
      int nutricionistaId,
@@ -959,13 +996,15 @@ public partial class DietaService : IDietaService
                 );
             }
 
+            await ValidarCapturaAntesDeArchivarAsync(dieta);
             var eraActiva = dieta.Estado == EstadoDieta.Activa;
-            var ahora = DateTime.UtcNow;
+            var ahora = _reloj.GetUtcNow().UtcDateTime;
             dieta.Estado = EstadoDieta.Archivada;
             dieta.FechaActivacionProgramada = null;
-            dieta.FechaFin ??= DateOnly.FromDateTime(ahora);
+            dieta.FechaFin ??= CalendarioSeguimiento.FechaLocal(ahora);
             dieta.FechaActualizacion = ahora;
 
+            await _instantaneas.CapturarAsync(nutricionistaId, pacienteId, dieta.Id);
             await _context.SaveChangesAsync();
             if (eraActiva)
             {
@@ -1085,57 +1124,11 @@ public partial class DietaService : IDietaService
     // ACTIVACIÓN INTERNA
     // ==========================================
 
-    private async Task ActivarDietaInternamenteAsync(Dieta dieta)
-    {
-        var dietasActivasAnteriores = await _context
-            .Dietas.Where(d =>
-                d.PacienteId == dieta.PacienteId
-                && d.Id != dieta.Id
-                && d.Estado == EstadoDieta.Activa
-            )
-            .ToListAsync();
-
-        foreach (var anterior in dietasActivasAnteriores)
-        {
-            anterior.Estado = EstadoDieta.Archivada;
-            anterior.FechaFin ??= DateOnly.FromDateTime(DateTime.UtcNow);
-            anterior.FechaActualizacion = DateTime.UtcNow;
-        }
-
-        dieta.Estado = EstadoDieta.Activa;
-        dieta.FechaActivacionProgramada = null;
-        dieta.FechaActualizacion = DateTime.UtcNow;
-
-        await _context.SaveChangesAsync();
-    }
-
-    // ==========================================
-    // FECHA LOCAL DE NEGOCIO
-    // ==========================================
-
-    private static DateOnly ObtenerFechaLocalActual()
-    {
-        TimeZoneInfo zonaHoraria;
-
-        try
-        {
-            zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            zonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("Argentina Standard Time");
-        }
-
-        var fechaLocal = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zonaHoraria);
-
-        return DateOnly.FromDateTime(fechaLocal);
-    }
-
     private async Task<bool> ActivarDietaInternamenteAsync(
     int pacienteId,
     int dietaId,
+    int nutricionistaId,
     DateOnly? fechaLimiteProgramada = null,
-    int? nutricionistaId = null,
     CancellationToken cancellationToken = default
 )
     {
@@ -1152,25 +1145,25 @@ public partial class DietaService : IDietaService
                     _context, pacienteId, token
                 );
 
+                // El estado de la cuenta puede cambiar desde la selección de pendientes.
+                // Mantener estable la fila de Identity hasta confirmar la activación automática.
+                if (fechaLimiteProgramada.HasValue && transaccion is not null)
+                {
+                    await _context.Database.ExecuteSqlInterpolatedAsync(
+                        $"""SELECT "Id" FROM "AspNetUsers" WHERE "Id" = {pacienteId} FOR SHARE""", token);
+                }
+
                 var destino = await _context.Dietas.FirstOrDefaultAsync(
                     d =>
                         d.Id == dietaId
                         && d.PacienteId == pacienteId
                         && d.Estado == EstadoDieta.Borrador
-                        && (
-                            !nutricionistaId.HasValue
-                            || d.Paciente.NutricionistaId
-                                == nutricionistaId.Value
-                        ),
+                        && (!fechaLimiteProgramada.HasValue || d.Paciente.Activo)
+                        && d.Paciente.NutricionistaId == nutricionistaId,
                     token
                 );
 
                 if (destino is null)
-                {
-                    return false;
-                }
-
-                if (!await TieneAlimentosAsync(dietaId, token))
                 {
                     return false;
                 }
@@ -1187,6 +1180,32 @@ public partial class DietaService : IDietaService
                     return false;
                 }
 
+                await ContenidoDietaActiva.BloquearCatalogoAsync(_context, nutricionistaId, token);
+                if (!await TieneAlimentosAsync(dietaId, token))
+                {
+                    if (fechaLimiteProgramada.HasValue)
+                    {
+                        CancelarPorFaltaDeContenido(destino, nutricionistaId);
+                        await _context.SaveChangesAsync(token);
+                        if (transaccion is not null)
+                            await transaccion.CommitAsync(token);
+                    }
+                    return false;
+                }
+
+                try
+                {
+                    await _instantaneas.PrepararActivacionAsync(nutricionistaId, pacienteId, destino.Id, token);
+                }
+                catch (SnapshotNutricionalInvalidoException) when (fechaLimiteProgramada.HasValue)
+                {
+                    CancelarPorFaltaDeContenido(destino, nutricionistaId,
+                        "Revisá los alimentos, las unidades y las alternativas antes de volver a programarla.");
+                    await _context.SaveChangesAsync(token);
+                    if (transaccion is not null) await transaccion.CommitAsync(token);
+                    return false;
+                }
+
                 var anteriores = await _context
                     .Dietas.Where(d =>
                         d.PacienteId == pacienteId
@@ -1195,14 +1214,16 @@ public partial class DietaService : IDietaService
                     )
                     .ToListAsync(token);
 
-                var ahora = DateTime.UtcNow;
-                var hoy = ObtenerFechaLocalActual();
+                var ahora = _reloj.GetUtcNow().UtcDateTime;
+                var hoy = CalendarioSeguimiento.FechaLocal(ahora);
 
                 foreach (var anterior in anteriores)
                 {
+                    await ValidarCapturaAntesDeArchivarAsync(anterior, token);
                     anterior.Estado = EstadoDieta.Archivada;
                     anterior.FechaFin ??= hoy;
                     anterior.FechaActualizacion = ahora;
+                    await _instantaneas.CapturarAsync(nutricionistaId, pacienteId, anterior.Id, token);
                 }
 
                 if (anteriores.Count > 0)
@@ -1231,6 +1252,13 @@ public partial class DietaService : IDietaService
     // ==========================================
     // MAPPER
     // ==========================================
+
+    private async Task<T> SimularConCapturaAsync<T>(int nutricionistaId, int pacienteId, Comida comida, Func<T> simular)
+    {
+        var captura = await _instantaneas.ObtenerAsync(nutricionistaId, pacienteId, comida.DietaId);
+        return captura is null ? simular() : captura.Proyectar(
+            comida.Secciones.SelectMany(s => s.Opciones).SelectMany(o => o.Items), simular);
+    }
 
     private static DietaDetalleDto MapearDetalle(Dieta dieta, int cantidadComidas)
     {
@@ -1359,9 +1387,15 @@ public partial class DietaService : IDietaService
         };
     }
 
-    public async Task<
+    public Task<
         ResultadoDieta<ComparacionAlternativasDietaDto>
-    > ObtenerComparacionCaloricaPorSeccionAsync(int nutricionistaId, int pacienteId, int dietaId)
+    > ObtenerComparacionCaloricaPorSeccionAsync(int nutricionistaId, int pacienteId, int dietaId) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context,
+            () => ConsultarComparacionCaloricaPorSeccionAsync(nutricionistaId, pacienteId, dietaId));
+
+    private async Task<
+        ResultadoDieta<ComparacionAlternativasDietaDto>
+    > ConsultarComparacionCaloricaPorSeccionAsync(int nutricionistaId, int pacienteId, int dietaId)
     {
         var dieta = await _context
             .Dietas.AsNoTracking()
@@ -1387,7 +1421,9 @@ public partial class DietaService : IDietaService
             };
         }
 
-        var comparacion = CalculadoraComparacionAlternativas.Calcular(dieta);
+        var captura = await _instantaneas.ObtenerAsync(nutricionistaId, pacienteId, dietaId);
+        ComparacionAlternativasDietaDto Comparar() => CalculadoraComparacionAlternativas.Calcular(dieta);
+        var comparacion = captura is null ? Comparar() : captura.Proyectar(ItemsDelEditor(dieta), Comparar);
 
         return new ResultadoDieta<ComparacionAlternativasDietaDto>
         {
@@ -1397,9 +1433,20 @@ public partial class DietaService : IDietaService
         };
     }
 
-    public async Task<
+    public Task<
         ResultadoDieta<SimulacionAjustesPorcionesDto>
     > ObtenerSugerenciasAjustePorcionesAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId
+    ) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context,
+            () => ConsultarSugerenciasAjustePorcionesAsync(nutricionistaId, pacienteId, dietaId, comidaId));
+
+    private async Task<
+        ResultadoDieta<SimulacionAjustesPorcionesDto>
+    > ConsultarSugerenciasAjustePorcionesAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -1430,7 +1477,8 @@ public partial class DietaService : IDietaService
             };
         }
 
-        var simulacion = SimuladorAjustesPorciones.Calcular(comida);
+        var simulacion = await SimularConCapturaAsync(nutricionistaId, pacienteId, comida,
+            () => SimuladorAjustesPorciones.Calcular(comida));
 
         return new ResultadoDieta<SimulacionAjustesPorcionesDto>
         {
@@ -1440,9 +1488,21 @@ public partial class DietaService : IDietaService
         };
     }
 
-    public async Task<
+    public Task<
         ResultadoDieta<SimulacionAjustesPorcionesV2Dto>
     > ObtenerSugerenciasAjustePorcionesV2Async(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId,
+        PrioridadAjusteNutricional prioridad
+    ) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context,
+            () => ConsultarSugerenciasAjustePorcionesV2Async(nutricionistaId, pacienteId, dietaId, comidaId, prioridad));
+
+    private async Task<
+        ResultadoDieta<SimulacionAjustesPorcionesV2Dto>
+    > ConsultarSugerenciasAjustePorcionesV2Async(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -1484,7 +1544,8 @@ public partial class DietaService : IDietaService
             };
         }
 
-        var simulacion = SimuladorAjustesPorcionesV2.Calcular(comida, prioridad);
+        var simulacion = await SimularConCapturaAsync(nutricionistaId, pacienteId, comida,
+            () => SimuladorAjustesPorcionesV2.Calcular(comida, prioridad));
 
         return new ResultadoDieta<SimulacionAjustesPorcionesV2Dto>
         {
@@ -1624,17 +1685,7 @@ public partial class DietaService : IDietaService
     CancellationToken cancellationToken = default
 )
     {
-        return await _context.ItemsOpcionesComidas
-            .AsNoTracking()
-            .AnyAsync(
-                i =>
-                    i.OpcionSeccionComida
-                        .SeccionComida
-                        .Comida
-                        .DietaId == dietaId
-                    && i.Cantidad > 0
-                    && i.Alimento.Activo,
-                cancellationToken
-            );
+        return await ContenidoDietaActiva.Validos(_context)
+            .AnyAsync(i => i.OpcionSeccionComida.SeccionComida.Comida.DietaId == dietaId, cancellationToken);
     }
 }

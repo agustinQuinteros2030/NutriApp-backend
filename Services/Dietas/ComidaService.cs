@@ -153,7 +153,16 @@ public class ComidaService : IComidaService
     // DETALLE COMIDA
     // ==========================================
 
-    public async Task<ResultadoDieta<ComidaDetalleDto>> ObtenerComidaAsync(
+    public Task<ResultadoDieta<ComidaDetalleDto>> ObtenerComidaAsync(
+        int nutricionistaId,
+        int pacienteId,
+        int dietaId,
+        int comidaId
+    ) =>
+        ConcurrenciaDietaPaciente.LeerInstantaneaAsync(_context,
+            () => ConsultarComidaAsync(nutricionistaId, pacienteId, dietaId, comidaId));
+
+    private async Task<ResultadoDieta<ComidaDetalleDto>> ConsultarComidaAsync(
         int nutricionistaId,
         int pacienteId,
         int dietaId,
@@ -178,7 +187,7 @@ public class ComidaService : IComidaService
         {
             Exitoso = true,
 
-            Datos = MapearComida(comida, secciones),
+            Datos = await MapearDetalleAsync(nutricionistaId, pacienteId, comida, secciones),
 
             TipoError = TipoErrorDieta.Ninguno,
         };
@@ -277,7 +286,7 @@ public class ComidaService : IComidaService
         {
             Exitoso = true,
 
-            Datos = MapearComida(comida, secciones),
+            Datos = await MapearDetalleAsync(nutricionistaId, pacienteId, comida, secciones),
 
             TipoError = TipoErrorDieta.Ninguno,
         };
@@ -319,6 +328,12 @@ public class ComidaService : IComidaService
         if (await TieneDistribucionGuardadaAsync(dietaId))
         {
             return Error<bool>(PlanificacionNutricionalEditor.ConflictoComidas, TipoErrorDieta.Conflicto);
+        }
+
+        if (await ContenidoDietaActiva.QuedariaVaciaAsync(
+            _context, nutricionistaId, comida.Dieta, i => i.OpcionSeccionComida.SeccionComida.ComidaId != comidaId))
+        {
+            return Error<bool>(ContenidoDietaActiva.Mensaje, TipoErrorDieta.Validacion);
         }
 
         _context.Comidas.Remove(comida);
@@ -542,6 +557,16 @@ public class ComidaService : IComidaService
     // MAPPERS
     // ==========================================
 
+    private async Task<ComidaDetalleDto> MapearDetalleAsync(
+        int nutricionistaId, int pacienteId, Comida comida, List<SeccionComidaDto> secciones)
+    {
+        var captura = await new SnapshotNutricionalDietaService(_context, TimeProvider.System)
+            .ObtenerAsync(nutricionistaId, pacienteId, comida.DietaId);
+        if (captura is null) return MapearComida(comida, secciones);
+        var items = comida.Secciones.SelectMany(s => s.Opciones).SelectMany(o => o.Items);
+        return captura.Proyectar(items, () => MapearComida(comida, secciones));
+    }
+
     private static ComidaDetalleDto MapearComida(
     Comida comida,
     List<SeccionComidaDto> secciones
@@ -581,14 +606,6 @@ public class ComidaService : IComidaService
             ObjetivoGrasas = comida.ObjetivoGrasas,
         };
     }
-
-    public Task<ResultadoDieta<ComidaDetalleDto>> ActualizarObjetivosNutricionalesInternaAsync(
-        int nutricionistaId,
-        int pacienteId,
-        int dietaId,
-        int comidaId,
-        ActualizarObjetivosNutricionalesDto dto
-    ) => ActualizarObjetivosNutricionalesAsync(nutricionistaId, pacienteId, dietaId, comidaId, dto);
 
     private static SeccionComidaDto MapearSeccion(SeccionComida seccion)
     {
@@ -646,6 +663,12 @@ public class ComidaService : IComidaService
             );
         }
 
+        if (await ContenidoDietaActiva.QuedariaVaciaAsync(
+            _context, nutricionistaId, seccion.Comida.Dieta, i => i.OpcionSeccionComida.SeccionComidaId != seccionId))
+        {
+            return Error<bool>(ContenidoDietaActiva.Mensaje, TipoErrorDieta.Validacion);
+        }
+
         _context.SeccionesComidas.Remove(seccion);
 
         await _context.SaveChangesAsync();
@@ -694,29 +717,8 @@ public class ComidaService : IComidaService
             );
         }
 
-        var valores = new decimal?[]
-        {
-        dto.ObjetivoCalorias,
-        dto.ObjetivoProteinas,
-        dto.ObjetivoCarbohidratos,
-        dto.ObjetivoGrasas,
-        };
-
-        if (
-            valores.Any(valor =>
-                valor.HasValue
-                && (
-                    valor.Value < 0m
-                    || valor.Value > 99999999.99m
-                )
-            )
-        )
-        {
-            return Error<ComidaDetalleDto>(
-                "Los objetivos deben estar entre 0 y 99999999.99.",
-                TipoErrorDieta.Validacion
-            );
-        }
+        if (ValidacionEdicionDieta.Objetivos(dto) is { } errorObjetivos)
+            return Error<ComidaDetalleDto>(errorObjetivos, TipoErrorDieta.Validacion);
 
         var plan = await _context.PlanificacionesNutricionalesComidas.AsNoTracking()
             .SingleOrDefaultAsync(p => p.DietaId == dietaId && p.ComidaId == comidaId);
@@ -811,12 +813,13 @@ public class ComidaService : IComidaService
         int comidaId
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+        return ConcurrenciaDietaPaciente.EjecutarCambioContenidoAsync(
             _context,
             nutricionistaId,
             pacienteId,
+            dietaId,
             "Comida no encontrada.",
-            () => EliminarComidaInternaAsync(
+            _ => EliminarComidaInternaAsync(
                 nutricionistaId,
                 pacienteId,
                 dietaId,
@@ -881,12 +884,13 @@ public class ComidaService : IComidaService
         int seccionId
     )
     {
-        return ConcurrenciaDietaPaciente.EjecutarModificacionAsync(
+        return ConcurrenciaDietaPaciente.EjecutarCambioContenidoAsync(
             _context,
             nutricionistaId,
             pacienteId,
+            dietaId,
             "Sección no encontrada.",
-            () => EliminarSeccionInternaAsync(
+            _ => EliminarSeccionInternaAsync(
                 nutricionistaId,
                 pacienteId,
                 dietaId,

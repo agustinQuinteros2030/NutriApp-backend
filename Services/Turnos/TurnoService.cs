@@ -46,7 +46,7 @@ public class TurnoService : ITurnoService
             await using var transaccion = await _context.Database.BeginTransactionAsync();
 
             // Bloqueamos la agenda del nutricionista.
-            await BloquearAgendaAsync(nutricionistaId);
+            await BloquearAgendaAsync(_context, nutricionistaId);
 
             var fechaHoraUtc = dto.FechaHora.UtcDateTime;
             var paciente = await ConsultarAlta(nutricionistaId, pacienteId, fechaHoraUtc)
@@ -148,7 +148,7 @@ public class TurnoService : ITurnoService
                 await using var transaccion = await _context.Database.BeginTransactionAsync();
 
                 // Bloqueamos la agenda antes de consultar el turno.
-                await BloquearAgendaAsync(nutricionistaId);
+                await BloquearAgendaAsync(_context, nutricionistaId);
 
                 var nuevaFechaHoraUtc = dto.FechaHora.UtcDateTime;
                 var agenda = await ConsultarEdicion(
@@ -810,16 +810,16 @@ public class TurnoService : ITurnoService
         };
     }
 
-    private async Task BloquearAgendaAsync(int nutricionistaId)
+    internal static async Task BloquearAgendaAsync(NutriAppDbContext context, int nutricionistaId)
     {
-        if (_context.Database.CurrentTransaction is null)
+        if (context.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException(
                 "El bloqueo de agenda requiere una transacción de PostgreSQL."
             );
         }
 
-        await _context.Database.ExecuteSqlInterpolatedAsync(
+        await context.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT pg_advisory_xact_lock(760231, {nutricionistaId})"
         );
     }

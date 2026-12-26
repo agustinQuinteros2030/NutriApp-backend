@@ -74,7 +74,7 @@ builder.Services.Configure<AplicacionOpciones>(
     )
 );
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<NormalizarErroresApi>());
 
 builder.Services.AddProblemDetails();
 builder.Services.AddHealthChecks();
@@ -772,6 +772,7 @@ builder.Services.AddScoped<
     IDietaService,
     DietaService
 >();
+builder.Services.AddScoped<SnapshotNutricionalDietaService>();
 
 builder.Services.AddScoped<
     IComidaService,

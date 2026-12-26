@@ -2,7 +2,11 @@
 using Microsoft.EntityFrameworkCore;
 using NutriApi.DTOs.Pacientes;
 using NutriApi.Services.Pacientes;
+using NutriApi.Services.Turnos;
+using NutriApp.Enums.Notificaciones;
+using NutriApp.Models.Notificaciones;
 using NutriApi.Services.ConfirmacionEmail;
+using NutriApi.Utilidades;
 using NutriApp.Data;
 using NutriApp.Models.Pacientes;
 using NutriApp.Models.Usuarios;
@@ -159,6 +163,7 @@ public class PacienteService : IPacienteService
             // CREAR PERFIL NUTRICIONAL
             // ==========================================
 
+            var creacionUtc = DateTime.UtcNow;
             var perfil = new PerfilPaciente
             {
                 PacienteId = paciente.Id,
@@ -173,7 +178,7 @@ public class PacienteService : IPacienteService
 
                 FechaInicio =
                     dto.FechaInicio
-                    ?? DateOnly.FromDateTime(DateTime.UtcNow),
+                    ?? CalendarioSeguimiento.FechaLocal(creacionUtc),
 
                 ActividadDescripcion =
                     dto.ActividadDescripcion?.Trim(),
@@ -181,7 +186,7 @@ public class PacienteService : IPacienteService
                 ObservacionesGenerales =
                     dto.ObservacionesGenerales?.Trim(),
 
-                FechaCreacion = DateTime.UtcNow,
+                FechaCreacion = creacionUtc,
             };
 
             context.PerfilesPacientes.Add(perfil);
@@ -485,12 +490,50 @@ public class PacienteService : IPacienteService
     // ACTIVAR / DESACTIVAR
     // ==========================================
 
-    public async Task<ResultadoPaciente<bool>>
+    private IQueryable<Turno> TurnosFuturos(DateTime ahora) =>
+        _context.Turnos.Where(t => t.Estado == EstadoTurno.Programado && t.FechaHora > ahora);
+
+    public async Task<ResultadoPaciente<ImpactoDesactivacionPacienteDto>> ObtenerImpactoDesactivacionAsync(
+        int nutricionistaId, int pacienteId, CancellationToken cancellationToken = default)
+    {
+        var futuros = TurnosFuturos(DateTime.UtcNow);
+        var impacto = await _context.Pacientes.AsNoTracking()
+            .Where(p => p.Id == pacienteId && p.NutricionistaId == nutricionistaId)
+            .Select(p => new ImpactoDesactivacionPacienteDto(
+                p.Id, p.Activo,
+                futuros.Count(t => t.PacienteId == p.Id),
+                futuros.Where(t => t.PacienteId == p.Id).Min(t => (DateTime?)t.FechaHora)))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return impacto is null
+            ? new() { Error = "Paciente no encontrado.", TipoError = TipoErrorPaciente.NoEncontrado }
+            : new() { Exitoso = true, Datos = impacto };
+    }
+
+    public Task<ResultadoPaciente<bool>>
         CambiarEstadoAsync(
             int nutricionistaId,
             int pacienteId,
-            bool activo
+            bool activo,
+            bool cancelarTurnosFuturos = false
         )
+    {
+        if (activo || !_context.Database.IsRelational())
+            return GuardarEstadoAsync(nutricionistaId, pacienteId, activo, cancelarTurnosFuturos);
+
+        return _context.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            _context.ChangeTracker.Clear();
+            await using var transaccion = await _context.Database.BeginTransactionAsync();
+            await TurnoService.BloquearAgendaAsync(_context, nutricionistaId);
+            var resultado = await GuardarEstadoAsync(nutricionistaId, pacienteId, false, cancelarTurnosFuturos);
+            if (resultado.Exitoso) await transaccion.CommitAsync();
+            return resultado;
+        });
+    }
+
+    private async Task<ResultadoPaciente<bool>> GuardarEstadoAsync(
+        int nutricionistaId, int pacienteId, bool activo, bool cancelarTurnosFuturos)
     {
         var paciente = await _context.Pacientes
             .FirstOrDefaultAsync(p =>
@@ -520,9 +563,30 @@ public class PacienteService : IPacienteService
             };
         }
 
+        if (!activo && cancelarTurnosFuturos)
+        {
+            var ahora = DateTime.UtcNow;
+            var turnos = await TurnosFuturos(ahora).Where(t => t.PacienteId == paciente.Id).ToListAsync();
+            foreach (var turno in turnos)
+            {
+                turno.Estado = EstadoTurno.Cancelado;
+                turno.FechaActualizacion = ahora;
+                _context.Notificaciones.Add(new Notificacion
+                {
+                    UsuarioId = paciente.Id,
+                    Tipo = TipoNotificacion.TurnoCancelado,
+                    Titulo = "Consulta cancelada",
+                    Mensaje = "Tu nutricionista canceló una consulta programada. Podés consultar tu agenda para ver los detalles.",
+                    RecursoTipo = "Turno",
+                    RecursoId = turno.Id,
+                    FechaCreacion = ahora
+                });
+            }
+        }
+
         paciente.Activo = activo;
 
-        // Invalidar JWT emitidos anteriormente.
+        // Identity guarda el sello, la cuenta, los turnos y los avisos en el mismo DbContext.
 
         var resultado =
             await _userManager.UpdateSecurityStampAsync(
@@ -531,6 +595,16 @@ public class PacienteService : IPacienteService
 
         if (!resultado.Succeeded)
         {
+            if (!activo && resultado.Errors.Any(e => e.Code == "ConcurrencyFailure"))
+            {
+                _context.ChangeTracker.Clear();
+                return new ResultadoPaciente<bool>
+                {
+                    TipoError = TipoErrorPaciente.Conflicto,
+                    Error = "El paciente o sus turnos cambiaron. Actualizá los datos e intentá nuevamente."
+                };
+            }
+
             throw new InvalidOperationException(
                 "No se pudo actualizar el estado "
                 + "de seguridad del paciente."
